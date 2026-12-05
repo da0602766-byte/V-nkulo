@@ -7,7 +7,14 @@ import {
   seedParkingScene,
   newSceneObject,
   sceneIssues,
+  generateSpaceMatrix,
+  autoRenumberSpaces,
+  fitSceneToObjects,
+  getParkingShapePolygon,
+  isPointInsideShape,
   SCENE_KINDS,
+  SCENE_SHAPES,
+  GRAPHIC_THEMES,
 } from "../app/lib/parking-scene.ts";
 const worker = (await import("../dist/server/index.js")).default;
 const ctx = {
@@ -351,3 +358,178 @@ test("módulo desativado impede salvar e publicar; API antiga não altera um cen
   );
   assert.equal((await f.save(current)).status, 423);
 });
+
+test("gerador de fileiras, renumeração em lote e ajuste de terreno produzem cenário válido", () => {
+  const base = seedParkingScene([], []);
+  base.sectors = [{ id: "sec1", name: "Principal", color: "#5b2fc4" }];
+  base.width = 60;
+  base.depth = 60;
+  base.objects = [];
+  const { scene: withMatrix, addedIds } = generateSpaceMatrix(base, {
+    sectorId: "sec1",
+    prefix: "C",
+    startIndex: 1,
+    rows: 2,
+    cols: 4,
+    spaceType: "COMUM",
+    angle: 0,
+    startX: 6,
+    startY: 8,
+    gapX: 0.8,
+    gapY: 6.5,
+    addAisleRoad: true,
+  });
+  assert.equal(addedIds.length, 8);
+  assert.ok(withMatrix.objects.some((o) => o.kind === "road"));
+  assert.equal(sceneIssues(parseParkingScene(withMatrix)).length, 0);
+
+  const renumbered = autoRenumberSpaces(withMatrix, addedIds, "VIP", 10);
+  const vipNames = renumbered.objects
+    .filter((o) => addedIds.includes(o.id))
+    .map((o) => o.name);
+  assert.deepEqual(vipNames, [
+    "VIP10",
+    "VIP11",
+    "VIP12",
+    "VIP13",
+    "VIP14",
+    "VIP15",
+    "VIP16",
+    "VIP17",
+  ]);
+  const fitted = fitSceneToObjects(renumbered, 6);
+  assert.ok(fitted.width >= 20 && fitted.depth >= 20);
+  assert.equal(sceneIssues(parseParkingScene(fitted)).length, 0);
+});
+
+test("gestão pode bloquear/desbloquear vaga para manutenção e resolver/reabrir ocorrências", async (t) => {
+  const f = await setup(t);
+  const block = await worker.fetch(
+    new Request("http://localhost/api/pilot/estacionamento/mapa", {
+      method: "PATCH",
+      headers: { cookie: f.admin, "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "ALTERAR_STATUS_VAGA",
+        vagaId: f.slot,
+        status: "BLOQUEADA",
+      }),
+    }),
+    f.env,
+    ctx,
+  );
+  assert.equal(block.status, 200);
+  assert.equal(
+    f.db.prepare("SELECT status FROM estacionamento_vagas WHERE id=?").get(f.slot).status,
+    "BLOQUEADA",
+  );
+
+  const unblock = await worker.fetch(
+    new Request("http://localhost/api/pilot/estacionamento/mapa", {
+      method: "PATCH",
+      headers: { cookie: f.admin, "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "ALTERAR_STATUS_VAGA",
+        vagaId: f.slot,
+        status: "LIVRE",
+      }),
+    }),
+    f.env,
+    ctx,
+  );
+  assert.equal(unblock.status, 200);
+  assert.equal(
+    f.db.prepare("SELECT status FROM estacionamento_vagas WHERE id=?").get(f.slot).status,
+    "LIVRE",
+  );
+
+  const occCreate = await worker.fetch(
+    new Request("http://localhost/api/pilot/estacionamento/ocorrencias", {
+      method: "POST",
+      headers: { cookie: f.admin, "content-type": "application/json" },
+      body: JSON.stringify({
+        tipo: "BLOQUEIO",
+        gravidade: "MEDIA",
+        descricao: "Cone danificado próximo à vaga A01",
+      }),
+    }),
+    f.env,
+    ctx,
+  );
+  assert.equal(occCreate.status, 201);
+  const occBody = await occCreate.json();
+
+  const occResolve = await worker.fetch(
+    new Request("http://localhost/api/pilot/estacionamento/ocorrencias", {
+      method: "PATCH",
+      headers: { cookie: f.admin, "content-type": "application/json" },
+      body: JSON.stringify({ id: occBody.id, status: "RESOLVIDA" }),
+    }),
+    f.env,
+    ctx,
+  );
+  assert.equal(occResolve.status, 200);
+  assert.equal(
+    f.db.prepare("SELECT status FROM estacionamento_ocorrencias WHERE id=?").get(occBody.id).status,
+    "RESOLVIDA",
+  );
+});
+
+test("formatos do estacionamento e temas gráficos validam limites poligonais e persistem na publicação", async (t) => {
+  for (const sh of SCENE_SHAPES) {
+    const poly = getParkingShapePolygon(100, 80, sh);
+    assert.ok(poly.length >= 4, `Formato ${sh} deve gerar polígono válido`);
+  }
+  assert.equal(isPointInsideShape(20, 20, 100, 100, "l-shape"), true);
+  assert.equal(isPointInsideShape(85, 15, 100, 100, "l-shape"), false);
+
+  const lScene = seedParkingScene([], []);
+  lScene.sectors = [{ id: "s1", name: "Principal", color: "#5b2fc4" }];
+  lScene.width = 100;
+  lScene.depth = 100;
+  lScene.shape = "l-shape";
+  lScene.graphic = "cinema";
+  lScene.objects = [
+    {
+      ...newSceneObject("space", "out-bay", 85, 15),
+      name: "A99",
+      sectorId: "s1",
+    },
+  ];
+  assert.ok(
+    sceneIssues(parseParkingScene(lScene)).some((msg) =>
+      msg.includes("fora dos limites do formato"),
+    ),
+  );
+  assert.throws(() =>
+    parseParkingScene({ ...lScene, shape: "invalid-shape" }),
+  );
+  assert.throws(() =>
+    parseParkingScene({ ...lScene, graphic: "invalid-graphic" }),
+  );
+
+  const f = await setup(t);
+  const draft = structuredClone(f.initial.draft);
+  draft.width = 90;
+  draft.depth = 90;
+  draft.shape = "arena";
+  draft.graphic = GRAPHIC_THEMES.includes("cinema") ? "cinema" : "asphalt";
+  draft.ground = "#1d1b2e";
+  draft.objects = draft.objects.filter((o) => o.kind === "space");
+  draft.objects[0].x = 30;
+  draft.objects[0].y = 30;
+  draft.objects.push({
+    ...newSceneObject("tree", "tree-arena-1", 20, 45),
+    name: "Árvore Arena",
+    color: "#2e7d32",
+  });
+
+  const saved = await f.save(f.initial, draft, true);
+  assert.equal(saved.status, 200, JSON.stringify(saved));
+  const publishedView = await f.call(f.member, "GET", undefined, "");
+  assert.equal(publishedView.published.shape, "arena");
+  assert.equal(publishedView.published.graphic, "cinema");
+  assert.ok(
+    publishedView.published.objects.some((o) => o.name === "Árvore Arena"),
+  );
+});
+

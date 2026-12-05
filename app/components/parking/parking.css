@@ -524,3 +524,96 @@
 .gestao-report-form form label { display: grid; gap: .375rem; }
 .gestao-report-form textarea { max-width: 100%; font-size: 1rem; }
 .gestao-report-form summary, .gestao-report-form form button { min-height: 44px; }
+
+/* Cinema-style parking reservation map, sector tabs, and management enhancements */
+.parking-cinema-heading-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.parking-cinema-heading-controls > label { min-width: 170px; }
+.parking-redesign .parking-cinema-suggest-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; font-size: 13px; font-weight: 600; border-color: #8054dd; background: var(--parking-soft); border-radius: 9px; }
+.parking-cinema-sector-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 6px; }
+.parking-redesign .parking-cinema-sector-tabs button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 8px; text-align: left; min-height: 48px; padding: 8px 14px; border-radius: 11px; border: 1px solid var(--pilot-line); background: var(--parking-surface); }
+.parking-redesign .parking-cinema-sector-tabs button.is-active { border-color: var(--sector-accent, #8054dd); background: var(--parking-soft); box-shadow: inset 0 -3px var(--sector-accent, #8054dd); }
+.parking-cinema-sector-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sector-accent, #8054dd); grid-row: 1 / span 2; }
+.parking-cinema-sector-tabs strong { font-size: 14px; line-height: 1.2; }
+.parking-cinema-sector-tabs small { font-size: 12px; color: var(--pilot-muted); font-weight: 500; }
+
+.parking-cinema-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.parking-redesign .parking-cinema-filters button { min-height: 44px; padding: 6px 11px; font-size: 13px; border-radius: 8px; }
+.parking-redesign .parking-cinema-filters button[aria-pressed="true"] { background: #5b2fc4; border-color: #5b2fc4; color: #fff; font-weight: 600; }
+
+.parking-cinema-hall { display: grid; gap: 18px; padding: 20px 16px; border: 1px solid var(--pilot-line); border-radius: 18px; background: color-mix(in srgb, var(--parking-soft) 52%, var(--parking-surface)); overflow-x: auto; }
+.parking-cinema-screen { display: grid; justify-items: center; gap: 6px; padding-bottom: 6px; }
+.parking-cinema-screen-arc { width: min(92%, 520px); height: 10px; border-radius: 999px; background: linear-gradient(90deg, transparent, #8054dd, transparent); box-shadow: 0 6px 18px color-mix(in srgb, #8054dd 38%, transparent); }
+.parking-cinema-screen span { font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--pilot-muted); text-align: center; }
+
+.parking-cinema-rows { display: grid; gap: 12px; justify-items: center; }
+.parking-cinema-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; gap: 10px; width: 100%; max-width: 860px; }
+.parking-cinema-row-badge { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--parking-surface); border: 1px solid var(--pilot-line); font-size: 12px; font-weight: 800; color: var(--pilot-muted); justify-self: center; }
+.parking-cinema-row-seats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+.parking-redesign .parking-cinema-seat { position: relative; min-width: 72px; min-height: 62px; padding: 10px 8px 7px; border-radius: 12px 12px 7px 7px; border: 1.5px solid color-mix(in srgb, #27856b 55%, var(--parking-outline)); background: color-mix(in srgb, #27856b 12%, var(--parking-surface)); display: grid; justify-items: center; align-content: center; gap: 3px; text-align: center; transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease; }
+.parking-cinema-seat-backrest { position: absolute; top: 4px; left: 16%; right: 16%; height: 4px; border-radius: 999px; background: #27856b; }
+.parking-cinema-seat-code { font-size: 14px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.parking-cinema-seat-meta { font-size: 11px; font-weight: 600; color: var(--pilot-muted); line-height: 1.1; }
+.parking-redesign .parking-cinema-seat:hover:not([aria-disabled="true"]) { transform: translateY(-2px); box-shadow: 0 6px 14px #21163718; border-color: #5b2fc4; }
+.parking-redesign .parking-cinema-seat.type-pcd { border-color: #2563eb; }
+.parking-redesign .parking-cinema-seat.type-pcd .parking-cinema-seat-backrest { background: #2563eb; }
+.parking-redesign .parking-cinema-seat.type-idoso { border-color: #0284c7; }
+.parking-redesign .parking-cinema-seat.type-idoso .parking-cinema-seat-backrest { background: #0284c7; }
+.parking-redesign .parking-cinema-seat.type-reservada { border-color: #9333ea; }
+.parking-redesign .parking-cinema-seat.type-reservada .parking-cinema-seat-backrest { background: #9333ea; }
+.parking-redesign .parking-cinema-seat.reserved { background: color-mix(in srgb, #d97706 16%, var(--parking-surface)); border-color: #d97706; border-style: dashed; }
+.parking-redesign .parking-cinema-seat.reserved .parking-cinema-seat-backrest { background: #d97706; }
+.parking-redesign .parking-cinema-seat.occupied { background: color-mix(in srgb, var(--pilot-text) 14%, var(--parking-surface)); border-color: var(--parking-outline); opacity: .75; }
+.parking-redesign .parking-cinema-seat.occupied .parking-cinema-seat-backrest { background: #64748b; }
+.parking-redesign .parking-cinema-seat.blocked { background: repeating-linear-gradient(135deg, transparent, transparent 4px, var(--pilot-line) 4px, var(--pilot-line) 7px); border-color: var(--pilot-line); opacity: .65; }
+.parking-redesign .parking-cinema-seat.blocked .parking-cinema-seat-backrest { background: #dc2626; }
+.parking-redesign .parking-cinema-seat.own { border-color: #7c3aed; outline: 2px solid #8b5cf6; outline-offset: 2px; background: color-mix(in srgb, #7c3aed 18%, var(--parking-surface)); }
+.parking-redesign .parking-cinema-seat.own .parking-cinema-seat-backrest { background: #7c3aed; }
+.parking-redesign .parking-cinema-seat.selected { background: #5b2fc4; border-color: #5b2fc4; color: #fff; box-shadow: 0 6px 18px color-mix(in srgb, #5b2fc4 35%, transparent); }
+.parking-redesign .parking-cinema-seat.selected .parking-cinema-seat-backrest { background: #ddd6fe; }
+.parking-redesign .parking-cinema-seat.selected .parking-cinema-seat-meta { color: #ede9fe; }
+.parking-redesign .parking-cinema-seat[aria-disabled="true"] { cursor: not-allowed; }
+.parking-cinema-aisle-footer { border-top: 1px dashed var(--pilot-line); padding-top: 10px; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: var(--pilot-muted); }
+
+.parking-cinema-mode-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border: 1px solid var(--pilot-line); border-radius: 12px; background: var(--parking-soft); margin-bottom: 10px; font-size: 13px; }
+.parking-redesign .parking-cinema-mode-banner button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; font-size: 13px; font-weight: 600; }
+
+.parking-cinema-ticket-bar { border-left: 5px solid #5b2fc4; }
+.parking-cinema-ticket-stub { display: grid; gap: 2px; }
+.parking-cinema-ticket-badge { font-size: 10px; font-weight: 800; letter-spacing: .1em; color: #7c3aed; }
+.parking-cinema-ticket-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.parking-redesign .parking-cinema-ticket-actions button { min-height: 44px; font-size: 13px; font-weight: 600; }
+
+/* Management overview mode switch & actions */
+.parking-overview-mode-switch { display: flex; flex-wrap: wrap; gap: 6px; }
+.parking-redesign .parking-overview-mode-switch button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 13px; padding: 6px 12px; border-radius: 9px; }
+.parking-redesign .parking-overview-mode-switch button[aria-pressed="true"] { background: #5b2fc4; border-color: #5b2fc4; color: #fff; font-weight: 600; }
+.parking-space-card-actions { display: grid; gap: 6px; margin-top: auto; }
+.parking-redesign .parking-space-card .parking-space-block-toggle { min-height: 44px; font-size: 12px; justify-content: center; border-style: dashed; background: transparent; }
+
+/* Compact lists for team roster and garage */
+.parking-compact-person-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--pilot-line); }
+.parking-compact-person-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.parking-compact-person-main strong { font-size: 14px; overflow-wrap: anywhere; }
+.parking-compact-person-main small { font-size: 12px; color: var(--pilot-muted); }
+
+.parking-member .gestao-garage-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; border-top: 1px solid var(--pilot-line); padding: 0; list-style: none; }
+.parking-redesign.parking-member .gestao-garage-list li.parking-compact-garage-row { display: grid; gap: 10px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--pilot-line); border-radius: 0; background: transparent; }
+.parking-compact-garage-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.parking-compact-garage-main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; flex: 1 1 220px; }
+.parking-compact-garage-main > span { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.parking-compact-garage-main > small { font-size: 13px; color: var(--pilot-muted); }
+.parking-redesign .garage-actions button { min-height: 44px; font-size: 13px; padding: 6px 14px; }
+.parking-member .garage-edit { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--pilot-line); border-radius: 10px; background: var(--parking-soft); }
+.parking-member .garage-edit-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px; }
+.parking-member .garage-edit footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.parking-member .garage-edit footer button { min-height: 44px; font-size: 13px; flex: 0 1 auto; }
+
+@media(max-width:760px) {
+ .parking-cinema-hall { padding: 14px 10px; }
+ .parking-cinema-row { grid-template-columns: 28px minmax(0, 1fr); gap: 6px; }
+ .parking-cinema-row > .parking-cinema-row-badge:last-child { display: none; }
+ .parking-redesign .parking-cinema-seat { min-width: 64px; min-height: 58px; padding: 9px 6px 6px; }
+ .parking-cinema-ticket-bar { flex-direction: column; align-items: stretch; }
+ .parking-cinema-ticket-actions { display: grid; grid-template-columns: 1fr 1fr; }
+}

@@ -81,3 +81,38 @@ function readResponsibleId(value: unknown) {
     return null;
   }
 }
+
+export async function PATCH(request: Request) {
+  const access = await requireTenantPermission("parking.edit");
+  if ("error" in access) return access.error;
+  const payload = (((await request.json().catch(() => null)) ?? {})) as Record<
+    string,
+    unknown
+  >;
+  const id = Number(payload.id);
+  const status = String(payload.status || "RESOLVIDA").toUpperCase();
+  if (!Number.isInteger(id) || id <= 0 || !["ABERTA", "RESOLVIDA"].includes(status)) {
+    return Response.json({ error: "Ocorrência ou status inválido." }, { status: 400 });
+  }
+  const db = getD1();
+  const updated = await db
+    .prepare(
+      `UPDATE estacionamento_ocorrencias
+       SET status = ?, atualizado_em = CURRENT_TIMESTAMP
+       WHERE id = ? AND comunidade_id = ?`,
+    )
+    .bind(status, id, access.context.comunidadeId)
+    .run();
+  if (!updated.meta.changes) {
+    return Response.json({ error: "Ocorrência não encontrada." }, { status: 404 });
+  }
+  await recordTenantAudit(
+    db,
+    access.context,
+    access.user.id,
+    "ESTACIONAMENTO_OCORRENCIA_ATUALIZADA",
+    "SUCESSO",
+    { ocorrenciaId: id, status },
+  );
+  return Response.json({ ok: true, status });
+}

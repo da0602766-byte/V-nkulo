@@ -49,6 +49,8 @@ export default function ParkingManagementConsole({
   const setTab = (next: Tab) => { if (tab === "mapa" && sceneDirty && next !== tab && !window.confirm("Sair sem salvar o rascunho?")) return; setSceneDirty(false); if (next !== tab) parking.setReservationFilters(f => ({...f,status:"",page:1})); updateTab(next); };
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [exitSearch, setExitSearch] = useState("");
+  const [overviewDisplay, setOverviewDisplay] = useState<"cards" | "cinema">("cards");
+  const [selectedOverviewSpaceId, setSelectedOverviewSpaceId] = useState<number | null>(null);
 
   if (!data) {
     return (
@@ -67,13 +69,13 @@ export default function ParkingManagementConsole({
   const activeMovements = (data.movimentacoes || []).filter((item) => item.status === "NO_LOCAL");
 
   const sections: {id: Tab; label: string; show: boolean; description: string}[] = [
-    {id:"visao",label:"Vagas",show:true,description:"Encontre uma vaga para consultar as reservas ou registrar a saída."},
+    {id:"visao",label:"Vagas",show:true,description:"Encontre uma vaga para consultar as reservas, bloquear para manutenção ou registrar a saída."},
     {id:"entradas",label:"Entradas e saídas",show:canEntry||canExit,description:"Use o QR de uma reserva aprovada ou registre uma entrada sem reserva. As saídas liberam a vaga."},
     {id:"reservas",label:"Reservas",show:true,description:"Aprove as solicitações pendentes e acompanhe as entradas. Uma solicitação ainda não é uma aprovação."},
     {id:"historico",label:"Histórico",show:canEntry||canExit||canEdit,description:"Consulte as movimentações de todas as atividades, inclusive veículos que já saíram."},
     {id:"ocorrencias",label:"Ocorrências",show:canEdit,description:"Registre o que aconteceu e o nível de atenção necessário. A lista mostra os 20 registros mais recentes."},
     {id:"relatorios",label:"Relatórios",show:parking.reportsEnabled,description:"Acompanhe o envio e a revisão dos relatórios de plantão."},
-    {id:"mapa",label:"Mapa e vagas",show:true,description:"Organize os setores e as posições. As cores mostram a situação física atual; consulte Vagas para disponibilidade por atividade."},
+    {id:"mapa",label:"Mapa e vagas",show:true,description:"Organize os setores e as posições em 2D e 3D. As cores mostram a situação física atual; consulte Vagas para disponibilidade por atividade."},
     {id:"equipe",label:"Equipe e configuração",show:canConfigure||canManageHelpers,description:"Defina o responsável e as orientações. Auxiliares são convidados durante um plantão confirmado."},
   ];
   const activeSection = sections.find(item => item.id === tab);
@@ -137,10 +139,62 @@ export default function ParkingManagementConsole({
         <label>Tipo<select value={parking.reservationFilters.tipo} onChange={event=>parking.setReservationFilters(f=>({...f,tipo:event.target.value,page:1}))}><option value="">Todos os tipos</option><option value="COMUM">Comum</option><option value="PCD">PCD</option><option value="IDOSO">Idoso</option><option value="RESERVADA">Especial</option></select></label>
         <label>Status<select value={parking.reservationFilters.status} onChange={event=>parking.setReservationFilters(f=>({...f,status:event.target.value,page:1}))}><option value="">Todos os status</option>{(tab==='reservas' ? [['PENDENTE','Aguardando aprovação'],['CONFIRMADA','Aprovada'],['CHECKIN','Entrada registrada'],['RECUSADA','Recusada'],['CANCELADA','Cancelada']] : [['available','Disponível'],['reserved','Reservada'],['occupied','Ocupada'],['blocked','Indisponível']]).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
         <button type="button" onClick={()=>parking.setReservationFilters({q:'',setorId:'',tipo:'',status:'',page:1})}>Limpar filtros</button>
-        {canConfigure && <button type="button" onClick={()=>setTab('mapa')}>Editar mapa</button>}
+        {canConfigure && <button type="button" onClick={()=>setTab('mapa')}>Editar mapa 2D/3D</button>}
       </div>{activeFilters.length > 0 && <div className="parking-active-filters" aria-label="Filtros ativos">{activeFilters.map(filter=><button key={filter.key} type="button" aria-label={`Remover filtro: ${filter.label}`} onClick={()=>parking.setReservationFilters(f=>({...f,[filter.key]:"",page:1}))}>{filter.label}<span aria-hidden="true">×</span></button>)}</div>}</div>}
-      {tab==='visao' && <section className="parking-space-overview" aria-label="Vagas do estacionamento"><div className="parking-overview-caption"><h3>Encontre uma vaga</h3><span>{filteredSpaces.length} de {data.vagas.length} vagas</span></div><div className="parking-space-cards">
-        {filteredSpaces.map(space=>{const state=spaceState(space),movement=data.movimentacoes.find(m=>m.status==='NO_LOCAL'&&m.vaga_id===space.id),bookings=(data.reservasVagas || []).filter(r=>r.vaga_id===space.id);return <article key={space.id} className={'parking-space-card '+state.className}><header><strong>{space.codigo}</strong><span className={'parking-v2-status '+state.className}>{state.mark} {state.label}</span></header><p>{space.setor_nome} · {parkingLabel(space.tipo)}</p><div className="parking-space-current">{movement ? <><strong>{movement.placa}</strong><span>{movement.responsavel}</span><small>{parkingLabel(movement.tipo_veiculo)}</small><small>Entrada {formatTime(movement.entrada_em)}</small></> : <span>{state.className==='available' ? "Consulte as reservas desta vaga." : state.className==='reserved' ? "Vaga reservada neste período." : "Confira os registros desta vaga."}</span>}</div>{bookings.length > 0 && <div className="parking-space-reservations">{bookings.map(reservation=><div key={reservation.id}><small>{reservation.status === "PENDENTE" ? "Aguardando aprovação" : reservation.status === "CHECKIN" ? "Entrada registrada" : "Reserva confirmada"}</small><strong>{reservation.placa_veiculo} · {reservation.modelo_veiculo || parkingLabel(reservation.tipo_veiculo)}</strong><span>{reservation.cor_veiculo} · {reservation.nome_completo}</span><small>{reservation.evento_titulo} · {formatTime(reservation.inicio_em)} até {formatTime(reservation.fim_em)}</small></div>)}{bookings[0].total > bookings.length && <small>+ {bookings[0].total-bookings.length} reserva(s) em Ver reservas</small>}</div>}{movement&&canExit ? <button type="button" disabled={working} onClick={()=>{if(window.confirm('Registrar saída do veículo '+movement.placa+'?')) void registerExit(movement.id);}}>Registrar saída <PublicIcon name="logout" size={16}/></button> : <button type="button" onClick={()=>{parking.setReservationFilters(f=>({...f,q:space.codigo,status:'',page:1}));setTab('reservas');}}>Ver reservas <PublicIcon name="arrow" size={16}/></button>}</article>;})}
+      {tab==='visao' && <section className="parking-space-overview" aria-label="Vagas do estacionamento">
+        <div className="parking-overview-caption">
+          <div>
+            <h3>Encontre uma vaga</h3>
+            <span>{filteredSpaces.length} de {data.vagas.length} vagas</span>
+          </div>
+          <div className="parking-overview-mode-switch" role="group" aria-label="Modo de exibição das vagas">
+            <button type="button" aria-pressed={overviewDisplay === "cards"} onClick={() => setOverviewDisplay("cards")}>
+              <PublicIcon name="layers" size={16} /> Painel de cartões
+            </button>
+            <button type="button" aria-pressed={overviewDisplay === "cinema"} onClick={() => setOverviewDisplay("cinema")}>
+              <PublicIcon name="community" size={16} /> Mapa 2D/3D e Assentos
+            </button>
+          </div>
+        </div>
+        {overviewDisplay === "cinema" && (
+          <ParkingPublishedScene
+            spaces={filteredSpaces}
+            selectedId={selectedOverviewSpaceId}
+            busy={working}
+            onSelect={(sp) => {
+              setSelectedOverviewSpaceId(sp.id);
+              parking.setReservationFilters((f) => ({ ...f, q: sp.codigo }));
+              setOverviewDisplay("cards");
+            }}
+            fallback={<p className="parking-v2-note">Publique um cenário em Mapa e vagas para visualizar a maquete interativa 2D/3D.</p>}
+          />
+        )}
+        <div className="parking-space-cards">
+        {filteredSpaces.map(space=>{const state=spaceState(space),movement=data.movimentacoes.find(m=>m.status==='NO_LOCAL'&&m.vaga_id===space.id),bookings=(data.reservasVagas || []).filter(r=>r.vaga_id===space.id);return <article key={space.id} className={'parking-space-card '+state.className}><header><strong>{space.codigo}</strong><span className={'parking-v2-status '+state.className}>{state.mark} {state.label}</span></header><p>{space.setor_nome} · {parkingLabel(space.tipo)}</p><div className="parking-space-current">{movement ? <><strong>{movement.placa}</strong><span>{movement.responsavel}</span><small>{parkingLabel(movement.tipo_veiculo)}</small><small>Entrada {formatTime(movement.entrada_em)}</small></> : <span>{state.className==='available' ? "Consulte as reservas desta vaga." : state.className==='reserved' ? "Vaga reservada neste período." : state.className==='blocked' ? "Vaga bloqueada para uso ou manutenção." : "Confira os registros desta vaga."}</span>}</div>{bookings.length > 0 && <div className="parking-space-reservations">{bookings.map(reservation=><div key={reservation.id}><small>{reservation.status === "PENDENTE" ? "Aguardando aprovação" : reservation.status === "CHECKIN" ? "Entrada registrada" : "Reserva confirmada"}</small><strong>{reservation.placa_veiculo} · {reservation.modelo_veiculo || parkingLabel(reservation.tipo_veiculo)}</strong><span>{reservation.cor_veiculo} · {reservation.nome_completo}</span><small>{reservation.evento_titulo} · {formatTime(reservation.inicio_em)} até {formatTime(reservation.fim_em)}</small></div>)}{bookings[0].total > bookings.length && <small>+ {bookings[0].total-bookings.length} reserva(s) em Ver reservas</small>}</div>}
+        <div className="parking-space-card-actions">
+          {movement&&canExit ? <button type="button" disabled={working} onClick={()=>{if(window.confirm('Registrar saída do veículo '+movement.placa+'?')) void registerExit(movement.id);}}>Registrar saída <PublicIcon name="logout" size={16}/></button> : <button type="button" onClick={()=>{parking.setReservationFilters(f=>({...f,q:space.codigo,status:'',page:1}));setTab('reservas');}}>Ver reservas <PublicIcon name="arrow" size={16}/></button>}
+          {canConfigure && !movement && (space.status === "LIVRE" || space.status === "BLOQUEADA") && (
+            <button
+              type="button"
+              className="parking-space-block-toggle"
+              disabled={working}
+              onClick={() => {
+                const nextStatus = space.status === "LIVRE" ? "BLOQUEADA" : "LIVRE";
+                void submitJson(
+                  "/api/pilot/estacionamento/mapa",
+                  { action: "ALTERAR_STATUS_VAGA", vagaId: space.id, status: nextStatus },
+                  nextStatus === "BLOQUEADA"
+                    ? `Vaga ${space.codigo} bloqueada para manutenção.`
+                    : `Vaga ${space.codigo} liberada para uso.`,
+                  "PATCH",
+                );
+              }}
+            >
+              {space.status === "LIVRE" ? "Bloquear vaga" : "Desbloquear vaga"}
+            </button>
+          )}
+        </div>
+        </article>;})}
       </div>{!filteredSpaces.length && <ParkingEmpty icon="search" title={data.vagas.length ? "Nenhuma vaga encontrada" : "Nenhuma vaga cadastrada"}>{data.vagas.length ? "Revise a busca, o setor ou os filtros para localizar a vaga." : "Cadastre setores e vagas em Mapa e vagas para iniciar a operação."}</ParkingEmpty>}</section>}
       {tab==='historico' && <ParkingMovementHistory />}
       {tab === "entradas" && (
@@ -212,7 +266,27 @@ export default function ParkingManagementConsole({
             <ParkingHeading icon="shield" title="Últimas ocorrências">Acompanhe o relato, a gravidade e quem registrou.</ParkingHeading>
             <div className="gestao-simple-list">
               {data.ocorrencias.length ? data.ocorrencias.map((item) => (
-                <article key={item.id} className={`parking-occurrence-card severity-${item.gravidade.toLowerCase()}`}><header><strong><PublicIcon name="shield" size={18}/>{parkingLabel(item.tipo)}</strong><span className="parking-state">Atenção {parkingLabel(item.gravidade).toLocaleLowerCase("pt-BR")}</span></header><p>{item.descricao}</p><footer><span>{item.criado_por_nome || "Operador"}</span><span>{formatTime(item.criado_em)}</span><span className="parking-state tone-neutral">{item.status === "RESOLVIDA" ? "Resolvida" : item.status === "ABERTA" ? "Aberta" : parkingLabel(item.status)}</span></footer></article>
+                <article key={item.id} className={`parking-occurrence-card severity-${item.gravidade.toLowerCase()}`}><header><strong><PublicIcon name="shield" size={18}/>{parkingLabel(item.tipo)}</strong><span className="parking-state">Atenção {parkingLabel(item.gravidade).toLocaleLowerCase("pt-BR")}</span></header><p>{item.descricao}</p><footer><span>{item.criado_por_nome || "Operador"}</span><span>{formatTime(item.criado_em)}</span><span className="parking-state tone-neutral">{item.status === "RESOLVIDA" ? "Resolvida" : item.status === "ABERTA" ? "Aberta" : parkingLabel(item.status)}</span>
+                <button
+                  type="button"
+                  disabled={working}
+                  onClick={() =>
+                    void submitJson(
+                      "/api/pilot/estacionamento/ocorrencias",
+                      {
+                        id: item.id,
+                        status: item.status === "RESOLVIDA" ? "ABERTA" : "RESOLVIDA",
+                      },
+                      item.status === "RESOLVIDA"
+                        ? "Ocorrência reaberta."
+                        : "Ocorrência marcada como resolvida.",
+                      "PATCH",
+                    )
+                  }
+                >
+                  {item.status === "RESOLVIDA" ? "Reabrir" : "Marcar resolvida"}
+                </button>
+                </footer></article>
               )) : <ParkingEmpty icon="shield" title="Nenhuma ocorrência registrada">Use o formulário para registrar o local, o que aconteceu e a providência tomada.</ParkingEmpty>}
             </div>
           </div>
@@ -282,7 +356,7 @@ export default function ParkingManagementConsole({
               <button className="gestao-primary" disabled={working}>Salvar configuração</button>
             </form>
           )}
-          <section className="parking-team-roster"><ParkingHeading icon="users" title="Integrantes do estacionamento">{`${data.ministryMembers.length} pessoas cadastradas no ministério.`}</ParkingHeading><div className="parking-team-list">{data.ministryMembers.map(person=><article key={person.id}><span className="parking-record-avatar"><PublicIcon name="user"/></span><div><strong>{person.nome}</strong><small>{parkingLabel(person.papel)}</small></div></article>)}{!data.ministryMembers.length && <p className="gestao-empty">Cadastre os integrantes no ministério para organizar a equipe.</p>}</div></section>
+          <section className="parking-team-roster"><ParkingHeading icon="users" title="Integrantes do estacionamento">{`${data.ministryMembers.length} pessoas cadastradas no ministério.`}</ParkingHeading><div className="parking-team-list" role="list">{data.ministryMembers.map(person=><div key={person.id} role="listitem" className="parking-compact-person-row"><span className="parking-record-avatar" aria-hidden="true"><PublicIcon name="user"/></span><div className="parking-compact-person-main"><strong>{person.nome}</strong><small>{parkingLabel(person.papel)}</small></div></div>)}{!data.ministryMembers.length && <p className="gestao-empty">Cadastre os integrantes no ministério para organizar a equipe.</p>}</div></section>
           <details className="parking-v3-history-tools"><summary>Manutenção do histórico</summary><p>A limpeza exclui os registros encerrados. Confira o histórico antes de continuar.</p><div className="gestao-row-actions"><button type="button" onClick={()=>setTab('historico')}>Consultar histórico de movimentações</button>{canEdit && <button type="button" disabled={working} onClick={()=>{if(window.confirm('Excluir as movimentações encerradas?')) void clearMovementHistory();}}>Limpar movimentações encerradas</button>}</div></details>
         </section>
       )}

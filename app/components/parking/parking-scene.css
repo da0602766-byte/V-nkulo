@@ -253,6 +253,138 @@
     align-items: start;
   }
 }
+.parking-scene-status-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.parking-scene-matrix-generator {
+  border: 1px solid var(--scene-line);
+  border-left: 4px solid #6438bb;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  background: color-mix(in srgb, #8b5cf6 6%, transparent);
+  display: grid;
+  gap: 12px;
+}
+.parking-scene-matrix-generator > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.parking-scene-matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 240px));
+  gap: 10px;
+  align-items: end;
+}
+.parking-scene-matrix-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--scene-line);
+}
+.parking-scene-quick-angles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+.parking-scene-quick-angles > span {
+  font-weight: 600;
+  margin-right: 4px;
+}
+.parking-scene-quick-angles button {
+  padding: 6px 10px !important;
+}
+.parking-scene-renumber {
+  border-top: 1px solid var(--scene-line);
+  padding-top: 10px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.parking-scene-empty-selection {
+  display: grid;
+  gap: 10px;
+}
+.parking-scene-shape-theme-bar {
+  display: grid;
+  gap: 10px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--scene-line);
+  border-bottom: 1px solid var(--scene-line);
+  margin-bottom: 8px;
+}
+.parking-scene-shape-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.parking-scene-shape-group > strong {
+  font-size: 13px;
+  min-width: 170px;
+}
+.parking-scene-chip-row,
+.parking-scene-tool-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.parking-scene-chip-row button,
+.parking-scene-tool-modes button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px !important;
+  font-size: 13px;
+}
+.parking-scene-theme-swatch {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  flex: none;
+}
+.parking-scene-click-chips {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.parking-scene-click-chips > span,
+.parking-scene-nudge-pad > span {
+  font-weight: 600;
+  font-size: 13px;
+}
+.parking-scene-nudge-pad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.parking-scene-nudge-pad > div {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.parking-scene-nudge-pad button {
+  min-width: 44px;
+  padding: 6px 10px !important;
+  font-weight: 700;
+}
 @media (prefers-reduced-motion: reduce) {
   .parking-scene-picked {
     animation: none;

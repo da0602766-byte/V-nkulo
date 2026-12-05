@@ -178,10 +178,82 @@ export default function ParkingMemberPortal({
       </div>
       {(feedback || error) && <p className={error ? "gestao-feedback is-error" : "gestao-feedback"} role="status">{error || feedback}</p>}
       <div className="parking-v2-sync"><span>{parking.stale ? "Disponibilidade desatualizada" : parking.lastSync ? 'Atualizado às '+new Date(parking.lastSync).toLocaleTimeString('pt-BR') : 'Carregando…'}</span><button type="button" onClick={() => void load(true)}>Atualizar</button></div>
-      {selectedEventId && <><div className="parking-v2-map-heading"><ParkingHeading icon="pin" title="Onde você quer parar?">Toque em uma vaga disponível para selecionar.</ParkingHeading>
-        <label>Setor<select value={selectedSector?.id || ''} onChange={event => {setSelectedSectorId(event.target.value);setSelectedSpaceId(null);}}>{sectors.map(sector => <option key={sector.id} value={sector.id}>{sector.name}</option>)}</select></label>
-      </div>
-      <p className="parking-v2-summary">{selectedSector?.spaces.filter(isSpaceAvailable).length || 0} disponíveis no setor para o período selecionado</p></>}
+      {selectedEventId && (
+        <>
+          <div className="parking-v2-map-heading">
+            <ParkingHeading icon="pin" title="Onde você quer parar?">
+              Escolha o setor e toque em um assento/vaga disponível como no cinema.
+            </ParkingHeading>
+            <div className="parking-cinema-heading-controls">
+              <button
+                type="button"
+                className="parking-cinema-suggest-btn"
+                disabled={
+                  working ||
+                  locked ||
+                  !selectedSector?.spaces.some(isSpaceAvailable)
+                }
+                onClick={() => {
+                  const free = selectedSector?.spaces.find(isSpaceAvailable);
+                  if (selectedSector && free) pickSpace(selectedSector.id, free.id);
+                }}
+              >
+                <PublicIcon name="pin" size={16} />
+                Sugerir melhor vaga livre
+              </button>
+              <label>
+                Setor
+                <select
+                  value={selectedSector?.id || ""}
+                  onChange={(event) => {
+                    setSelectedSectorId(event.target.value);
+                    setSelectedSpaceId(null);
+                  }}
+                >
+                  {sectors.map((sector) => (
+                    <option key={sector.id} value={sector.id}>
+                      {sector.name} ({sector.spaces.filter(isSpaceAvailable).length} livres)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+          {sectors.length > 1 && (
+            <div
+              className="parking-cinema-sector-tabs"
+              role="tablist"
+              aria-label="Setores do estacionamento"
+            >
+              {sectors.map((sector) => {
+                const freeCount = sector.spaces.filter(isSpaceAvailable).length;
+                const active = selectedSector?.id === sector.id;
+                return (
+                  <button
+                    key={sector.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={active ? "is-active" : ""}
+                    style={{ "--sector-accent": sector.color } as React.CSSProperties}
+                    onClick={() => {
+                      setSelectedSectorId(sector.id);
+                      setSelectedSpaceId(null);
+                    }}
+                  >
+                    <span className="parking-cinema-sector-dot" aria-hidden="true" />
+                    <strong>{sector.name}</strong>
+                    <small>{freeCount} disponíveis</small>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <p className="parking-v2-summary">
+            {selectedSector?.spaces.filter(isSpaceAvailable).length || 0} disponíveis no setor para o período selecionado
+          </p>
+        </>
+      )}
       {justCreated && (
         <section className="gestao-receipt" id="parking-request-result" tabIndex={-1} aria-label="Resultado da solicitação">
           <header>
@@ -201,7 +273,34 @@ export default function ParkingMemberPortal({
         if (space.minha_reserva) { document.getElementById('parking-my-reservations')?.scrollIntoView({behavior:'smooth'}); return; }
         if(selectedSector) pickSpace(selectedSector.id,space.id);
       }} />}
-      {selectedSpace && <div className="parking-v2-selection-summary" role="status"><div><strong>Vaga {selectedSpace.codigo}</strong><span>{selectedSector?.name} · {parkingLabel(selectedSpace.tipo)}</span></div><button type="button" onClick={()=>document.getElementById('parking-reservation-review')?.scrollIntoView({block:'start'})}>Revisar reserva</button></div>}
+      {selectedSpace && (
+        <div className="parking-v2-selection-summary parking-cinema-ticket-bar" role="status">
+          <div className="parking-cinema-ticket-stub">
+            <span className="parking-cinema-ticket-badge">ASSENTO / VAGA</span>
+            <strong>Vaga {selectedSpace.codigo}</strong>
+            <span>
+              {selectedSector?.name} · {parkingLabel(selectedSpace.tipo)} ·{" "}
+              {selectedEvent?.titulo}
+            </span>
+          </div>
+          <div className="parking-cinema-ticket-actions">
+            <button
+              type="button"
+              className="gestao-primary"
+              onClick={() =>
+                document
+                  .getElementById("parking-reservation-review")
+                  ?.scrollIntoView({ block: "start", behavior: "smooth" })
+              }
+            >
+              Revisar reserva
+            </button>
+            <button type="button" onClick={() => setSelectedSpaceId(null)}>
+              Trocar vaga
+            </button>
+          </div>
+        </div>
+      )}
       {selectionLost && <p role="alert" className="gestao-feedback is-error">Esta vaga acabou de ficar indisponível. Escolha outra vaga.</p>}
       {selectedSpace && (
         <div className="parking-v2-booking">
@@ -318,20 +417,122 @@ export default function ParkingMemberPortal({
         <details className="parking-garage-add"><summary>Adicionar veículo neste aparelho</summary><form className="gestao-form" onSubmit={event=>{event.preventDefault();const form=event.currentTarget;const values=new FormData(form);garage.addVehicle({apelido:String(values.get('modelo')),placa:String(values.get('placa')).toUpperCase().replace(/[^A-Z0-9]/g,''),tipo:String(values.get('tipo')),modelo:String(values.get('modelo')),cor:String(values.get('cor'))});form.reset();}}><fieldset><label>Placa<input name="placa" required minLength={6} maxLength={10}/></label><label>Tipo<select name="tipo"><option value="CARRO">Carro</option><option value="MOTO">Moto</option><option value="VAN">Van</option><option value="OUTRO">Outro</option></select></label><label>Marca e modelo<input name="modelo" required minLength={2}/></label><label>Cor<input name="cor" required/></label></fieldset><button className="gestao-primary">Salvar neste aparelho</button></form></details>
         {garage.vehicles.length ? (
           <ul className="gestao-garage-list">
-            {garage.vehicles.map((item) => (
-              <li key={item.id}>
-                <div>
-                  <strong className="parking-plate">{item.placa}</strong><p>{item.modelo || item.apelido}</p><small>{parkingLabel(item.tipo)} · {item.cor}</small>
-                </div>
-                <div className="garage-actions"><button type="button" onClick={() => setEditingVehicle(editingVehicle === item.id ? null : item.id)} aria-expanded={editingVehicle === item.id}>Editar</button><button type="button" onClick={() => garage.removeVehicle(item.id)}>Remover</button></div>
-                {editingVehicle === item.id && <form className="garage-edit" onSubmit={event => { event.preventDefault(); const values = new FormData(event.currentTarget); garage.updateVehicle(item.id, { apelido:String(values.get("modelo")), placa:String(values.get("placa")).toUpperCase().replace(/[^A-Z0-9]/g,""), tipo:String(values.get("tipo")), modelo:String(values.get("modelo")).trim(), cor:String(values.get("cor")).trim() }); setEditingVehicle(null); }}>
-                  <label>Placa<input name="placa" defaultValue={item.placa} required minLength={6} maxLength={10} pattern="[A-Za-z0-9-]{6,10}" /></label>
-                  <label>Tipo<select name="tipo" defaultValue={item.tipo}><option value="CARRO">Carro</option><option value="MOTO">Moto</option><option value="VAN">Van</option><option value="OUTRO">Outro</option></select></label>
-                  <label>Marca e modelo<input name="modelo" defaultValue={item.modelo} required minLength={2} maxLength={100} /></label><label>Cor<input name="cor" defaultValue={item.cor} required maxLength={40} /></label>
-                  <small>As reservas já enviadas mantêm os dados originais.</small><footer><button type="button" onClick={() => setEditingVehicle(null)}>Cancelar</button><button type="submit">Salvar veículo</button></footer>
-                </form>}
-              </li>
-            ))}
+            {garage.vehicles.map((item) => {
+              const isOpen = editingVehicle === item.id;
+              const panelId = `garage-vehicle-options-${item.id}`;
+              return (
+                <li key={item.id} className="parking-compact-garage-row">
+                  <div className="parking-compact-garage-summary">
+                    <div className="parking-compact-garage-main">
+                      <strong className="parking-plate">{item.placa}</strong>
+                      <span>{item.modelo || item.apelido}</span>
+                      <small>{parkingLabel(item.tipo)} · {item.cor}</small>
+                    </div>
+                    <div className="garage-actions">
+                      <button
+                        type="button"
+                        onClick={() => setEditingVehicle(isOpen ? null : item.id)}
+                        aria-expanded={isOpen}
+                        aria-controls={panelId}
+                        aria-label={`Opções do veículo ${item.placa}`}
+                      >
+                        Opções
+                      </button>
+                    </div>
+                  </div>
+                  {isOpen && (
+                    <form
+                      id={panelId}
+                      className="garage-edit"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const values = new FormData(event.currentTarget);
+                        garage.updateVehicle(item.id, {
+                          apelido: String(values.get("modelo")),
+                          placa: String(values.get("placa"))
+                            .toUpperCase()
+                            .replace(/[^A-Z0-9]/g, ""),
+                          tipo: String(values.get("tipo")),
+                          modelo: String(values.get("modelo")).trim(),
+                          cor: String(values.get("cor")).trim(),
+                        });
+                        setEditingVehicle(null);
+                      }}
+                    >
+                      <div className="garage-edit-fields">
+                        <label>
+                          Placa
+                          <input
+                            name="placa"
+                            defaultValue={item.placa}
+                            required
+                            minLength={6}
+                            maxLength={10}
+                            pattern="[A-Za-z0-9-]{6,10}"
+                          />
+                        </label>
+                        <label>
+                          Tipo
+                          <select name="tipo" defaultValue={item.tipo}>
+                            <option value="CARRO">Carro</option>
+                            <option value="MOTO">Moto</option>
+                            <option value="VAN">Van</option>
+                            <option value="OUTRO">Outro</option>
+                          </select>
+                        </label>
+                        <label>
+                          Marca e modelo
+                          <input
+                            name="modelo"
+                            defaultValue={item.modelo}
+                            required
+                            minLength={2}
+                            maxLength={100}
+                          />
+                        </label>
+                        <label>
+                          Cor
+                          <input
+                            name="cor"
+                            defaultValue={item.cor}
+                            required
+                            maxLength={40}
+                          />
+                        </label>
+                      </div>
+                      <small>As reservas já enviadas mantêm os dados originais.</small>
+                      <footer>
+                        <button type="submit" className="gestao-primary">
+                          Salvar veículo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingVehicle(null)}
+                        >
+                          Fechar
+                        </button>
+                        <button
+                          type="button"
+                          className="parking-record-danger"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Remover o veículo ${item.placa} (${item.modelo || item.apelido}) da garagem deste aparelho?`,
+                              )
+                            ) {
+                              garage.removeVehicle(item.id);
+                              setEditingVehicle(null);
+                            }
+                          }}
+                        >
+                          Remover
+                        </button>
+                      </footer>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         ) : <ParkingEmpty icon="layers" title="Sua garagem está vazia">Adicione um veículo ou marque a opção de salvar ao solicitar uma vaga. Ele ficará disponível neste navegador.</ParkingEmpty>}
       </section>

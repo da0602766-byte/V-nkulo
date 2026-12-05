@@ -48,6 +48,73 @@ export type SceneSector = {
   name: string;
   color: string;
 };
+export const SCENE_SHAPES = [
+  "rectangle",
+  "l-shape",
+  "u-shape",
+  "t-shape",
+  "arena",
+  "corner-cut",
+] as const;
+export type ParkingShape = (typeof SCENE_SHAPES)[number];
+export const SCENE_SHAPE_LABELS: Record<ParkingShape, string> = {
+  rectangle: "Retangular clássico",
+  "l-shape": "Formato em L",
+  "u-shape": "Formato em U (Pátio)",
+  "t-shape": "Formato em T",
+  arena: "Arena / Cinema (Chanfrado)",
+  "corner-cut": "Esquina recortada",
+};
+
+export const GRAPHIC_THEMES = [
+  "asphalt",
+  "concrete",
+  "cinema",
+  "blueprint",
+  "eco",
+] as const;
+export type GraphicTheme = (typeof GRAPHIC_THEMES)[number];
+export const GRAPHIC_THEME_PRESETS: Record<
+  GraphicTheme,
+  { label: string; ground: string; light: number; sky: string; line: string }
+> = {
+  asphalt: {
+    label: "Asfalto padrão",
+    ground: "#424753",
+    light: 1,
+    sky: "#f1f1f8",
+    line: "#f2f2ee",
+  },
+  concrete: {
+    label: "Concreto claro",
+    ground: "#8c939e",
+    light: 1.25,
+    sky: "#f6f7fb",
+    line: "#ffffff",
+  },
+  cinema: {
+    label: "Sala de Cinema / Noite",
+    ground: "#1d1b2e",
+    light: 0.78,
+    sky: "#141225",
+    line: "#c4b5fd",
+  },
+  blueprint: {
+    label: "Planta Técnica (CAD)",
+    ground: "#16355c",
+    light: 1.15,
+    sky: "#0f2440",
+    line: "#93c5fd",
+  },
+  eco: {
+    label: "Pátio Arborizado",
+    ground: "#4d594a",
+    light: 1.15,
+    sky: "#eef5ec",
+    line: "#f4f7f2",
+  },
+};
+
 export type ParkingScene = {
   schema: 1;
   name: string;
@@ -56,6 +123,8 @@ export type ParkingScene = {
   ground: string;
   light: number;
   angle: number;
+  shape?: ParkingShape;
+  graphic?: GraphicTheme;
   sectors: SceneSector[];
   objects: SceneObject[];
 };
@@ -72,6 +141,100 @@ export type SceneSpace = {
 };
 const color = /^#[0-9a-f]{6}$/i;
 const key = /^[a-zA-Z0-9_-]{1,80}$/;
+
+export function getParkingShapePolygon(
+  width: number,
+  depth: number,
+  shape: ParkingShape = "rectangle",
+): Array<[number, number]> {
+  const w = width;
+  const d = depth;
+  switch (shape) {
+    case "l-shape":
+      return [
+        [0, 0],
+        [w * 0.62, 0],
+        [w * 0.62, d * 0.42],
+        [w, d * 0.42],
+        [w, d],
+        [0, d],
+      ];
+    case "u-shape":
+      return [
+        [0, 0],
+        [w * 0.32, 0],
+        [w * 0.32, d * 0.4],
+        [w * 0.68, d * 0.4],
+        [w * 0.68, 0],
+        [w, 0],
+        [w, d],
+        [0, d],
+      ];
+    case "t-shape":
+      return [
+        [0, 0],
+        [w, 0],
+        [w, d * 0.46],
+        [w * 0.76, d * 0.46],
+        [w * 0.76, d],
+        [w * 0.24, d],
+        [w * 0.24, d * 0.46],
+        [0, d * 0.46],
+      ];
+    case "arena": {
+      const c = Math.min(w, d) * 0.18;
+      return [
+        [c, 0],
+        [w - c, 0],
+        [w, c],
+        [w, d - c * 0.5],
+        [w - c * 0.5, d],
+        [c * 0.5, d],
+        [0, d - c * 0.5],
+        [0, c],
+      ];
+    }
+    case "corner-cut": {
+      const c = Math.min(w, d) * 0.3;
+      return [
+        [0, 0],
+        [w - c, 0],
+        [w, c],
+        [w, d],
+        [0, d],
+      ];
+    }
+    default:
+      return [
+        [0, 0],
+        [w, 0],
+        [w, d],
+        [0, d],
+      ];
+  }
+}
+
+export function isPointInsideShape(
+  x: number,
+  y: number,
+  width: number,
+  depth: number,
+  shape: ParkingShape = "rectangle",
+): boolean {
+  if (x < 0 || y < 0 || x > width || y > depth) return false;
+  if (shape === "rectangle") return true;
+  const poly = getParkingShapePolygon(width, depth, shape);
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    const intersect =
+      yi > y !== yj > y &&
+      x < ((xj - xi) * (y - yi)) / (yj - yi || 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
 export function newSceneObject(
   kind: SceneKind,
   id: string,
@@ -240,21 +403,168 @@ function overlaps(a: SceneObject, b: SceneObject) {
 export function sceneIssues(scene: ParkingScene): string[] {
   const errors: string[] = [];
   const bays = scene.objects.filter((o) => o.kind === "space");
+  const shape = scene.shape || "rectangle";
   for (const o of scene.objects) {
     const b = sceneBounds(o);
     if (
       o.x - b.x < 0 ||
       o.y - b.y < 0 ||
       o.x + b.x > scene.width ||
-      o.y + b.y > scene.depth
+      o.y + b.y > scene.depth ||
+      (shape !== "rectangle" &&
+        !isPointInsideShape(o.x, o.y, scene.width, scene.depth, shape))
     )
-      errors.push(`${o.name}: fora dos limites do terreno.`);
+      errors.push(`${o.name}: fora dos limites do formato do terreno.`);
   }
   for (let i = 0; i < bays.length; i++)
     for (let j = i + 1; j < bays.length; j++)
       if (overlaps(bays[i], bays[j]))
         errors.push(`Vagas ${bays[i].name} e ${bays[j].name} sobrepostas.`);
   return errors.slice(0, 30);
+}
+
+export type MatrixGeneratorConfig = {
+  sectorId: string;
+  prefix: string;
+  startIndex: number;
+  rows: number;
+  cols: number;
+  spaceType: "COMUM" | "RESERVADA" | "IDOSO" | "PCD";
+  angle: 0 | 45 | 60 | 90;
+  startX: number;
+  startY: number;
+  gapX: number;
+  gapY: number;
+  addAisleRoad?: boolean;
+};
+
+export function generateSpaceMatrix(
+  scene: ParkingScene,
+  config: MatrixGeneratorConfig,
+): { scene: ParkingScene; addedIds: string[] } {
+  const used = new Set(
+    scene.objects.filter((o) => o.kind === "space").map((o) => o.name),
+  );
+  const cleanPrefix =
+    config.prefix
+      .toUpperCase()
+      .replace(/[^A-Z0-9-]/g, "")
+      .slice(0, 8) || "A";
+  let num = Math.max(1, Math.floor(config.startIndex || 1));
+  const rows = Math.max(1, Math.min(20, Math.floor(config.rows || 1)));
+  const cols = Math.max(1, Math.min(30, Math.floor(config.cols || 1)));
+  const added: SceneObject[] = [];
+  const addedIds: string[] = [];
+  const stepX = Math.max(3.2, 3 + (config.gapX ?? 0.6));
+  const stepY = Math.max(6, 5.5 + (config.gapY ?? 6.5));
+
+  for (let r = 0; r < rows; r++) {
+    const y = Math.min(scene.depth - 3.5, Math.max(3.5, config.startY + r * stepY));
+    if (config.addAisleRoad && r > 0) {
+      const roadY = config.startY + (r - 0.5) * stepY;
+      const roadW = Math.min(scene.width - 4, cols * stepX + 2);
+      const roadX = Math.min(
+        scene.width - roadW / 2 - 1,
+        Math.max(roadW / 2 + 1, config.startX + ((cols - 1) * stepX) / 2),
+      );
+      added.push({
+        ...newSceneObject("road", crypto.randomUUID(), roadX, roadY),
+        name: `Corredor ${cleanPrefix}${r}`,
+        width: Math.round(roadW * 10) / 10,
+        depth: Math.max(4, Math.round((stepY - 5.8) * 10) / 10),
+      });
+    }
+    for (let c = 0; c < cols; c++) {
+      while (used.has(`${cleanPrefix}${String(num).padStart(2, "0")}`)) num++;
+      const code = `${cleanPrefix}${String(num++).padStart(2, "0")}`.slice(0, 12);
+      used.add(code);
+      const x = Math.min(scene.width - 2.5, Math.max(2.5, config.startX + c * stepX));
+      const id = crypto.randomUUID();
+      addedIds.push(id);
+      added.push({
+        ...newSceneObject("space", id, Math.round(x * 10) / 10, Math.round(y * 10) / 10),
+        name: code,
+        sectorId: config.sectorId,
+        spaceType: config.spaceType,
+        rotation: config.angle,
+      });
+    }
+  }
+  return {
+    scene: { ...scene, objects: [...scene.objects, ...added] },
+    addedIds,
+  };
+}
+
+export function autoRenumberSpaces(
+  scene: ParkingScene,
+  targetIds: string[],
+  prefix: string,
+  startIndex = 1,
+): ParkingScene {
+  const cleanPrefix =
+    prefix
+      .toUpperCase()
+      .replace(/[^A-Z0-9-]/g, "")
+      .slice(0, 8) || "A";
+  const targetSet = new Set(targetIds);
+  const used = new Set(
+    scene.objects
+      .filter((o) => o.kind === "space" && !targetSet.has(o.id))
+      .map((o) => o.name),
+  );
+  const targets = scene.objects
+    .filter((o) => o.kind === "space" && targetSet.has(o.id) && !o.locked)
+    .sort((a, b) => (Math.abs(a.y - b.y) > 2 ? a.y - b.y : a.x - b.x));
+  let num = Math.max(1, Math.floor(startIndex));
+  const nextNames = new Map<string, string>();
+  for (const t of targets) {
+    while (used.has(`${cleanPrefix}${String(num).padStart(2, "0")}`)) num++;
+    const code = `${cleanPrefix}${String(num++).padStart(2, "0")}`.slice(0, 12);
+    used.add(code);
+    nextNames.set(t.id, code);
+  }
+  return {
+    ...scene,
+    objects: scene.objects.map((o) =>
+      nextNames.has(o.id) ? { ...o, name: nextNames.get(o.id)! } : o,
+    ),
+  };
+}
+
+export function fitSceneToObjects(scene: ParkingScene, margin = 6): ParkingScene {
+  if (!scene.objects.length) return scene;
+  const shape = scene.shape || "rectangle";
+  let maxX = 24,
+    maxY = 24;
+  for (const o of scene.objects) {
+    const b = sceneBounds(o);
+    maxX = Math.max(maxX, Math.ceil(o.x + b.x + margin));
+    maxY = Math.max(maxY, Math.ceil(o.y + b.y + margin));
+  }
+  const width = Math.min(1400, Math.max(20, maxX));
+  const depth = Math.min(1400, Math.max(20, maxY));
+  const targetX = width * 0.45;
+  const targetY = depth * 0.68;
+  const objects = scene.objects.map((o) => {
+    const b = sceneBounds(o);
+    let nx = Math.max(b.x + 0.5, Math.min(width - b.x - 0.5, o.x));
+    let ny = Math.max(b.y + 0.5, Math.min(depth - b.y - 0.5, o.y));
+    if (shape !== "rectangle") {
+      for (let step = 0; step < 30; step++) {
+        if (isPointInsideShape(nx, ny, width, depth, shape)) break;
+        nx = Math.round((nx + (targetX - nx) * 0.18) * 10) / 10;
+        ny = Math.round((ny + (targetY - ny) * 0.18) * 10) / 10;
+      }
+    }
+    return nx === o.x && ny === o.y ? o : { ...o, x: nx, y: ny };
+  });
+  return {
+    ...scene,
+    width,
+    depth,
+    objects,
+  };
 }
 export function parseParkingScene(value: unknown): ParkingScene {
   if (!value || typeof value !== "object") throw new Error("Cenário inválido.");
@@ -271,6 +581,8 @@ export function parseParkingScene(value: unknown): ParkingScene {
     !color.test(s.ground) ||
     !number(s.light, 0.4, 2) ||
     !number(s.angle, 0, 360) ||
+    (s.shape !== undefined && !SCENE_SHAPES.includes(s.shape)) ||
+    (s.graphic !== undefined && !GRAPHIC_THEMES.includes(s.graphic)) ||
     !Array.isArray(s.sectors) ||
     s.sectors.length > 100 ||
     !Array.isArray(s.objects) ||
@@ -348,6 +660,8 @@ export function parseParkingScene(value: unknown): ParkingScene {
     ground: s.ground,
     light: s.light,
     angle: s.angle,
+    ...(s.shape && s.shape !== "rectangle" ? { shape: s.shape } : {}),
+    ...(s.graphic && s.graphic !== "asphalt" ? { graphic: s.graphic } : {}),
     sectors: s.sectors.map((t) => ({
       id: t.id,
       ...(t.dbId ? { dbId: t.dbId } : {}),

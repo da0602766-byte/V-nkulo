@@ -120,6 +120,37 @@ export async function PATCH(request: Request) {
   const payload = (((await request.json().catch(() => null)) ?? {})) as Record<string, unknown>;
   const action = String(payload.action || "").toUpperCase();
   const db = getD1();
+  if (action === "ALTERAR_STATUS_VAGA") {
+    const vagaId = Number(payload.vagaId);
+    const nextStatus = String(payload.status || "").toUpperCase();
+    if (!Number.isInteger(vagaId) || vagaId <= 0 || !["LIVRE", "BLOQUEADA"].includes(nextStatus)) {
+      return Response.json({ error: "Vaga ou status inválido." }, { status: 400 });
+    }
+    const updated = await db
+      .prepare(
+        `UPDATE estacionamento_vagas
+         SET status = ?, atualizado_em = CURRENT_TIMESTAMP
+         WHERE id = ? AND comunidade_id = ? AND ativo = 1 AND status IN ('LIVRE', 'BLOQUEADA')
+           AND NOT EXISTS(SELECT 1 FROM estacionamento_movimentacoes m WHERE m.comunidade_id=estacionamento_vagas.comunidade_id AND m.vaga_id=estacionamento_vagas.id AND m.status='NO_LOCAL')`,
+      )
+      .bind(nextStatus, vagaId, access.context.comunidadeId)
+      .run();
+    if (!updated.meta.changes) {
+      return Response.json(
+        { error: "Não foi possível alterar o status da vaga. Verifique se há veículo no local." },
+        { status: 409 },
+      );
+    }
+    await recordTenantAudit(
+      db,
+      access.context,
+      access.user.id,
+      "ESTACIONAMENTO_VAGA_STATUS_ATUALIZADO",
+      "SUCESSO",
+      { vagaId, status: nextStatus },
+    );
+    return Response.json({ ok: true, status: nextStatus });
+  }
   const scene = await db.prepare('SELECT revisao FROM estacionamento_cenas WHERE comunidade_id=?').bind(access.context.comunidadeId).first<{revisao:number}>();
   if (scene?.revisao) return Response.json({error:'Use o editor de cenário e publique as alterações para atualizar este mapa.'},{status:409});
   if (action === "ATUALIZAR_POSICOES" || action === "ATUALIZAR_POSICAO") {

@@ -1,7 +1,12 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import type { ParkingScene } from "../../lib/parking-scene";
+import {
+  GRAPHIC_THEME_PRESETS,
+  getParkingShapePolygon,
+  isPointInsideShape,
+  type ParkingScene,
+} from "../../lib/parking-scene";
 
 export type SceneRenderOptions = {
   scene: ParkingScene;
@@ -11,8 +16,11 @@ export type SceneRenderOptions = {
   top: boolean;
   move: boolean;
   snap: boolean;
+  tool?: "cursor" | "place" | "erase";
   onSelect: (id: string, add: boolean) => void;
   onMove: (id: string, x: number, y: number) => void;
+  onPlace?: (x: number, y: number) => void;
+  onErase?: (id: string) => void;
   onError: () => void;
 };
 export function mountParkingRenderer(
@@ -142,11 +150,13 @@ export function mountParkingRenderer(
       1.1;
     const a = (s.angle * Math.PI) / 180;
     controls.target.set(s.width / 2, 0, s.depth / 2);
-    const direction = new THREE.Vector3(
-      Math.sin(a) * 0.65,
-      1,
-      Math.cos(a) * 0.65,
-    ).normalize();
+    const direction = options.top
+      ? new THREE.Vector3(0, 1, 0.01).normalize()
+      : new THREE.Vector3(
+          Math.sin(a) * 0.65,
+          1,
+          Math.cos(a) * 0.65,
+        ).normalize();
     camera.position.copy(controls.target).addScaledVector(direction, distance);
     controls.enableRotate = !options.top;
     controls.update();
@@ -162,18 +172,55 @@ export function mountParkingRenderer(
     world.add(sceneGroup);
     surface?.dispose();
     const s = options.scene,
+      graphicTheme = GRAPHIC_THEME_PRESETS[s.graphic || "asphalt"],
+      lotShape = s.shape || "rectangle",
+      poly = getParkingShapePolygon(s.width, s.depth, lotShape),
       canvas = document.createElement("canvas");
+    renderer.setClearColor(graphicTheme.sky, 1);
     canvas.width = canvas.height = 2048;
     const ctx = canvas.getContext("2d")!;
     const sx = canvas.width / s.width,
       sy = canvas.height / s.depth;
-    ctx.fillStyle = s.ground;
-    ctx.fillRect(0, 0, 2048, 2048);
-    for (let i = 0; i < 18000; i++) {
-      ctx.fillStyle = i % 2 ? "#ffffff08" : "#00000009";
-      ctx.fillRect((i * 173) % 2048, (i * 467) % 2048, 2, 2);
-    }
+    ctx.clearRect(0, 0, 2048, 2048);
     ctx.scale(sx, sy);
+
+    // Clip ground texture to the chosen parking lot shape
+    ctx.save();
+    ctx.beginPath();
+    poly.forEach(([px, py], idx) => {
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.clip();
+
+    ctx.fillStyle = s.ground;
+    ctx.fillRect(0, 0, s.width, s.depth);
+    if (s.graphic === "blueprint") {
+      ctx.strokeStyle = "#93c5fd30";
+      ctx.lineWidth = 0.06;
+      for (let gx = 0; gx <= s.width; gx += 4) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, s.depth);
+        ctx.stroke();
+      }
+      for (let gy = 0; gy <= s.depth; gy += 4) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(s.width, gy);
+        ctx.stroke();
+      }
+    } else {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      for (let i = 0; i < 18000; i++) {
+        ctx.fillStyle = i % 2 ? "#ffffff08" : "#00000009";
+        ctx.fillRect((i * 173) % 2048, (i * 467) % 2048, 2, 2);
+      }
+      ctx.restore();
+    }
+
     const batches = new Map<
       string,
       {
@@ -206,16 +253,49 @@ export function mountParkingRenderer(
       temp.updateMatrix();
       batch.matrices.push(temp.matrix.clone());
     };
-    add(
-      "box",
-      "#bdc3cf",
-      s.width / 2,
-      -0.28,
-      s.depth / 2,
-      s.width + 0.8,
-      0.5,
-      s.depth + 0.8,
-    );
+    if (lotShape === "rectangle") {
+      add(
+        "box",
+        s.graphic === "cinema"
+          ? "#2e294e"
+          : s.graphic === "blueprint"
+            ? "#1e40af"
+            : "#bdc3cf",
+        s.width / 2,
+        -0.28,
+        s.depth / 2,
+        s.width + 0.8,
+        0.5,
+        s.depth + 0.8,
+      );
+    } else {
+      const shape2d = new THREE.Shape();
+      poly.forEach(([px, py], idx) => {
+        if (idx === 0) shape2d.moveTo(px, -py);
+        else shape2d.lineTo(px, -py);
+      });
+      shape2d.closePath();
+      const slabGeo = new THREE.ExtrudeGeometry(shape2d, {
+        depth: 0.48,
+        bevelEnabled: false,
+      });
+      const slabMesh = new THREE.Mesh(
+        slabGeo,
+        new THREE.MeshStandardMaterial({
+          color:
+            s.graphic === "cinema"
+              ? "#2e294e"
+              : s.graphic === "blueprint"
+                ? "#1e40af"
+                : "#bdc3cf",
+          roughness: 0.9,
+        }),
+      );
+      slabMesh.rotation.x = -Math.PI / 2;
+      slabMesh.position.set(0, -0.5, 0);
+      slabMesh.receiveShadow = true;
+      sceneGroup.add(slabMesh);
+    }
     // Ground markings share one texture; repeated models share instanced geometry.
     for (const o of [...s.objects].sort(
       (a, b) => Number(a.kind === "space") - Number(b.kind === "space"),
@@ -227,35 +307,80 @@ export function mountParkingRenderer(
         d = o.depth;
       if (o.kind === "space") {
         const state = options.states[o.id] || "available";
+        const isSelected = options.selected.includes(o.id);
         ctx.fillStyle =
           o.spaceType === "PCD"
-            ? "#376eaf"
-            : state === "reserved"
-              ? "#8a6d35"
-              : state === "blocked"
-                ? "#555967"
-                : "#4c545d";
+            ? "#2d67a8"
+            : o.spaceType === "IDOSO"
+              ? "#3a5a8c"
+              : o.spaceType === "RESERVADA"
+                ? "#5b3b8c"
+                : state === "reserved"
+                  ? "#8a6d35"
+                  : state === "blocked"
+                    ? "#4a4e5c"
+                    : state === "mine"
+                      ? "#4e2a9e"
+                      : "#444c56";
         ctx.fillRect(-w / 2, -d / 2, w, d);
-        ctx.strokeStyle = "#f2f2ee";
-        ctx.lineWidth = 0.07;
+        ctx.strokeStyle = isSelected
+          ? "#a78bfa"
+          : state === "available"
+            ? "#9edc9a"
+            : "#f2f2ee";
+        ctx.lineWidth = isSelected ? 0.14 : 0.08;
         ctx.strokeRect(-w / 2, -d / 2, w, d);
-        ctx.fillStyle =
-          state === "occupied"
-            ? "#b5bdce"
+        // Cinema-style seat backrest / wheel stop bar at the top of the bay
+        const r = (o.rotation * Math.PI) / 180;
+        const stopColor =
+          state === "available"
+            ? "#4ade80"
             : state === "reserved"
-              ? "#f4bc55"
-              : state === "blocked"
-                ? "#bec1c9"
-                : "#9edc9a";
+              ? "#fbbf24"
+              : state === "occupied"
+                ? "#94a3b8"
+                : state === "mine"
+                  ? "#a78bfa"
+                  : "#ef4444";
+        add(
+          "box",
+          stopColor,
+          o.x - -d * 0.38 * Math.sin(r),
+          0.08,
+          o.y + -d * 0.38 * Math.cos(r),
+          w * 0.72,
+          0.14,
+          0.22,
+          o.rotation,
+        );
+        ctx.fillStyle = stopColor;
         ctx.beginPath();
-        ctx.arc(0, 0, 0.22, 0, Math.PI * 2);
+        ctx.arc(0, 0, 0.24, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "white";
         ctx.font = "bold .55px sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(o.name, 0, d / 2 - 0.35, w - 0.2);
         if (o.spaceType === "PCD")
-          ctx.fillText("PCD", 0, -d / 2 + 0.7, w - 0.2);
+          ctx.fillText("♿ PCD", 0, -d / 2 + 0.85, w - 0.2);
+        else if (o.spaceType === "IDOSO")
+          ctx.fillText("60+ IDOSO", 0, -d / 2 + 0.85, w - 0.2);
+        else if (o.spaceType === "RESERVADA")
+          ctx.fillText("★ VIP", 0, -d / 2 + 0.85, w - 0.2);
+        if (state === "reserved" || state === "mine") {
+          add(
+            "cylinder",
+            state === "mine" ? "#8b5cf6" : "#f59e0b",
+            o.x,
+            0.35,
+            o.y,
+            0.35,
+            0.7,
+            0.35,
+          );
+        } else if (state === "blocked") {
+          add("cylinder", "#ef4444", o.x, 0.3, o.y, 0.4, 0.6, 0.4);
+        }
         if (state === "occupied") {
           ctx.fillStyle = "#00000035";
           ctx.beginPath();
@@ -415,12 +540,32 @@ export function mountParkingRenderer(
       }
       ctx.restore();
     }
+    ctx.restore(); // End lot shape clip
+
+    // Draw outer curb/border line along the lot shape
+    ctx.save();
+    ctx.beginPath();
+    poly.forEach(([px, py], idx) => {
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.strokeStyle = graphicTheme.line;
+    ctx.lineWidth = 0.16;
+    ctx.stroke();
+    ctx.restore();
+
     surface = new THREE.CanvasTexture(canvas);
     surface.colorSpace = THREE.SRGBColorSpace;
     surface.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(s.width, s.depth),
-      new THREE.MeshStandardMaterial({ map: surface, roughness: 1 }),
+      new THREE.MeshStandardMaterial({
+        map: surface,
+        roughness: 1,
+        transparent: lotShape !== "rectangle",
+        alphaTest: lotShape !== "rectangle" ? 0.1 : 0,
+      }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(s.width / 2, 0.005, s.depth / 2);
@@ -490,6 +635,7 @@ export function mountParkingRenderer(
     x: number;
     y: number;
     moving: boolean;
+    groundTap?: boolean;
   } | null = null;
   const down = (e: PointerEvent) => {
     cameraMotion = null;
@@ -499,10 +645,46 @@ export function mountParkingRenderer(
       return;
     }
     if (e.button !== 0) return;
-    const p = groundPoint(e),
-      o = p && hit(p);
-    if (!o || !p) return;
-    const moving = options.editing && options.move && !o.locked;
+    const p = groundPoint(e);
+    if (!p) return;
+    const rawHit = hit(p);
+    const o =
+      options.editing &&
+      options.tool === "place" &&
+      rawHit &&
+      (rawHit.kind === "road" || rawHit.kind === "planter")
+        ? undefined
+        : rawHit;
+    if (!o) {
+      if (
+        options.editing &&
+        options.tool === "place" &&
+        isPointInsideShape(
+          p.x,
+          p.y,
+          options.scene.width,
+          options.scene.depth,
+          options.scene.shape || "rectangle",
+        )
+      ) {
+        drag = {
+          pointerId: e.pointerId,
+          id: "",
+          startX: e.clientX,
+          startY: e.clientY,
+          offsetX: 0,
+          offsetY: 0,
+          x: p.x,
+          y: p.y,
+          moving: false,
+          groundTap: true,
+        };
+      }
+      return;
+    }
+    const activeTool = options.tool || "cursor";
+    const moving =
+      options.editing && activeTool === "cursor" && options.move && !o.locked;
     drag = {
       pointerId: e.pointerId,
       id: o.id,
@@ -534,11 +716,23 @@ export function mountParkingRenderer(
       renderer.domElement.title = o
         ? `${o.name}${o.kind === "space" ? " · " + (labels[options.states[o.id]] || "Disponível") : ""}`
         : "";
+      renderer.domElement.style.cursor =
+        options.editing && options.tool === "place"
+          ? "crosshair"
+          : options.editing && options.tool === "erase"
+            ? o
+              ? "pointer"
+              : "default"
+            : o && options.editing && options.move
+              ? "grab"
+              : o
+                ? "pointer"
+                : "default";
       return;
     }
     const p = groundPoint(e);
     if (!p) return;
-    const round = (n: number) => (options.snap ? Math.round(n * 2) / 2 : n);
+    const round = (n: number) => (options.snap ? Math.round(n * 2) / 2 : Math.round(n * 10) / 10);
     drag.x = Math.max(
       0,
       Math.min(options.scene.width, round(p.x - drag.offsetX)),
@@ -557,8 +751,19 @@ export function mountParkingRenderer(
     drag = null;
     controls.enabled = true;
     const moved = Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 5;
-    if (d.moving && moved) options.onMove(d.id, d.x, d.y);
-    else if (!moved) options.onSelect(d.id, e.shiftKey);
+    if (d.groundTap && !moved && options.editing && options.tool === "place") {
+      const round = (n: number) =>
+        options.snap ? Math.round(n * 2) / 2 : Math.round(n * 10) / 10;
+      options.onPlace?.(round(d.x), round(d.y));
+    } else if (d.moving && moved) {
+      options.onMove(d.id, d.x, d.y);
+    } else if (!moved && d.id) {
+      if (options.editing && options.tool === "erase") {
+        options.onErase?.(d.id);
+      } else {
+        options.onSelect(d.id, e.shiftKey);
+      }
+    }
     invalidate();
   };
   const cancel = (e: PointerEvent) => {
