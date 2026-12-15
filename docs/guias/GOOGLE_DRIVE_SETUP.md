@@ -17,17 +17,18 @@ o usuário autoriza, sem conceder acesso geral ao Drive.
 
 ## 2. Criar o cliente OAuth
 
-Crie uma credencial **OAuth Client ID** do tipo **Web application** e use:
+Crie ou confira uma credencial **OAuth Client ID** do tipo **Web application**.
+Para o endereço atual do Vínkulo, confira estes campos no cliente:
 
 - Origem JavaScript autorizada:
-  `https://adote-gestao.da0602766.chatgpt.site`
+  `https://vinkulo.da0602766.chatgpt.site`
 - URI de redirecionamento autorizada:
-  `https://adote-gestao.da0602766.chatgpt.site/api/auth/google/callback`
+  `https://vinkulo.da0602766.chatgpt.site/api/auth/google/callback`
 
 Copie o Client ID e o Client Secret. O Client Secret deve ser informado somente
 no gerenciador seguro de variáveis do Site.
 
-## 2.1 Liberar o acesso enquanto o app não é verificado
+## 2.1 Publicação, escopos e verificação da marca
 
 A tela de consentimento nasce com o status **Em teste**. Nesse status o Google
 responde `Erro 403: access_denied` para qualquer conta que não esteja na lista
@@ -39,14 +40,24 @@ do projeto" e "testador autorizado" são cadastros separados.
 2. Em **Usuários de teste**, adicione os e-mails que vão entrar (limite de 100).
 3. O acesso vale imediatamente, sem verificação do Google.
 
-Para abrir o app a qualquer pessoa é preciso publicar em produção e passar pela
-verificação do Google, porque `drive.file` é um escopo sensível. A verificação
-exige a Política de Privacidade e os Termos publicados, além da propriedade do
-domínio confirmada no Search Console:
+`drive.file` é um escopo não sensível. Publicação em produção, verificação da
+marca e verificação de acesso a dados são etapas distintas. O Google pode exigir
+verificação da marca para exibir nome/logo de um app externo em produção, mesmo
+sem escopos sensíveis. Confira o estado na Central de verificação.
 
-- Página inicial: `https://<dominio>/`
-- Política de Privacidade: `https://<dominio>/privacidade`
-- Termos de Serviço: `https://<dominio>/termos`
+O registro de 30/10/2026 no [guia de verificação](GOOGLE_OAUTH_VERIFICACAO.md)
+indica Drive API ativada, aplicativo externo em produção e marca pendente.
+Confira na Central de verificação o estado atual e os escopos cadastrados.
+
+O código também contém um fluxo opcional de Planilhas (`visitorSheets`) que
+solicita `spreadsheets` (sensível) e `drive.metadata.readonly` (restrito).
+Revise a necessidade desses escopos e os requisitos de verificação antes de
+habilitar o fluxo de Planilhas.
+
+Para verificar a marca, comprove a propriedade do domínio exigido pelo Console
+no Search Console. Se o domínio solicitado estiver sob controle do provedor,
+confira a possibilidade de usar um domínio próprio. O Google também verifica a
+página inicial, a política de privacidade e os termos no domínio do app.
 
 ## 3. Variáveis do ambiente hospedado
 
@@ -72,5 +83,6 @@ domínio confirmada no Search Console:
 - Entrar com Google não autoriza o Drive automaticamente.
 - Uma Conta Google não cria uma conta Vínkulo nem um vínculo comunitário.
 - Novas fotos e arquivos não são gravados no bucket da plataforma.
-- Novas mensagens são criptografadas antes de serem salvas no Drive.
+- A [política de privacidade](../../app/privacidade/page.tsx) informa que as
+  mensagens privadas são armazenadas no banco do Vínkulo e apagadas semanalmente.
 - O download automático começa desligado e depende da escolha do usuário.
