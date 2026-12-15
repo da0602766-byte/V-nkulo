@@ -17,12 +17,13 @@ o usuário autoriza, sem conceder acesso geral ao Drive.
 
 ## 2. Criar o cliente OAuth
 
-Crie uma credencial **OAuth Client ID** do tipo **Web application** e use:
+Crie ou confira uma credencial **OAuth Client ID** do tipo **Web application**.
+Para o endereço atual do Vínkulo, confira estes campos no cliente:
 
 - Origem JavaScript autorizada:
-  `https://adote-gestao.da0602766.chatgpt.site`
+  `https://vinkulo.da0602766.chatgpt.site`
 - URI de redirecionamento autorizada:
-  `https://adote-gestao.da0602766.chatgpt.site/api/auth/google/callback`
+  `https://vinkulo.da0602766.chatgpt.site/api/auth/google/callback`
 
 Copie o Client ID e o Client Secret. O Client Secret deve ser informado somente
 no gerenciador seguro de variáveis do Site.
@@ -44,22 +45,19 @@ marca e verificação de acesso a dados são etapas distintas. O Google pode exi
 verificação da marca para exibir nome/logo de um app externo em produção, mesmo
 sem escopos sensíveis. Confira o estado na Central de verificação.
 
-Em 30/10/2026, capturas fornecidas pelo proprietário confirmaram: Drive API
-ativada, aplicativo externo em produção, marca pendente e acesso aos dados sem
-verificação exigida para os escopos configurados naquele momento. Isso não
-comprova a lista exata de escopos nem a aprovação de fluxos opcionais.
+O registro de 30/10/2026 no [guia de verificação](GOOGLE_OAUTH_VERIFICACAO.md)
+indica Drive API ativada, aplicativo externo em produção e marca pendente.
+Confira na Central de verificação o estado atual e os escopos cadastrados.
 
 O código também contém um fluxo opcional de Planilhas (`visitorSheets`) que
-solicita `spreadsheets` e `drive.metadata.readonly`. Revise esse fluxo e suas
-permissões separadamente; não amplie os escopos apenas para verificar a marca.
+solicita `spreadsheets` (sensível) e `drive.metadata.readonly` (restrito).
+Revise a necessidade desses escopos e os requisitos de verificação antes de
+habilitar o fluxo de Planilhas.
 
-Para a verificação da marca, confira as páginas públicas e a propriedade do
-domínio exigido pelo Console. Cadastrar um domínio não comprova sua propriedade.
-Não tente verificar o domínio raiz do provedor sem controle sobre ele:
-
-- Página inicial: `https://<dominio>/`
-- Política de Privacidade: `https://<dominio>/privacidade`
-- Termos de Serviço: `https://<dominio>/termos`
+Para verificar a marca, comprove a propriedade do domínio exigido pelo Console
+no Search Console. Se o domínio solicitado estiver sob controle do provedor,
+confira a possibilidade de usar um domínio próprio. O Google também verifica a
+página inicial, a política de privacidade e os termos no domínio do app.
 
 ## 3. Variáveis do ambiente hospedado
 
@@ -85,7 +83,6 @@ Não tente verificar o domínio raiz do provedor sem controle sobre ele:
 - Entrar com Google não autoriza o Drive automaticamente.
 - Uma Conta Google não cria uma conta Vínkulo nem um vínculo comunitário.
 - Novas fotos e arquivos não são gravados no bucket da plataforma.
-- Mensagens privadas seguem a política específica do chat. A política atual
-  (`app/privacidade/page.tsx`) informa armazenamento no banco do Vínkulo e
-  exclusão semanal; não prometa armazenamento dessas mensagens no Drive.
+- A [política de privacidade](../../app/privacidade/page.tsx) informa que as
+  mensagens privadas são armazenadas no banco do Vínkulo e apagadas semanalmente.
 - O download automático começa desligado e depende da escolha do usuário.
