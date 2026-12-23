@@ -134,7 +134,7 @@ export async function GET() {
             WHERE capacity_assignment.voluntario_id = mv.id
               AND capacity_assignment.comunidade_id = mv.comunidade_id
               AND capacity_assignment.ativo = 1
-              AND capacity_schedule.status IN ('PUBLICADA', 'AGUARDANDO_CHECKLIST')
+              AND capacity_schedule.status IN ('AGENDADA', 'PUBLICADA', 'AGUARDANDO_CHECKLIST')
               AND datetime(capacity_schedule.termina_em) >= datetime('now')
           ) AS escalas_ativas,
           CASE WHEN mv.usuario_id = ? THEN 1 ELSE 0 END AS is_mine
