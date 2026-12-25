@@ -86,6 +86,9 @@ export default function AgendaCalendar({podeVerEventos,podeAprovar,aoCriarEvento
   const conflicts=useMemo(()=>calendarConflicts(items),[items]);
   const filtered=useMemo(()=>items.filter(item=>(podeVerEventos||item.camada!=='EVENTO')&&(!source||item.camada===source)&&(!owner||String(item.responsavelId)===owner)&&(!status||item.status===status)&&(!priority||item.prioridade==='P1')&&calendarNormalize([item.titulo,item.responsavel,item.local,item.descricao].join(' ')).includes(calendarNormalize(search.trim()))),[items,podeVerEventos,source,owner,status,priority,search]);
   const scheduled=filtered.filter(item=>item.iniciaEm);
+  const upcoming = scheduled
+    .filter(item => item.status !== 'CANCELADO' && item.status !== 'CONCLUIDO' && calendarEnd(item) >= now)
+    .sort((a,b) => Date.parse(a.iniciaEm!) - Date.parse(b.iniciaEm!))[0];
   const backlog=filtered.filter(item=>!item.iniciaEm&&(status==='CONCLUIDO'||item.status!=='CONCLUIDO'));
   const ready=loaded===range;
   const focusHour=mode==='dia'&&scheduled.length?Math.max(0,Math.min(...scheduled.map(item=>Date.parse(item.iniciaEm!)<dates[0].getTime()?0:new Date(item.iniciaEm!).getHours()))-1):8;
@@ -158,6 +161,14 @@ export default function AgendaCalendar({podeVerEventos,podeAprovar,aoCriarEvento
   const statusControl=<label>Status<select value={draft.status} onChange={event=>change('status',event.target.value)}>{Object.entries(draft.kind==='TAREFA'?TASK_STATUSES:{ABERTO:'Planejado',CONCLUIDO:'Concluído'}).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>;
   return <section className="management-calendar" aria-label="Calendário de gestão" data-editing={editing}>
     {headingContent&&<header className="vp-section-heading">{headingContent}</header>}
+    {mode === 'agenda' && ready && !side && !filtersOpen && upcoming?.iniciaEm && (
+      <section className="mobile-agenda-next">
+        <small>Próximo compromisso</small>
+        <h2>{upcoming.titulo}</h2>
+        <p>{formatDay(new Date(upcoming.iniciaEm))} · {upcoming.diaInteiro ? 'Dia inteiro' : time(upcoming.iniciaEm)}</p>
+        <button type="button" disabled={busy} onClick={() => open(upcoming)}>Ver detalhes</button>
+      </section>
+    )}
     <div className="vp-toolbar">
       <div className="vp-period-group"><h1 className="vp-period" aria-label={'Calendário, '+periodText}>{periodText}</h1><nav className="vp-period-nav" aria-label="Navegar pelo período">
         <button type="button" className="vp-button vp-icon-button vp-quiet" aria-label="Período anterior" disabled={busy} onClick={()=>navigate(-1)}>‹</button>

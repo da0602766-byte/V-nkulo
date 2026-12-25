@@ -65,19 +65,17 @@ fi
 # Avisos não bloqueiam: o projeto convive com avisos preexistentes de
 # @next/next/no-img-element. Erros bloqueiam.
 titulo "Lint"
-set +e
+lint_status=0
 node_modules/.bin/eslint . --ignore-pattern dist --ignore-pattern .next \
-  > "${trabalho}/lint.txt" 2>&1
-set -e
+  > "${trabalho}/lint.txt" 2>&1 || lint_status=$?
 # O eslint já imprime "(0 errors, 44 warnings)" na linha de resumo. Reconstruir
 # isso a partir dos números soltos foi o que produziu "0 errors 44 warnings":
 # `paste -sd' e '` consome a lista de delimitadores um caractere por vez, então
 # só o espaço era usado. Aproveitar a linha pronta evita o problema inteiro.
-resumo_lint="$(grep -oE '\([0-9]+ errors?, [0-9]+ warnings?\)' "${trabalho}/lint.txt" | tail -1 | tr -d '()')"
-erros_lint="$(printf '%s' "${resumo_lint}" | grep -oE '^[0-9]+' || echo 0)"
-if [[ "${erros_lint:-0}" -gt 0 ]]; then
-  reprovar "${resumo_lint}"
-  grep -E '^\s+[0-9]+:[0-9]+\s+error' "${trabalho}/lint.txt" | head -20 | sed 's/^/  /'
+resumo_lint="$(grep -oE '\([0-9]+ errors?, [0-9]+ warnings?\)' "${trabalho}/lint.txt" | tail -1 | tr -d '()' || true)"
+if [[ "${lint_status}" -ne 0 ]]; then
+  reprovar "${resumo_lint:-ESLint terminou com código ${lint_status}}"
+  sed -n '1,20{s/^/  /;p;}' "${trabalho}/lint.txt"
 else
   echo "  ${resumo_lint:-0 errors, 0 warnings}"
 fi

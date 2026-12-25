@@ -43,7 +43,7 @@ export async function PATCH(request: Request, context: Context) {
   const schedule = await db
     .prepare(
       `SELECT id, ministerio_id, equipe_id, titulo, inicia_em, termina_em,
-        status, responsavel_usuario_id, criado_por, modelo_snapshot,
+        status, publicar_em, responsavel_usuario_id, criado_por, modelo_snapshot,
         campos_respostas, share_token, fio_etapas
       FROM escalas_ministerio
       WHERE id = ? AND comunidade_id = ?`,
@@ -57,6 +57,7 @@ export async function PATCH(request: Request, context: Context) {
       inicia_em: string;
       termina_em: string;
       status: string;
+      publicar_em: string | null;
       responsavel_usuario_id: number | null;
       criado_por: number | null;
       modelo_snapshot: string;
@@ -380,6 +381,23 @@ export async function PATCH(request: Request, context: Context) {
         { status: 400 },
       );
     }
+    const unavailable=await db.prepare(`SELECT d.id FROM escala_designacoes d
+      LEFT JOIN ministerio_voluntarios v ON v.id=d.voluntario_id AND v.comunidade_id=d.comunidade_id
+        AND v.usuario_id=d.usuario_id AND v.ministerio_id=?
+      WHERE d.escala_id=? AND d.comunidade_id=? AND d.ativo=1 AND (
+        v.id IS NULL OR v.ativo=0 OR
+        (SELECT COUNT(*) FROM escala_designacoes a JOIN escalas_ministerio s
+          ON s.id=a.escala_id AND s.comunidade_id=a.comunidade_id
+          WHERE a.ativo=1 AND a.voluntario_id=d.voluntario_id AND a.comunidade_id=d.comunidade_id
+          AND s.status IN ('AGENDADA','PUBLICADA','AGUARDANDO_CHECKLIST')
+          AND datetime(s.termina_em)>=datetime('now')) >= COALESCE(v.limite_escalas,4)
+        OR EXISTS (SELECT 1 FROM escala_designacoes a JOIN escalas_ministerio s
+          ON s.id=a.escala_id AND s.comunidade_id=a.comunidade_id
+          WHERE a.ativo=1 AND a.usuario_id=d.usuario_id AND a.comunidade_id=d.comunidade_id
+          AND a.status NOT IN ('INDISPONIVEL','SUBSTITUICAO_SOLICITADA','AUSENTE')
+          AND s.id!=d.escala_id AND s.status!='CANCELADA' AND s.inicia_em<? AND s.termina_em>?)
+      ) LIMIT 1`).bind(schedule.ministerio_id,id,access.context.comunidadeId,schedule.termina_em,schedule.inicia_em).first();
+    if(unavailable)return Response.json({error:"Revise vínculos, limites e conflitos dos integrantes antes de publicar."},{status:409});
     const updated = await db
       .prepare(
         `UPDATE escalas_ministerio
@@ -416,7 +434,7 @@ export async function PATCH(request: Request, context: Context) {
       ministerioId: schedule.ministerio_id,
       destinatarios: recipients.results.length,
     }).catch((auditError) => console.error(`Escala ${id} publicada sem registro de auditoria:`, auditError));
-    return Response.json({ ok: true, status: "PUBLICADA" });
+    return Response.json({ ok: true, status: "PUBLICADA", avisosRegistrados: notificationResults.every(r=>r.status==="fulfilled") });
   }
 
   if (action === "DEFINIR_STATUS_DESIGNACAO") {
@@ -539,7 +557,7 @@ export async function PATCH(request: Request, context: Context) {
     });
     return Response.json({ ok: true, token, ...shareWindow });
   }
-  if (!["RASCUNHO", "PUBLICADA"].includes(schedule.status)) {
+  if (!["RASCUNHO", "PUBLICADA"].includes(schedule.status) && !(schedule.status==="AGENDADA" && ["ATUALIZAR","CANCELAR"].includes(action))) {
     return Response.json(
       {
         error:
@@ -571,6 +589,9 @@ export async function PATCH(request: Request, context: Context) {
     const parsed = parseSchedulePayload(payload);
     if ("error" in parsed) {
       return Response.json({ error: parsed.error }, { status: 400 });
+    }
+    if (schedule.status==="AGENDADA" && (!parsed.responsavelUsuarioId || !schedule.publicar_em || schedule.publicar_em>=parsed.iniciaEm || parsed.publicarEm!==schedule.publicar_em)) {
+      return Response.json({error:"Preserve a liberação agendada, indique um responsável e escolha um início posterior."},{status:400});
     }
     if (parsed.status !== schedule.status) return Response.json({error:"A situação da escala mudou. Reabra o editor; para publicar um rascunho use Salvar e publicar."},{status:409});
     if (parsed.ministerioId !== Number(schedule.ministerio_id)) {
@@ -689,7 +710,7 @@ export async function PATCH(request: Request, context: Context) {
       db.prepare(
         `UPDATE escalas_ministerio
         SET titulo = ?, inicia_em = ?, termina_em = ?, local = ?,
-          status = ?, observacoes = ?, repertorio = ?, links_recursos = ?,
+          observacoes = ?, repertorio = ?, links_recursos = ?,
           responsavel_usuario_id = ?, equipe_id = ?, campos_respostas = ?, atualizado_por = ?,
           atualizado_em = CURRENT_TIMESTAMP
         WHERE id = ? AND comunidade_id = ?`,
@@ -698,7 +719,6 @@ export async function PATCH(request: Request, context: Context) {
         parsed.iniciaEm,
         parsed.terminaEm,
         parsed.local,
-        parsed.status,
         parsed.observacoes,
         JSON.stringify(parsed.repertorio),
         JSON.stringify(parsed.links),

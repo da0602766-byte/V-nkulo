@@ -10,11 +10,11 @@ function harness(path, props={}, exportName="default") {
  const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>Object.is(v,b[i]));
  const memo=(fn,deps)=>{const i=cursor++;if(!slots[i]||!same(slots[i].deps,deps))slots[i]={value:fn(),deps};return slots[i].value;};
  const hooks={useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return[slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value}]},useRef(initial){const i=cursor++;return slots[i]??={current:initial}},useMemo:memo,useCallback:(fn,deps)=>memo(()=>fn,deps),useEffect(fn,deps){const i=cursor++;if(!slots[i]||!same(slots[i].deps,deps)){slots[i]?.cleanup?.();slots[i]={deps};effects.push(()=>{slots[i].cleanup=fn()})}}};
- const clock={setTimeout(fn){timers.set(++timerId,fn);return timerId},clearTimeout(id){timers.delete(id)},setInterval(fn){intervals.set(++timerId,fn);return timerId},clearInterval(id){intervals.delete(id)}};
+ const clock={setTimeout(fn,delay=0){timers.set(++timerId,{fn,due:now+delay});return timerId},clearTimeout(id){timers.delete(id)},setInterval(fn){intervals.set(++timerId,fn);return timerId},clearInterval(id){intervals.delete(id)}};
  const central={}; runInNewContext(ts.transpileModule(readFileSync(new URL("../app/lib/community-central.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:central});
  const exports={}; const directory={}; runInNewContext(ts.transpileModule(readFileSync(new URL("../app/lib/directory-search.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:directory});
  runInNewContext(ts.transpileModule(readFileSync(new URL('../app/components/'+path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:name=>name==='react'?hooks:name==='react/jsx-runtime'?jsx:name==='./WorkspaceDrafts'?{useWorkspaceDraft(){}}:name==='../lib/directory-search'?directory:name==='../lib/community-central'?central:name==='react-dom'?{createPortal:node=>node}:{default:'stub',RelacionamentoTools:'relationships'},Date:ClockDate,Error,AbortController,URL,URLSearchParams,Blob,document:{body:{style:{overflow:""}},activeElement:null,getElementById(){return null}},FormData:class extends FormData {constructor(form){super();if(form)for(const [key,value] of Object.entries(form))if(typeof value!=="function")this.set(key,value)}},navigator:{clipboard:{writeText:async()=>{throw Error('Negado')}}},window:{...clock,addEventListener(){},removeEventListener(){},requestAnimationFrame:fn=>fn(),location:{reload(){reloads++},origin:'https://example.invalid',href:'https://example.invalid/painel',search:''}},fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,resolve}))});
- return {requests,get reloads(){return reloads},tick(ms){now+=ms;for(const fn of intervals.values())fn()},render(){cursor=0;return expand(exports[exportName](props))},flush(){for(const effect of effects.splice(0))effect();const batch=[...timers.values()];timers.clear();for(const fn of batch)fn()}};
+ return {requests,get reloads(){return reloads},tick(ms){now+=ms;for(const [id,timer] of timers)if(timer.due<=now){timers.delete(id);timer.fn()}for(const fn of intervals.values())fn()},render(){cursor=0;return expand(exports[exportName](props))},flush(){for(const effect of effects.splice(0))effect();for(const [id,timer] of timers)if(timer.due<=now){timers.delete(id);timer.fn()}}};
 }
 function nodes(node){if(Array.isArray(node))return node.flatMap(nodes);if(!node||typeof node!=='object')return[];return[node,...nodes(node.props?.children)]}
 function text(node){if(Array.isArray(node))return node.map(text).join('');return typeof node==='object'&&node?text(node.props?.children):node==null||typeof node==='boolean'?'':String(node)}
@@ -47,7 +47,7 @@ test('Título de oficial não acrescenta acesso e mantém navegação direta',()
  const tree=h.render();assert.equal(find(tree,'select'),undefined);
  assert.doesNotMatch(text(tree),/Liderança|Pessoas|Continuidade|Configurações/);
  const selected=nodes(tree).find(n=>n.type==='button'&&n.props['aria-current']==='page');assert.match(text(selected),/Relatórios/);
- nodes(tree).find(n=>n.type==='button'&&text(n).startsWith('Avisos')).props.onClick();assert.deepEqual(visited,['avisos']);
+ nodes(tree).find(n=>n.type==='button'&&text(n).startsWith('Pendências e mensagens')).props.onClick();assert.deepEqual(visited,['avisos']);
 });
 test('Consulta pessoal agrupa filtros e omite total de integrantes da equipe',async()=>{
  const h=harness('CommunityCentral.tsx',{communityId:7,mode:'reports'});h.render();h.flush();
@@ -65,3 +65,20 @@ test('Consulta pessoal agrupa filtros e omite total de integrantes da equipe',as
  button(h.render(),'Fechar nova solicitação').props.onClick();button(h.render(),'Descartar rascunho').props.onClick();assert.equal(find(h.render(),'form'),undefined);
  button(h.render(),'Nova solicitação').props.onClick();assert.doesNotMatch(text(h.render()),/Preenchimento em andamento/);assert.ok(nodes(h.render()).filter(n=>n.type==='input'&&n.props.type==='radio').every(n=>!n.props.checked));
  });
+
+test('Busca da Central filtra apenas as áreas permitidas e navega ao resultado',()=>{
+ const selected=[];
+ const h=harness('CommunityCentral.tsx',{communityName:'Teste',roleLabel:'Membro',current:'comunidade',allowed:['comunidade','membro','avisos','conta'],onNavigate:id=>selected.push(id)},'CentralNavigation');
+ change(find(h.render(),'input',n=>n.props.type==='search'),'pendencias');
+ const tree=h.render();assert.match(text(tree),/Pendências e mensagens/);assert.doesNotMatch(text(tree),/Liderança|Configurações/);
+ const item=nodes(tree).find(n=>n.type==='button'&&text(n)==='Pendências e mensagens');assert.ok(item);item.props.onClick();assert.deepEqual(selected,['avisos']);
+});
+test('Atalhos da visão geral respeitam permissões de áreas já calculadas pelo painel',async()=>{
+ const h=harness('CommunityCentral.tsx',{communityId:7,allowedViews:['membro','ministerios','celulas'],userName:'Pessoa Teste'});h.render();h.flush();await reply(h.requests[0],centralData);
+ const tree=h.render();const quick=nodes(tree).find(n=>n.type==='section'&&n.props.className==='central-quick-panel');
+ assert.match(text(quick),/Escalas|Ministérios|Células/);assert.doesNotMatch(text(quick),/Visitantes|Estacionamento|Pedidos/);
+ assert.match(text(tree),/Olá, Pessoa!/);
+});
+
+test('Consulta lenta termina em estado recuperável e ignora resposta tardia',async()=>{const h=harness('CommunityCentral.tsx',{communityId:7});h.render();h.flush();const old=h.requests[0];h.tick(15000);assert.equal(old.options.signal.aborted,true);assert.match(text(h.render()),/demorando mais/);button(h.render(),'Tentar novamente').props.onClick();await reply(old,centralData);assert.doesNotMatch(text(h.render()),/Louvor/);await reply(h.requests.at(-1),centralData);assert.match(text(h.render()),/Louvor/)});
+test('Tela de avisos pede apenas o recorte de avisos',()=>{const h=harness('CommunityCentral.tsx',{communityId:7,mode:'notices'});h.render();h.flush();assert.match(h.requests[0].url,/view=notices/)});

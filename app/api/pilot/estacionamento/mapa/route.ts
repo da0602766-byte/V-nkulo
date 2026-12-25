@@ -121,9 +121,13 @@ export async function PATCH(request: Request) {
   const action = String(payload.action || "").toUpperCase();
   const db = getD1();
   if (action === "ALTERAR_STATUS_VAGA") {
-    const vagaId = Number(payload.vagaId);
-    const nextStatus = String(payload.status || "").toUpperCase();
-    if (!Number.isInteger(vagaId) || vagaId <= 0 || !["LIVRE", "BLOQUEADA"].includes(nextStatus)) {
+    const { vagaId, status: nextStatus } = payload;
+    if (
+      typeof vagaId !== "number" ||
+      !Number.isSafeInteger(vagaId) ||
+      vagaId <= 0 ||
+      (nextStatus !== "LIVRE" && nextStatus !== "BLOQUEADA")
+    ) {
       return Response.json({ error: "Vaga ou status inválido." }, { status: 400 });
     }
     const updated = await db

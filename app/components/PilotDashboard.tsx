@@ -33,6 +33,7 @@ import ThemeControl from "./ThemeControl";
 import OfflineModeEntry from "./OfflineModeEntry";
 import WorkspaceErrorBoundary from "./WorkspaceErrorBoundary";
 import WorkspaceDeck from "./WorkspaceDeck";
+import { useWorkspaceDraftNavigation, WorkspaceDrafts } from "./WorkspaceDrafts";
 import WorkspaceOrientation from "./WorkspaceOrientation";
 import VerifiedOwnerName from "./VerifiedOwnerName";
 import TemporaryAccessWatcher from "./TemporaryAccessWatcher";
@@ -185,17 +186,20 @@ function PersonalizationControls({
   onDecrease,
   onReset,
   onIncrease,
+  showThemeChoices = false,
 }: {
   userEmail: string;
   fontScale: number;
   onDecrease: () => void;
   onReset: () => void;
   onIncrease: () => void;
+  showThemeChoices?: boolean;
 }) {
   return (
     <div className="account-personalization-v4" role="group" aria-label="Aparência individual">
       <span>Aparência</span>
-      <ThemeControl compact cycle storageId={userEmail} />
+      <ThemeControl compact cycle={!showThemeChoices} iconOnly={showThemeChoices} storageId={userEmail} />
+      {showThemeChoices && <span>Tamanho do texto</span>}
       <div className="account-font-zoom-v4" role="group" aria-label="Tamanho de todo o sistema">
         <button type="button" onClick={onDecrease} disabled={fontScale <= MIN_FONT_SCALE} aria-label="Diminuir todo o sistema" title="Diminuir">
           <MagnifierIcon operation="minus" />
@@ -211,19 +215,7 @@ function PersonalizationControls({
   );
 }
 
-export default function PilotDashboard({
-  active,
-  memberships,
-  feed,
-  features,
-  parkingEnabled,
-  userName,
-  userEmail,
-  userPhotoUrl,
-  systemOwner,
-  initialView,
-  communityTheme,
-}: {
+type PilotDashboardProps = {
   active: TenantContext;
   memberships: TenantMembership[];
   feed: FeedItem[];
@@ -235,9 +227,35 @@ export default function PilotDashboard({
   systemOwner: boolean;
   initialView: string;
   communityTheme: CommunityTheme;
-}) {
+};
+
+export default function PilotDashboard(props: PilotDashboardProps) {
+  const { active } = props;
+  return (
+    <WorkspaceDrafts key={`${active.comunidadeId}:${active.userId}:${active.permissions.join(",")}`}>
+      <PilotDashboardContent {...props} />
+    </WorkspaceDrafts>
+  );
+}
+
+function PilotDashboardContent({
+  active,
+  memberships,
+  feed,
+  features,
+  parkingEnabled,
+  userName,
+  userEmail,
+  userPhotoUrl,
+  systemOwner,
+  initialView,
+  communityTheme,
+}: PilotDashboardProps) {
+  const draftNavigation = useWorkspaceDraftNavigation();
+  const allowDeparture = draftNavigation?.allowDeparture;
   const communityPalette = getCommunityPalette(communityTheme.paletteId);
   const [view, setView] = useState<View>(initialView as View);
+  const lastMinistryId = useRef<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const dashboardRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -253,6 +271,10 @@ export default function PilotDashboard({
   const [mobileMenu, setMobileMenu] = useState<
     "menu" | "perfil" | "actions" | "shortcuts" | null
   >(null);
+  const [accountView, setAccountView] = useState<"main" | "communities" | "logout">("main");
+  const mobileSheetOpen = mobileMenu !== null;
+  const accountTitle = accountView === "communities" ? "Trocar comunidade"
+    : accountView === "logout" ? "Sair da plataforma" : "Menu de conta";
   const [mobileShortcuts, setMobileShortcuts] = useState<View[]>(DEFAULT_MOBILE_SHORTCUTS);
   const [mobileShortcutSlot, setMobileShortcutSlot] = useState<number | null>(null);
   const [mobileShortcutReplacement, setMobileShortcutReplacement] = useState<View | null>(null);
@@ -264,6 +286,55 @@ export default function PilotDashboard({
   const [navigationSearchOpen, setNavigationSearchOpen] = useState(false);
   const [quickActionSearch, setQuickActionSearch] = useState("");
   const [switching, setSwitching] = useState(false);
+  const [accessInvalidated, setAccessInvalidated] = useState(false);
+  const permissionScope = active.permissions.join(",");
+  useEffect(() => {
+    if (switching || accessInvalidated) return;
+    const controller = new AbortController();
+    let checking = false;
+    const refreshAccess = async () => {
+      if (checking || document.visibilityState !== "visible") return;
+      checking = true;
+      try {
+        const response = await fetch("/api/pilot/comunidade-ativa", {
+          cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+        });
+        let destination: string;
+        if (response.status === 401) destination = "/login?motivo=sessao_expirada";
+        else if (response.status === 403) destination = "/acesso-negado";
+        else if (response.ok) {
+          const { context } = await response.json() as { context: TenantContext | null };
+          if (
+            context?.userId === active.userId &&
+            context.comunidadeId === active.comunidadeId &&
+            context.permissions.join(",") === permissionScope
+          ) return;
+          destination = "/painel?view=inicio";
+        } else return;
+        if (controller.signal.aborted) return;
+        allowDeparture?.();
+        setAccessInvalidated(true);
+        window.location.replace(destination);
+      } catch {
+        // A network failure leaves the last verified scope available.
+      } finally {
+        checking = false;
+      }
+    };
+    const revalidate = () => { void refreshAccess(); };
+    const timer = window.setInterval(revalidate, 60_000);
+    document.addEventListener("visibilitychange", revalidate);
+    window.addEventListener("pageshow", revalidate);
+    window.addEventListener("online", revalidate);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", revalidate);
+      window.removeEventListener("pageshow", revalidate);
+      window.removeEventListener("online", revalidate);
+    };
+  }, [accessInvalidated, active.comunidadeId, active.userId, allowDeparture, permissionScope, switching]);
   const [openingVisitors, setOpeningVisitors] = useState(false);
   useEffect(() => {
     const reset = () => setOpeningVisitors(false);
@@ -331,13 +402,8 @@ export default function PilotDashboard({
     const initial = window.setTimeout(() => {
       try {
         const individualKey = `vinkulo:font-scale:${userEmail.trim().toLowerCase()}`;
-        const saved = Number(
-          window.localStorage.getItem(individualKey) ??
-          window.localStorage.getItem("vinkulo:font-scale"),
-        );
-        if (Number.isFinite(saved)) {
-          setFontScale(Math.min(MAX_FONT_SCALE, Math.max(MIN_FONT_SCALE, Math.round(saved * 100) / 100)));
-        }
+        const saved = Number(window.localStorage.getItem(individualKey) ?? "1");
+        setFontScale(saved >= MIN_FONT_SCALE && saved <= MAX_FONT_SCALE ? Math.round(saved * 100) / 100 : 1);
       } catch {
         // Mantém o tamanho padrão quando a preferência local não está disponível.
       } finally {
@@ -614,33 +680,42 @@ export default function PilotDashboard({
     if (!mobileMenu && !communityInfoOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setMobileMenu(null);
+        if (mobileMenu === "perfil" && accountView !== "main") setAccountView("main");
+        else setMobileMenu(null);
         setCommunityInfoOpen(false);
       }
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [communityInfoOpen, mobileMenu]);
+  }, [accountView, communityInfoOpen, mobileMenu]);
 
   useEffect(() => {
-    if (!mobileMenu) return;
+    if (!mobileSheetOpen) return;
     const sheet = document.getElementById("pilot-mobile-sheet");
     const trigger = document.activeElement as HTMLElement | null;
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const controls = () => [...(sheet?.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input:not([disabled]),select,textarea,[tabindex="0"]') || [])].filter(item => item.getClientRects().length);
-    controls()[0]?.focus();
     const trapFocus = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
       const items = controls();
       const first = items[0], last = items[items.length - 1];
       if (!first) return;
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === sheet)) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || document.activeElement === sheet)) { event.preventDefault(); first.focus(); }
     };
     sheet?.addEventListener("keydown", trapFocus);
     return () => { sheet?.removeEventListener("keydown", trapFocus); document.body.style.overflow = originalOverflow; trigger?.focus(); };
-  }, [mobileMenu]);
+  }, [mobileSheetOpen]);
+
+  useEffect(() => {
+    if (!mobileMenu) return;
+    const sheet = document.getElementById("pilot-mobile-sheet");
+    const content = sheet?.querySelector(".pilot-account-content");
+    if (sheet) sheet.scrollTop = 0;
+    if (content) content.scrollTop = 0;
+    sheet?.querySelector<HTMLElement>("[data-sheet-focus]")?.focus({ preventScroll: true });
+  }, [accountView, mobileMenu]);
 
   useEffect(() => {
     const openSearch = (event: KeyboardEvent) => {
@@ -839,9 +914,14 @@ export default function PilotDashboard({
     rememberRecentView(nextView);
     const address = new URL(window.location.href);
     address.searchParams.set("view", nextView);
-    if (new URL(window.location.href).searchParams.get("view") !== nextView) {
+    const currentView = new URL(window.location.href).searchParams.get("view");
+    if (currentView !== nextView) {
+      if (currentView === "ministerios") lastMinistryId.current = address.searchParams.get("ministry");
       address.hash = "";
       for (const key of ["anotacao", "celula", "aba", "ministry"]) address.searchParams.delete(key);
+      if (nextView === "ministerios" && lastMinistryId.current) {
+        address.searchParams.set("ministry", lastMinistryId.current);
+      }
       window.history.pushState(
         { ...window.history.state, view: nextView },
         "",
@@ -942,6 +1022,7 @@ export default function PilotDashboard({
 
   async function switchCommunity(comunidadeId: number) {
     if (switching || comunidadeId === active.comunidadeId) return;
+    if (draftNavigation?.hasDrafts && !window.confirm("Você tem alterações não salvas. Descartar o rascunho e trocar de comunidade?")) return;
     setSwitching(true);
     try {
       const response = await fetch("/api/pilot/comunidade-ativa", {
@@ -952,6 +1033,7 @@ export default function PilotDashboard({
       });
       const result = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) throw new Error(result.error || "Não foi possível trocar de comunidade.");
+      allowDeparture?.();
       navigateDocument("/painel?view=inicio");
       return;
     } catch (error) {
@@ -984,6 +1066,8 @@ export default function PilotDashboard({
       setInviteLoading(false);
     }
   }
+
+  if (accessInvalidated) return <p role="status">Atualizando seu acesso…</p>;
 
   return (
     <main
@@ -1096,7 +1180,7 @@ export default function PilotDashboard({
                 <details className="pilot-user-community-switcher">
                   <summary>Trocar comunidade</summary>
                   <nav aria-label="Trocar comunidade pelo menu da conta">
-                    {filteredMemberships.map((membership) => (
+                    {memberships.map((membership) => (
                       <button
                         key={membership.comunidadeId}
                         type="button"
@@ -1115,7 +1199,8 @@ export default function PilotDashboard({
               <button type="button" onClick={() => openView("conta")}>Minha conta</button>
               {active.isOwner && <Link href="/proprietario" showLoading loadingLabel="Abrindo a Área do proprietário…">Área do proprietário</Link>}
               <Link href={`/comunidades/${active.comunidadeSlug}`} showLoading loadingLabel="Abrindo a página pública…">Página pública</Link>
-              <a className="danger" href="/api/auth/logout">Sair da plataforma</a>
+              <form id="pilot-desktop-logout" action="/api/auth/logout" method="post" hidden />
+              <button className="danger" type="submit" form="pilot-desktop-logout">Sair da plataforma</button>
             </div>
           </details>
         </div>
@@ -1330,7 +1415,7 @@ export default function PilotDashboard({
           }`}
           data-editor-key="conteudo-principal"
         >
-          <WorkspaceDeck<View> key={`${active.comunidadeId}:${active.userId}:${active.permissions.join(",")}`} active={visibleView} onNavigate={openView} allowed={[...allowedMenu.map(item => item.id), "conta", "inicio"]}>
+          <WorkspaceDeck<View> active={visibleView} onNavigate={openView} allowed={[...allowedMenu.map(item => item.id), "conta", "inicio"]}>
           {(visibleView) => <WorkspaceErrorBoundary resetKey={`${active.comunidadeId}:${visibleView}`}>
           {!accessDeniedView && <WorkspaceOrientation area={visibleView} community={active.comunidadeNome} />}
           {accessDeniedView && (
@@ -1354,6 +1439,7 @@ export default function PilotDashboard({
             reportsEnabled={active.permissions.includes("reports.view")}
             reportPreferenceKey={`${active.comunidadeId}:${active.userId}`}
             canScheduleReports={active.isCommunityOwner}
+            userName={userName} allowedViews={[...allowedMenu.map(item => item.id), "conta"]}
             onNotifications={() => window.dispatchEvent(new CustomEvent("vinkulo:open-notifications"))} />}
           {visibleView === "inicio" && !accessDeniedView && (
             <CommunityHome
@@ -1554,8 +1640,10 @@ export default function PilotDashboard({
           <section
             id="pilot-mobile-sheet"
             className={`pilot-mobile-sheet${mobileMenu === "menu" ? " pilot-navigation-drawer" : ""}`}
+            data-account-menu={mobileMenu === "perfil" ? "" : undefined}
             role="dialog"
             aria-modal="true"
+            tabIndex={-1}
             aria-label={
               mobileMenu === "menu"
                 ? "Menu geral"
@@ -1563,7 +1651,7 @@ export default function PilotDashboard({
                   ? "Ações rápidas"
                   : mobileMenu === "shortcuts"
                     ? "Personalizar atalhos"
-                  : "Perfil do usuário"
+                  : accountTitle
             }
             onMouseDown={(event) => event.stopPropagation()}
           >
@@ -1576,7 +1664,7 @@ export default function PilotDashboard({
                       ? "ATALHOS CONTEXTUAIS"
                       : mobileMenu === "shortcuts"
                         ? "PERSONALIZAÇÃO"
-                      : "CONTA ATIVA"}
+                      : "Sua conta"}
                 </p>
                 <h2>
                   {mobileMenu === "menu"
@@ -1585,7 +1673,7 @@ export default function PilotDashboard({
                       ? "O que deseja adicionar?"
                       : mobileMenu === "shortcuts"
                         ? "Substituir atalho"
-                      : userName}
+                      : accountTitle}
                 </h2>
               </div>
               <div className="pilot-mobile-sheet-actions">
@@ -1593,7 +1681,7 @@ export default function PilotDashboard({
                   <button
                     type="button"
                     className="pilot-mobile-profile-shortcut"
-                    onClick={() => setMobileMenu("perfil")}
+                    onClick={() => { setAccountView("main"); setMobileMenu("perfil"); }}
                     aria-label="Abrir perfil e configurações"
                     title="Perfil e configurações"
                   >
@@ -1603,9 +1691,18 @@ export default function PilotDashboard({
                   </button>
                 )}
                 {mobileMenu !== "menu" && (
-                  <button type="button" className="pilot-mobile-sheet-back" onClick={() => setMobileMenu("menu")} aria-label="Voltar ao menu">‹</button>
+                  <button
+                    type="button"
+                    className="pilot-mobile-sheet-back"
+                    data-sheet-focus={mobileMenu === "perfil" && accountView !== "main" ? "" : undefined}
+                    onClick={() => {
+                      if (mobileMenu === "perfil" && accountView !== "main") setAccountView("main");
+                      else setMobileMenu("menu");
+                    }}
+                    aria-label={mobileMenu === "perfil" && accountView !== "main" ? "Voltar ao menu de conta" : "Voltar ao menu geral"}
+                  >‹</button>
                 )}
-                <button type="button" className="pilot-mobile-sheet-close" onClick={() => setMobileMenu(null)} aria-label="Fechar menu">×</button>
+                <button type="button" className="pilot-mobile-sheet-close" data-sheet-focus={mobileMenu !== "perfil" || accountView === "main" ? "" : undefined} onClick={() => setMobileMenu(null)} aria-label="Fechar menu">×</button>
               </div>
             </header>
             {mobileMenu === "menu" ? (
@@ -1782,67 +1879,70 @@ export default function PilotDashboard({
                 </div>
               </div>
             ) : (
-              <div className="pilot-mobile-profile">
-                <div className="pilot-mobile-profile-card">
-                  <span>{userPhotoUrl ? <SafeImage fallbackName={userName} fallbackKind="avatar" loading="lazy" src={userPhotoUrl} alt="" /> : userInitials}</span>
-                  <div>
-                    <VerifiedOwnerName name={userName} verified={active.isOwner} officialTitle={memberships.find(m=>m.comunidadeId===active.comunidadeId)?.tituloOficial} />
-                    <small>{userEmail}</small>
-                    <em>{active.communityAccess === "FEED_ONLY" ? "Proprietário · somente feed" : active.isOwner ? "Proprietário do sistema" : ROLE_LABELS[active.papel] || active.papel}</em>
-                  </div>
-                </div>
-                <dl>
-                  <div><dt>Comunidade ativa</dt><dd>{active.comunidadeNome}</dd></div>
-                </dl>
-                <button
-                  type="button"
-                  className="pilot-profile-settings"
-                  onClick={() => openView("conta")}
-                >
-                  Perfil e configurações
-                </button>
-                <details className="pilot-profile-community-switcher">
-                  <summary>Trocar comunidade</summary>
-                  <input
-                    type="search"
-                    value={communitySearch}
-                    onChange={(event) => setCommunitySearch(event.target.value)}
-                    placeholder="Pesquisar comunidade"
-                    aria-label="Pesquisar comunidade vinculada"
-                  />
-                  <div>
-                    {filteredMemberships.map((membership) => (
-                      <button
-                        key={membership.comunidadeId}
-                        type="button"
-                        className={
-                          membership.comunidadeId === active.comunidadeId
-                            ? "active"
-                            : ""
-                        }
-                        disabled={
-                          switching ||
-                          membership.comunidadeId === active.comunidadeId
-                        }
-                        onClick={() => switchCommunity(membership.comunidadeId)}
-                      >
-                        <span>{getInitials(membership.comunidadeNome)}</span>
-                        <strong>{membership.comunidadeNome}</strong>
-                        <small>
-                          {membership.comunidadeId === active.comunidadeId
-                            ? "Ativa"
-                            : "Trocar"}
-                        </small>
+              <div className="pilot-account-content">
+                {accountView === "main" ? (
+                  <>
+                    <div className="pilot-account-identity">
+                      <span className="pilot-account-avatar">{userPhotoUrl ? <SafeImage fallbackName={userName} fallbackKind="avatar" loading="lazy" src={userPhotoUrl} alt="" /> : userInitials}</span>
+                      <div>
+                        <VerifiedOwnerName name={userName} verified={active.isOwner} officialTitle={memberships.find((membership) => membership.comunidadeId === active.comunidadeId)?.tituloOficial} />
+                        <small>{userEmail}</small>
+                        <span className="pilot-account-role">{active.communityAccess === "FEED_ONLY" ? "Proprietário · somente feed" : active.isOwner ? "Proprietário do sistema" : ROLE_LABELS[active.papel] || active.papel}</span>
+                      </div>
+                    </div>
+                    <button type="button" className="pilot-account-row pilot-account-community" onClick={() => {
+                      setCommunitySearch("");
+                      setAccountView("communities");
+                    }}>
+                      <span className="pilot-account-icon" aria-hidden="true"><MenuIcon id="comunidade" /></span>
+                      <span><strong>{active.comunidadeNome}</strong><small>Ativa · Trocar comunidade</small></span>
+                    </button>
+                    <div className="pilot-account-group">
+                      <button type="button" className="pilot-account-row" onClick={() => openView("conta")}>
+                        <span className="pilot-account-icon" aria-hidden="true"><MenuIcon id="conta" /></span>
+                        <strong>Perfil e configurações</strong>
                       </button>
-                    ))}
-                  </div>
-                  <button type="button" onClick={() => openView("ministerios")}>
-                    Abrir seletor de ministérios
-                  </button>
-                </details>
-                <PersonalizationControls userEmail={userEmail} fontScale={fontScale} onDecrease={() => changeFontScale(-0.05)} onReset={() => setFontScale(1)} onIncrease={() => changeFontScale(0.05)} />
-                <Link href={`/comunidades/${active.comunidadeSlug}`} showLoading loadingLabel="Abrindo a página pública…">Ver página pública</Link>
-                <a className="pilot-mobile-logout" href="/api/auth/logout">Sair da plataforma</a>
+                      <Link className="pilot-account-row" href={`/comunidades/${active.comunidadeSlug}`} showLoading loadingLabel="Abrindo a página pública…">
+                        <span className="pilot-account-icon" aria-hidden="true"><MenuIcon id="publico" /></span>
+                        <strong>Ver página pública</strong>
+                      </Link>
+                    </div>
+                    <PersonalizationControls showThemeChoices userEmail={userEmail} fontScale={fontScale} onDecrease={() => changeFontScale(-0.05)} onReset={() => setFontScale(1)} onIncrease={() => changeFontScale(0.05)} />
+                    <button type="button" className="pilot-account-row pilot-account-danger" onClick={() => setAccountView("logout")}>
+                      <span className="pilot-account-icon" aria-hidden="true"><MenuIcon id="sair" /></span>
+                      <strong>Sair da plataforma</strong>
+                    </button>
+                  </>
+                ) : accountView === "communities" ? (
+                  <>
+                    {memberships.length > 1 && (
+                      <input className="pilot-account-search" type="search" value={communitySearch}
+                        onChange={(event) => setCommunitySearch(event.target.value)}
+                        placeholder="Pesquisar comunidade" aria-label="Pesquisar comunidade vinculada" />
+                    )}
+                    <div className="pilot-account-group" aria-label="Comunidades vinculadas" role="group">
+                      {filteredMemberships.map((membership) => {
+                        const isActive = membership.comunidadeId === active.comunidadeId;
+                        return (
+                          <button key={membership.comunidadeId} type="button" className="pilot-account-row"
+                            disabled={switching || isActive} onClick={() => void switchCommunity(membership.comunidadeId)}>
+                            <span className="pilot-account-icon" aria-hidden="true">{getInitials(membership.comunidadeNome)}</span>
+                            <span><strong>{membership.comunidadeNome}</strong>{isActive && <small>Comunidade ativa</small>}</span>
+                          </button>
+                        );
+                      })}
+                      {filteredMemberships.length === 0 && <p role="status">Nenhuma comunidade encontrada.</p>}
+                    </div>
+                    {switching && <p role="status">Trocando de comunidade…</p>}
+                    <button type="button" className="pilot-account-secondary" onClick={() => openView("ministerios")}>Abrir seletor de ministérios</button>
+                  </>
+                ) : (
+                  <form className="pilot-account-confirmation" action="/api/auth/logout" method="post">
+                    <p>Você precisará entrar novamente para acessar sua conta e sua comunidade.</p>
+                    <button type="button" className="pilot-account-secondary" onClick={() => setAccountView("main")}>Continuar conectado</button>
+                    <button type="submit" className="pilot-account-secondary pilot-account-danger">Sair da conta</button>
+                  </form>
+                )}
               </div>
             )}
           </section>
@@ -1878,10 +1978,13 @@ function getInitials(name: string) {
     .join("") || "US";
 }
 
-type MenuIconId = View | "mural" | "escalas" | "drive";
+type MenuIconId = View | "mural" | "escalas" | "drive" | "publico" | "sair";
 
 function MenuIcon({ id }: { id: MenuIconId }) {
   const paths: Partial<Record<MenuIconId, string>> = {
+    conta: "M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8",
+    publico: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2a16 16 0 0 1 0 20 16 16 0 0 1 0-20Z",
+    sair: "M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h12m-4-4 4 4-4 4",
     inicio: "M3 11.5 12 4l9 7.5v8a1.5 1.5 0 0 1-1.5 1.5h-5v-6h-5v6h-5A1.5 1.5 0 0 1 3 19.5v-8Z",
     fio: "M6 5h.01M6 12h.01M6 19h.01M11 5h9M11 12h9M11 19h6",
     eventos: "M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 6h14M8 2v4m8-4v4",

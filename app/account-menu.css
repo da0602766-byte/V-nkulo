@@ -1,0 +1,210 @@
+.pilot-mobile-overlay:has([data-account-menu]) {
+  align-items: flex-end;
+  justify-content: center;
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+}
+
+.pilot-mobile-sheet[data-account-menu] {
+  width: min(100%, 412px);
+  max-height: min(680px, calc(100dvh - max(10px, env(safe-area-inset-top)) - max(10px, env(safe-area-inset-bottom))));
+  min-height: 0;
+  align-self: flex-end;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  padding: 14px;
+  background: var(--pilot-surface-opaque, var(--pilot-surface));
+}
+
+.pilot-mobile-sheet[data-account-menu] > header {
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--pilot-line);
+  background: transparent;
+}
+
+.pilot-mobile-sheet[data-account-menu] > header h2 {
+  font-size: var(--fs-2xl);
+  overflow-wrap: anywhere;
+}
+
+.pilot-mobile-sheet[data-account-menu] .pilot-mobile-sheet-actions > button {
+  width: 44px;
+  height: 44px;
+}
+
+.pilot-mobile-sheet[data-account-menu] > .pilot-account-content {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+  padding: 2px 3px 4px;
+  overflow: auto;
+  scrollbar-gutter: auto;
+  overscroll-behavior: contain;
+}
+
+.pilot-account-identity {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 11px;
+  padding: 11px;
+  border-radius: 15px;
+  background: var(--pilot-surface-2);
+}
+
+.pilot-account-identity > div {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.pilot-account-avatar {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--pilot-gradient);
+  color: #fff;
+  font-weight: 800;
+}
+
+.pilot-account-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.pilot-account-content small {
+  display: block;
+  color: var(--pilot-muted);
+  font-size: var(--fs-xs);
+}
+
+.pilot-account-role {
+  color: var(--pilot-text);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+}
+
+.pilot-account-group {
+  overflow: clip;
+  border: 1px solid var(--pilot-line);
+  border-radius: 12px;
+}
+
+.pilot-account-content .pilot-account-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  gap: 9px;
+  padding: 6px 9px;
+  border: 1px solid var(--pilot-line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--pilot-text);
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.pilot-account-content .pilot-account-community {
+  background: color-mix(in srgb, var(--pilot-primary) 8%, var(--pilot-surface-opaque, var(--pilot-surface)));
+}
+
+.pilot-account-group .pilot-account-row {
+  border: 0;
+  border-radius: 0;
+}
+
+.pilot-account-group .pilot-account-row + .pilot-account-row {
+  border-top: 1px solid var(--pilot-line);
+}
+
+.pilot-account-row:disabled { opacity: 1; cursor: default; }
+
+.pilot-account-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--pilot-surface-2);
+  color: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+}
+
+.pilot-account-icon svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pilot-account-content .account-personalization-v4 {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 8px;
+}
+
+.pilot-account-content .account-personalization-v4 > span {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pilot-account-content .theme-control,
+.pilot-account-content .account-font-zoom-v4 {
+  display: inline-flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.pilot-account-content .account-font-zoom-v4 { justify-self: end; }
+
+.pilot-account-content :is(.theme-control, .account-font-zoom-v4) button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.pilot-account-content :is(.pilot-account-search, .pilot-account-secondary) {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--pilot-line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--pilot-surface-2);
+  color: var(--pilot-text);
+}
+
+.pilot-account-search { font-size: max(16px, 1em); }
+.pilot-account-content p { margin: 0; color: var(--pilot-muted); }
+.pilot-account-group > p { padding: 10px; }
+
+.pilot-account-confirmation { display: grid; gap: 8px; }
+
+.pilot-account-content .pilot-account-danger {
+  color: var(--pilot-danger);
+  border-color: color-mix(in srgb, var(--pilot-danger) 28%, var(--pilot-line));
+  background: color-mix(in srgb, var(--pilot-danger) 5%, transparent);
+}
+
+.pilot-account-content :is(button, a):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+@media (max-width: 360px) {
+  .pilot-account-content .account-personalization-v4 { grid-template-columns: minmax(0, 1fr); }
+  .pilot-account-content .account-font-zoom-v4 { justify-self: start; }
+}

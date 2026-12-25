@@ -1666,12 +1666,13 @@ test("sessão, tenant e gates críticos são validados no backend", async () => 
 
   const logoutResponse = await worker.fetch(
     new Request("http://localhost/api/auth/logout", {
-      headers: { cookie: switchedCookies },
+      method: "POST",
+      headers: { cookie: switchedCookies, origin: "http://localhost" },
     }),
     env,
     context,
   );
-  assert.equal(logoutResponse.status, 307);
+  assert.equal(logoutResponse.status, 303);
   const revokedResponse = await worker.fetch(
     new Request("http://localhost/painel", {
       headers: { accept: "text/html", cookie: switchedCookies },

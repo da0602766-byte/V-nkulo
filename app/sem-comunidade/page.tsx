@@ -15,7 +15,8 @@ export default async function NoCommunityPage() {
           <span className="vinkulo-mark" aria-hidden="true">V<i>+</i></span>
           <span><strong>Vínkulo</strong><small>Conta ativa</small></span>
         </Link>
-        <a className="no-community-logout" href="/api/auth/logout">Sair</a>
+        <form id="no-community-logout" action="/api/auth/logout" method="post" hidden />
+        <button className="no-community-logout" type="submit" form="no-community-logout">Sair</button>
       </header>
       <section className="no-community-intro">
         <p className="pilot-kicker">CONTA SEM COMUNIDADE ATIVA</p>

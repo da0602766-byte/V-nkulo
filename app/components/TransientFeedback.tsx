@@ -41,27 +41,29 @@ export default function TransientFeedback({ children, className = "", role, tone
 function ToastCard({ entry, history = false }: { entry: FeedbackEntry<ReactNode>; history?: boolean }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const card = useRef<HTMLDivElement>(null);
+  const [leaving, setLeaving] = useState<"timeout" | "close" | null>(null);
   const duration = entry.durationMs ?? (entry.tone === "error" || entry.actions ? 9000 : 5500);
   const paused = hovered || focused;
   useEffect(() => {
-    if (history || paused) return;
-    const timer = window.setTimeout(() => setLeaving(true), duration);
+    if (history || paused || leaving) return;
+    const timer = window.setTimeout(() => setLeaving("timeout"), duration);
     return () => window.clearTimeout(timer);
-  }, [duration, history, paused, entry.revision]);
+  }, [duration, history, paused, leaving, entry.revision]);
   useEffect(() => {
-    if (!leaving || history || paused) return;
-    const timer = window.setTimeout(() => store.dismiss(entry.fingerprint), 200);
+    if (!leaving) return;
+    const timer = window.setTimeout(() => {
+      if (leaving === "close") store.acknowledge(entry.fingerprint);
+      else store.dismiss(entry.fingerprint);
+    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 440);
     return () => window.clearTimeout(timer);
-  }, [leaving, history, paused, entry.fingerprint]);
-  return <div ref={card} className={`app-toast-card is-${entry.tone}${leaving && !paused ? " is-leaving" : ""}`}
+  }, [leaving, entry.fingerprint]);
+  return <div className={`app-toast-card is-${entry.tone}${leaving ? " is-leaving" : ""}`}
     role={history ? undefined : entry.tone === "error" ? "alert" : "status"}
     onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(true); }} onPointerLeave={() => setHovered(false)}
     onFocusCapture={() => setFocused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <span className="app-toast-symbol" aria-hidden="true"><VinkuloActionMark state={entry.tone === "info" ? "idle" : entry.tone} size={36} animate={!history} /></span>
     <div className="app-toast-content" onClick={event => { if ((event.target as HTMLElement).closest("button,a")) store.acknowledge(entry.fingerprint); }}>{entry.content}</div>
-    <button type="button" className="app-toast-close" aria-label={history ? "Excluir aviso" : "Fechar aviso"} onClick={() => store.acknowledge(entry.fingerprint)}><span aria-hidden="true">×</span> {history ? "Excluir" : "Fechar"}</button>
+    <button type="button" className="app-toast-close" aria-label={history ? "Excluir aviso" : "Fechar aviso"} onClick={() => history ? store.acknowledge(entry.fingerprint) : setLeaving("close")}><span aria-hidden="true">×</span> {history ? "Excluir" : "Fechar"}</button>
   </div>;
 }
 

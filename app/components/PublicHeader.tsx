@@ -113,10 +113,11 @@ export default async function PublicHeader({
                   <PublicIcon name="user" size={18} />
                   Meu perfil
                 </Link>
-                <a className="public-account-logout" href="/api/auth/logout">
+                <form id="public-account-logout" action="/api/auth/logout" method="post" hidden />
+                <button className="public-account-logout" type="submit" form="public-account-logout">
                   <PublicIcon name="logout" size={18} />
                   Sair da plataforma
-                </a>
+                </button>
               </div>
             </details>
           ) : (

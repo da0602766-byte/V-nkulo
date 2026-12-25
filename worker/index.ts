@@ -1,3 +1,4 @@
+import { releaseScheduledMinistries } from "../app/lib/ministry-release";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
@@ -71,6 +72,7 @@ function relevantCatalogMutation(pathname: string, method: string) {
 
 const worker = {
   scheduled(_controller: unknown, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runWithRuntimeEnv({ ...env, executionContext:ctx },()=>releaseScheduledMinistries(env.DB)));
     ctx.waitUntil(closeParkingReports(env.DB).then(() => deliverScheduledReports(env.DB)));
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

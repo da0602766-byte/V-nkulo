@@ -1,7 +1,7 @@
+import { releaseSchedules } from "../../../lib/ministry-release";
 import { getD1 } from "../../../../db";
 import {
   canManageMinistry,
-  hasScheduleConflict,
   hasGlobalMinistryManagement,
 } from "../../../lib/ministry-access";
 import {
@@ -458,6 +458,17 @@ async function createSchedule(request: Request) {
       { status: 403 },
     );
   }
+  const rapid = payload.modo === "RAPIDA";
+  // Older callers open an empty schedule first and add assignments separately.
+  if (rapid && parsed.status!=="RASCUNHO" && (!parsed.responsavelUsuarioId || !parsed.designacoes.length)) {
+    return Response.json({error:"Escolha responsável e integrantes para publicar."},{status:400});
+  }
+  if (parsed.status==="AGENDADA" && (!parsed.publicarEm || parsed.publicarEm>=parsed.iniciaEm)) {
+    return Response.json({error:"Agende a publicação antes do encontro."},{status:400});
+  }
+  if (parsed.checklist.some(t=>t.voluntarioId && !parsed.designacoes.some(d=>d.voluntarioId===t.voluntarioId))) {
+    return Response.json({error:"Atribua as tarefas aos integrantes da escala."},{status:400});
+  }
   if (parsed.equipes.length > 0) {
     const teamIds = [...new Set(parsed.equipes.map((team) => Number(team.equipeId)))];
     const placeholders = teamIds.map(() => "?").join(", ");
@@ -465,9 +476,14 @@ async function createSchedule(request: Request) {
       .prepare(
         `SELECT id FROM ministerio_equipes
          WHERE ministerio_id = ? AND comunidade_id = ? AND ativa = 1
-           AND id IN (${placeholders})`,
+           AND id IN (${placeholders})
+           AND (?=0 OR EXISTS (SELECT 1 FROM ministerio_equipe_membros em
+             JOIN ministerio_voluntarios mv ON mv.id=em.voluntario_id AND mv.comunidade_id=em.comunidade_id
+             AND mv.ministerio_id=em.ministerio_id AND mv.ativo=1
+             WHERE em.equipe_id=ministerio_equipes.id AND em.comunidade_id=ministerio_equipes.comunidade_id
+             AND em.ministerio_id=ministerio_equipes.ministerio_id))`,
       )
-      .bind(parsed.ministerioId, access.context.comunidadeId, ...teamIds)
+      .bind(parsed.ministerioId, access.context.comunidadeId, ...teamIds, Number(rapid))
       .all<{ id: number }>();
     if (activeTeams.results.length !== teamIds.length) {
       return Response.json(
@@ -514,14 +530,14 @@ async function createSchedule(request: Request) {
     { id: number; usuario_id: number; funcao: string; limite_escalas: number }
   >();
   if (voluntarioIds.length > 0) {
-    const placeholders = voluntarioIds.map(() => "?").join(", ");
+
     const volunteersResult = await db
       .prepare(
         `SELECT id, usuario_id, funcao, limite_escalas FROM ministerio_voluntarios
          WHERE ministerio_id = ? AND comunidade_id = ? AND ativo = 1
-           AND id IN (${placeholders})`,
+           AND id IN (SELECT value FROM json_each(?))`,
       )
-      .bind(parsed.ministerioId, access.context.comunidadeId, ...voluntarioIds)
+      .bind(parsed.ministerioId, access.context.comunidadeId, JSON.stringify(voluntarioIds))
       .all<{ id: number; usuario_id: number; funcao: string; limite_escalas: number }>();
     for (const volunteer of volunteersResult.results) {
       volunteersById.set(Number(volunteer.id), volunteer);
@@ -541,6 +557,27 @@ async function createSchedule(request: Request) {
           ).results.map((m) => `${Number(m.equipe_id)}:${Number(m.voluntario_id)}`),
         )
       : null;
+  const loads = new Map<number,number>();
+  const conflicts = new Set<number>();
+  if(voluntarioIds.length) {
+    const rows=await db.prepare(`SELECT d.voluntario_id AS id, COUNT(*) AS total
+      FROM escala_designacoes d JOIN escalas_ministerio s
+      ON s.id=d.escala_id AND s.comunidade_id=d.comunidade_id
+      WHERE d.comunidade_id=? AND d.ativo=1 AND d.voluntario_id IN (SELECT value FROM json_each(?))
+      AND s.status IN ('AGENDADA','PUBLICADA','AGUARDANDO_CHECKLIST')
+      AND datetime(s.termina_em)>=datetime('now') GROUP BY d.voluntario_id`)
+      .bind(access.context.comunidadeId,JSON.stringify(voluntarioIds)).all<{id:number;total:number}>();
+    for(const row of rows.results)loads.set(row.id,row.total);
+    const users=Array.from(volunteersById.values(),v=>v.usuario_id);
+    const busy=await db.prepare(`SELECT DISTINCT d.usuario_id AS id FROM escala_designacoes d
+      JOIN escalas_ministerio s ON s.id=d.escala_id AND s.comunidade_id=d.comunidade_id
+      WHERE d.comunidade_id=? AND d.ativo=1 AND d.usuario_id IN (SELECT value FROM json_each(?))
+      AND d.status NOT IN ('INDISPONIVEL','SUBSTITUICAO_SOLICITADA','AUSENTE')
+      AND s.status!='CANCELADA' AND s.inicia_em<? AND s.termina_em>?`)
+      .bind(access.context.comunidadeId,JSON.stringify(users),parsed.terminaEm,parsed.iniciaEm)
+      .all<{id:number}>();
+    for(const row of busy.results)conflicts.add(row.id);
+  }
   for (const assignment of parsed.designacoes) {
     const volunteer = volunteersById.get(assignment.voluntarioId);
     if (!volunteer) {
@@ -573,19 +610,7 @@ async function createSchedule(request: Request) {
         { status: 400 },
       );
     }
-    const capacity = await db
-      .prepare(
-        `SELECT COUNT(*) AS total
-         FROM escala_designacoes d
-         JOIN escalas_ministerio s
-           ON s.id = d.escala_id AND s.comunidade_id = d.comunidade_id
-         WHERE d.voluntario_id = ? AND d.comunidade_id = ? AND d.ativo = 1
-           AND s.status IN ('AGENDADA', 'PUBLICADA', 'AGUARDANDO_CHECKLIST')
-           AND datetime(s.termina_em) >= datetime('now')`,
-      )
-      .bind(volunteer.id, access.context.comunidadeId)
-      .first<{ total: number }>();
-    if (Number(capacity?.total || 0) >= Number(volunteer.limite_escalas || 4)) {
+    if ((loads.get(volunteer.id) || 0) >= Number(volunteer.limite_escalas || 4)) {
       return Response.json(
         {
           error:
@@ -594,14 +619,7 @@ async function createSchedule(request: Request) {
         { status: 409 },
       );
     }
-    if (
-      await hasScheduleConflict(db, {
-        comunidadeId: access.context.comunidadeId,
-        usuarioId: Number(volunteer.usuario_id),
-        iniciaEm: parsed.iniciaEm,
-        terminaEm: parsed.terminaEm,
-      })
-    ) {
+    if (conflicts.has(volunteer.usuario_id)) {
       return Response.json(
         { error: "Um integrante selecionado possui conflito de horário." },
         { status: 409 },
@@ -680,7 +698,11 @@ async function createSchedule(request: Request) {
        local, status, observacoes, repertorio, links_recursos, fio_etapas,
        responsavel_usuario_id, publicar_em, modelo_snapshot, campos_respostas,
        criado_por, atualizado_por)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE ?=0 OR NOT EXISTS (
+        SELECT 1 FROM escalas_ministerio WHERE comunidade_id=? AND ministerio_id=?
+        AND titulo=? AND inicia_em=? AND termina_em=? AND status NOT IN ('CANCELADA','ARQUIVADA')
+      )`,
     )
     .bind(
       access.context.comunidadeId,
@@ -701,8 +723,10 @@ async function createSchedule(request: Request) {
       JSON.stringify(customAnswers),
       access.user.id,
       access.user.id,
+      Number(rapid),access.context.comunidadeId,parsed.ministerioId,parsed.titulo,parsed.iniciaEm,parsed.terminaEm,
     )
     .run();
+  if (!Number(result.meta.changes)) return Response.json({error:"Já existe uma escala com este nome e horário. Confira a lista."},{status:409});
   const scheduleId = Number(result.meta.last_row_id);
   const assignmentIds = new Map<number, number>();
   const notificationRecipients: number[] = [];
@@ -776,6 +800,7 @@ async function createSchedule(request: Request) {
     ]).catch((cleanupError) => console.error("Falha ao limpar escala incompleta:", cleanupError));
     throw error;
   }
+  let avisoPendente=false;
   if (parsed.status === "PUBLICADA") {
     const notificationResults = await Promise.allSettled(
       notificationRecipients.map((userId) => notifyUser(db, {
@@ -789,6 +814,7 @@ async function createSchedule(request: Request) {
       })),
     );
     if (notificationResults.some((item) => item.status === "rejected")) {
+      avisoPendente=true;
       console.error(`Escala ${scheduleId} publicada, mas uma ou mais notificações falharam.`);
     }
   }
@@ -811,38 +837,16 @@ async function createSchedule(request: Request) {
       links: parsed.links.length,
     },
   ).catch((auditError) => console.error(`Escala ${scheduleId} salva sem registro de auditoria:`, auditError));
-  return Response.json({ id: scheduleId }, { status: 201 });
+  return Response.json({ id: scheduleId, avisoPendente }, { status: 201 });
 }
 
 async function publishDueSchedules(db: D1Database, communityId: number) {
   const due = await db.prepare(
-    `SELECT id,titulo FROM escalas_ministerio
+    `SELECT id,titulo,comunidade_id FROM escalas_ministerio
      WHERE comunidade_id=? AND status='AGENDADA' AND publicar_em IS NOT NULL
-       AND datetime(publicar_em)<=datetime('now') LIMIT 40`,
-  ).bind(communityId).all<{ id: number; titulo: string }>();
-  for (const schedule of due.results) {
-    const updated = await db.prepare(
-      `UPDATE escalas_ministerio SET status='PUBLICADA',atualizado_em=CURRENT_TIMESTAMP
-       WHERE id=? AND comunidade_id=? AND status='AGENDADA'`,
-    ).bind(schedule.id,communityId).run();
-    if (!Number((updated.meta as { changes?: number }).changes || 0)) continue;
-    const recipients = await db.prepare(
-      `SELECT DISTINCT usuario_id FROM escala_designacoes
-       WHERE escala_id=? AND comunidade_id=? AND ativo=1`,
-    ).bind(schedule.id,communityId).all<{ usuario_id: number }>();
-    const notificationResults = await Promise.allSettled(recipients.results.map((recipient) => notifyUser(db, {
-      userId: Number(recipient.usuario_id),
-      title: "Nova escala ministerial",
-      message: `Você foi escalado para “${schedule.titulo}”.`,
-      entityId: Number(schedule.id),
-      area: "ESCALAS",
-      destination: "/painel?view=ministerios",
-      createdBy: "publicacao-agendada",
-    })));
-    if (notificationResults.some((item) => item.status === "rejected")) {
-      console.error(`Escala agendada ${schedule.id} publicada, mas uma ou mais notificações falharam.`);
-    }
-  }
+       AND datetime(publicar_em)<=datetime('now') ORDER BY datetime(publicar_em),id LIMIT 40`,
+  ).bind(communityId).all<{ id: number; titulo: string; comunidade_id:number }>();
+  await releaseSchedules(db,due.results);
 }
 
 // A listagem das escalas é carregada pela liderança durante a preparação.

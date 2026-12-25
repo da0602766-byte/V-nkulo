@@ -38,9 +38,11 @@ test("Gestão oferece edição de setores no editor de cenário", async () => {
 
   assert.match(managementConsole, /<ParkingSceneEditor/);
   const editor = await read("app/components/parking/ParkingSceneEditor.tsx");
-  assert.match(editor, /Nome do setor/);
-  assert.match(editor, /Excluir setor/);
-  assert.match(editor, /Transfira ou remova as vagas deste setor antes de excluí-lo/);
+  assert.match(editor, /<ParkingInspectorPanel/);
+  const inspector = await read("app/components/parking/ParkingInspectorPanel.tsx");
+  assert.match(inspector, /Nome do setor/);
+  assert.match(inspector, /aria-label=\{`Excluir \$\{s\.name\}`\}/);
+  assert.match(inspector, /Mova ou remova as vagas deste setor antes de excluí-lo/);
 });
 
 test("CSS final remove cartões e estabiliza o detalhe móvel de Células", async () => {

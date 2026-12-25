@@ -35,6 +35,8 @@ function CinemaParkingSeatMap({
   onSwitchTo3d?: () => void;
 }) {
   const [mode, setMode] = useState<"cinema" | "map" | "list">("cinema");
+  const [query, setQuery] = useState("");
+  const code = query.trim().toLocaleUpperCase("pt-BR");
   const [typeFilter, setTypeFilter] = useState<string>("");
   const [onlyFree, setOnlyFree] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -50,10 +52,11 @@ function CinemaParkingSeatMap({
     () =>
       spaces.filter(
         (s) =>
+          s.codigo.toLocaleUpperCase("pt-BR").includes(code) &&
           (!typeFilter || s.tipo === typeFilter) &&
           (!onlyFree || isSpaceAvailable(s) || Boolean(s.minha_reserva) || s.id === selectedId),
       ),
-    [spaces, typeFilter, onlyFree, selectedId],
+    [spaces, code, typeFilter, onlyFree, selectedId],
   );
 
   const cinemaRows = useMemo(() => {
@@ -70,8 +73,15 @@ function CinemaParkingSeatMap({
     return [...map.entries()];
   }, [visibleSpaces]);
 
+  const freeCount = visibleSpaces.filter(isSpaceAvailable).length;
   return (
     <section className="parking-v2-map parking-cinema-experience" aria-label="Mapa de vagas estilo cinema">
+      <label className="parking-code-search">
+        <span>Consultar vaga no setor</span>
+        <input type="search" value={query} onChange={event => setQuery(event.target.value)}
+          placeholder="Digite o código da vaga" maxLength={50} />
+        <small role="status">{visibleSpaces.length} de {spaces.length} vagas · {freeCount} {freeCount === 1 ? "livre" : "livres"}</small>
+      </label>
       <div className="parking-v2-map-tools">
         <div role="group" aria-label="Visualização das vagas">
           <button

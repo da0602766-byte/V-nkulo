@@ -54,7 +54,8 @@ export default function ParkingMemberPortal({
   const selectedSpace = selectedSector?.spaces.find((space) => space.id === selectedSpaceId) || null;
   const selectedEvent = eventOptions.find((item) => String(item.id) === selectedEventId) || null;
   const gate = data?.reservationGate;
-  const locked = Boolean(gate && !gate.unlocked) || parking.stale;
+  const currentEvent = Boolean(selectedEvent && String(data?.context?.eventoId) === selectedEventId);
+  const locked = !currentEvent || !gate?.unlocked || parking.stale;
   const invalidWindow = !window_.start || !window_.end || Date.parse(window_.end) <= Date.parse(window_.start);
   const selectionLost = Boolean(selectedSpace && !isSpaceAvailable(selectedSpace));
 
@@ -65,8 +66,12 @@ export default function ParkingMemberPortal({
   const myHistory = useMemo(() => reservations.filter(item => canDeleteReservationHistory(item) && (item.status !== "CHECKIN" || item.saida_em)), [reservations]);
 
   function pickSpace(sectorId: string, spaceId: number) {
+    if (locked || working) return;
     setSelectedSectorId(sectorId);
     setSelectedSpaceId(spaceId);
+    if (window.matchMedia("(max-width: 760px)").matches) {
+      window.requestAnimationFrame(() => document.getElementById("parking-reservation-review")?.focus());
+    }
     setJustCreated(null);
     if (!contact.nomeCompleto && data) {
       setContact((current) => ({ ...current, nomeCompleto: data.operator.nome, email: data.operator.email }));
@@ -163,7 +168,7 @@ export default function ParkingMemberPortal({
   return (
     <section className="gestao-member parking-redesign parking-member">
       <header className="parking-v2-page-heading parking-page-hero"><span className="parking-section-icon"><PublicIcon name="pin" size={28}/></span><div><p className="parking-record-eyebrow">{communityName} · ÁREA DO MEMBRO</p><h1>Estacionamento</h1><p>Organize sua chegada: solicite uma vaga e acompanhe a aprovação.</p></div></header>
-      <nav className="parking-v3-shortcuts" aria-label="Atalhos do estacionamento"><a href="#parking-new-reservation"><PublicIcon name="pin" size={19}/>Reservar vaga</a><a href="#parking-my-reservations"><PublicIcon name="calendar" size={19}/>Minhas reservas</a><a href="#parking-my-garage"><PublicIcon name="layers" size={19}/>Meus veículos</a></nav>
+      <nav className="parking-v3-shortcuts" aria-label="Atalhos do estacionamento"><a href="#parking-new-reservation"><PublicIcon name="pin" size={19}/>Escolher vaga</a><a href="#parking-my-reservations"><PublicIcon name="calendar" size={19}/>Minhas reservas</a><a href="#parking-my-garage"><PublicIcon name="layers" size={19}/>Meus veículos</a></nav>
       <details className="parking-v4-guide"><summary>Como funciona a reserva?</summary><ol><li><strong>Solicite uma vaga</strong><span>Escolha a atividade, a vaga e informe o veículo.</span></li><li><strong>Acompanhe a aprovação</strong><span>A solicitação precisa ser aprovada pela gestão.</span></li><li><strong>Apresente o comprovante</strong><span>Após a aprovação, abra Minhas reservas e mostre o QR na entrada.</span></li></ol><p>Selecionar uma vaga no mapa não garante a reserva. A disponibilidade é conferida no envio.</p></details>
       <ol className="parking-v3-steps" aria-label="Etapas da reserva"><li className={selectedEventId ? "is-done" : "is-current"}>1. Atividade</li><li className={selectedSpace ? "is-done" : selectedEventId ? "is-current" : ""}>2. Vaga</li><li className={selectedSpace ? "is-current" : ""}>3. Solicitação</li></ol>
       <div className="parking-v2-context-bar" id="parking-new-reservation">
@@ -178,11 +183,11 @@ export default function ParkingMemberPortal({
       </div>
       {(feedback || error) && <p className={error ? "gestao-feedback is-error" : "gestao-feedback"} role="status">{error || feedback}</p>}
       <div className="parking-v2-sync"><span>{parking.stale ? "Disponibilidade desatualizada" : parking.lastSync ? 'Atualizado às '+new Date(parking.lastSync).toLocaleTimeString('pt-BR') : 'Carregando…'}</span><button type="button" onClick={() => void load(true)}>Atualizar</button></div>
-      {selectedEventId && (
+      {currentEvent && (
         <>
           <div className="parking-v2-map-heading">
             <ParkingHeading icon="pin" title="Onde você quer parar?">
-              Escolha o setor e toque em um assento/vaga disponível como no cinema.
+              Escolha o setor e consulte pelo código, pela lista ou pelo mapa.
             </ParkingHeading>
             <div className="parking-cinema-heading-controls">
               <button
@@ -199,7 +204,7 @@ export default function ParkingMemberPortal({
                 }}
               >
                 <PublicIcon name="pin" size={16} />
-                Sugerir melhor vaga livre
+                Selecionar primeira vaga livre
               </button>
               <label>
                 Setor
@@ -269,14 +274,14 @@ export default function ParkingMemberPortal({
         </section>
       )}
 
-      {!selectedEventId ? <ParkingEmpty icon="calendar" title="Comece escolhendo uma atividade">Depois, escolha uma vaga disponível e informe seu veículo. Suas reservas já feitas continuam disponíveis abaixo.</ParkingEmpty> : <ParkingSpaceMap key={selectedSector?.id} spaces={selectedSector?.spaces || []} selectedId={selectedSpaceId} busy={working || parking.stale} onSelect={space => {
+      {!selectedEventId ? <ParkingEmpty icon="calendar" title="Comece escolhendo uma atividade">Depois, escolha uma vaga disponível e informe seu veículo. Suas reservas já feitas continuam disponíveis abaixo.</ParkingEmpty> : !currentEvent ? <p role="status">{error || "Consultando vagas da atividade…"}</p> : <ParkingSpaceMap key={selectedEventId + ":" + selectedSector?.id} spaces={selectedSector?.spaces || []} selectedId={selectedSpaceId} busy={working || locked} onSelect={space => {
         if (space.minha_reserva) { document.getElementById('parking-my-reservations')?.scrollIntoView({behavior:'smooth'}); return; }
         if(selectedSector) pickSpace(selectedSector.id,space.id);
       }} />}
       {selectedSpace && (
         <div className="parking-v2-selection-summary parking-cinema-ticket-bar" role="status">
           <div className="parking-cinema-ticket-stub">
-            <span className="parking-cinema-ticket-badge">ASSENTO / VAGA</span>
+            <span className="parking-cinema-ticket-badge">VAGA</span>
             <strong>Vaga {selectedSpace.codigo}</strong>
             <span>
               {selectedSector?.name} · {parkingLabel(selectedSpace.tipo)} ·{" "}
@@ -304,7 +309,7 @@ export default function ParkingMemberPortal({
       {selectionLost && <p role="alert" className="gestao-feedback is-error">Esta vaga acabou de ficar indisponível. Escolha outra vaga.</p>}
       {selectedSpace && (
         <div className="parking-v2-booking">
-          <section id="parking-reservation-review" aria-label="Revisão da reserva">
+          <section id="parking-reservation-review" tabIndex={-1} aria-label="Revisão da reserva">
             <header>
               <div>
                 <p className="gestao-kicker">VAGA SELECIONADA</p>

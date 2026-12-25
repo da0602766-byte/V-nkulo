@@ -8,11 +8,13 @@ export default function ThemeControl({
   compact = false,
   cycle = false,
   storageId = "",
+  iconOnly = false,
   onManualChange,
 }: {
   compact?: boolean;
   cycle?: boolean;
   storageId?: string;
+  iconOnly?: boolean;
   onManualChange?: () => void;
 }) {
   const { theme, resolvedDark, updateTheme } = useThemePreference(storageId);
@@ -69,7 +71,7 @@ export default function ThemeControl({
           onClick={() => update(item.value)}
         >
           <span className="theme-control-glyph" aria-hidden="true"><ThemeGlyph theme={item.value} /></span>
-          <small>{item.label}</small>
+          {!iconOnly && <small>{item.label}</small>}
         </button>
       ))}
     </div>

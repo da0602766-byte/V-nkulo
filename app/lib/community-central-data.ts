@@ -4,9 +4,10 @@ import { notificationVisibilitySql } from "./owner-notifications";
 import { hasGlobalMinistryManagement } from "./ministry-access";
 import { safeCentralDestination, type CentralData, type CentralMinistry, type CentralSchedule } from "./community-central";
 
-export async function loadCommunityCentral(db: ReturnType<typeof getD1>, context: TenantContext, options: { days: number; personal: boolean }, now = new Date()): Promise<CentralData> {
+export async function loadCommunityCentral(db: ReturnType<typeof getD1>, context: TenantContext, options: { days: number; personal: boolean; noticesOnly?: boolean }, now = new Date()): Promise<CentralData> {
   const { comunidadeId: cid, userId: uid, permissions, modules } = context;
   const can = (permission: string, module?: string) => permissions.includes(permission) && (!module || (modules as string[]).includes(module));
+  const noticesOnly = options.noticesOnly === true;
   const leadership = !options.personal && can("leadership.panel.view") && ["PASTOR", "ADMIN_COMUNIDADE", "SUPERADMIN", "LIDER"].includes(context.papel);
   const global = leadership && hasGlobalMinistryManagement(context);
   const to = new Date(now); to.setUTCHours(23, 59, 59, 999);
@@ -29,6 +30,10 @@ export async function loadCommunityCentral(db: ReturnType<typeof getD1>, context
     limits: { ministries: false, schedules: false, notices: false, cellReports: false }, errors: [],
   };
   if (context.communityAccess === "FEED_ONLY") return data;
+  if (noticesOnly) {
+    data.capabilities = { ministries: false, schedules: false, events: false, cellReports: false };
+    data.areas = [];
+  }
   const attempt = async (section: string, message: string, work: () => Promise<void>) => { try { await work(); } catch { data.errors.push({ section, message }); } };
   // A personal query can only narrow access. Role, modules and ministry ownership
   // come from the authenticated tenant context, never request parameters.
@@ -40,7 +45,7 @@ export async function loadCommunityCentral(db: ReturnType<typeof getD1>, context
   const assignmentBinds = leadership ? [] : [uid];
   const tasks: Promise<void>[] = [];
 
-  if (can("ministries.view", "ministries")) tasks.push(attempt("ministries", "Não foi possível consultar os ministérios e suas escalas.", async () => {
+  if (!noticesOnly && can("ministries.view", "ministries")) tasks.push(attempt("ministries", "Não foi possível consultar os ministérios e suas escalas.", async () => {
     const canSchedules = can("schedules.view", "ministries");
     const reportSql = canSchedules ? `
       (SELECT COUNT(*) FROM escalas_ministerio s WHERE s.ministerio_id=m.id AND s.comunidade_id=m.comunidade_id AND s.status NOT IN ('CANCELADA','ARQUIVADA','RASCUNHO') AND datetime(s.inicia_em) BETWEEN datetime(?) AND datetime(?) ${!leadership ? "AND s.status='PUBLICADA' AND EXISTS (SELECT 1 FROM escala_designacoes d WHERE d.escala_id=s.id AND d.comunidade_id=s.comunidade_id AND d.usuario_id=? AND d.ativo=1)" : ""}) AS schedules,
@@ -54,7 +59,7 @@ export async function loadCommunityCentral(db: ReturnType<typeof getD1>, context
     data.limits.ministries = rows.results.length > 200; data.ministries = rows.results.slice(0, 200);
   }));
 
-  if (can("schedules.view", "ministries") && can("ministries.view", "ministries")) tasks.push(attempt("schedules", "Não foi possível consultar as próximas escalas.", async () => {
+  if (!noticesOnly && can("schedules.view", "ministries") && can("ministries.view", "ministries")) tasks.push(attempt("schedules", "Não foi possível consultar as próximas escalas.", async () => {
     const visibility = leadership ? ministryScope : `s.status='PUBLICADA' AND EXISTS (SELECT 1 FROM escala_designacoes own WHERE own.escala_id=s.id AND own.comunidade_id=s.comunidade_id AND own.usuario_id=? AND own.ativo=1)`;
     const rows = await db.prepare(`SELECT s.id,s.titulo AS title,m.nome AS ministry,s.inicia_em AS startsAt,s.status,
       (SELECT COUNT(*) FROM escala_designacoes d WHERE d.escala_id=s.id AND d.comunidade_id=s.comunidade_id AND d.ativo=1 AND d.status='PENDENTE' ${assignmentScope}) AS pending,
@@ -76,19 +81,19 @@ export async function loadCommunityCentral(db: ReturnType<typeof getD1>, context
     data.notices = rows.results.slice(0, 30).map(r => ({ id: Number(r.id), title: String(r.title), message: String(r.message), area: String(r.area), ministry: String(r.ministry || ""), createdAt: String(r.createdAt), read: Boolean(r.is_read), destination: safeCentralDestination(r.destination) }));
   }));
 
-  if (can("events.view", "events")) tasks.push(attempt("events", "Não foi possível consultar a agenda da comunidade.", async () => {
+  if (!noticesOnly && can("events.view", "events")) tasks.push(attempt("events", "Não foi possível consultar a agenda da comunidade.", async () => {
     const rows = await db.prepare(`SELECT e.id,e.titulo AS title,e.inicia_em AS startsAt,e.local AS location,
       (SELECT ce.status FROM confirmacoes_evento ce WHERE ce.evento_id=e.id AND ce.comunidade_id=e.comunidade_id AND ce.usuario_id=? LIMIT 1) AS response
       FROM eventos_comunidade e WHERE e.comunidade_id=? AND e.status='PUBLICADO' AND datetime(COALESCE(e.termina_em,e.inicia_em))>=datetime(?) ORDER BY datetime(e.inicia_em),e.id LIMIT 5`).bind(uid,cid,now.toISOString()).all<CentralData["events"][number]>();
     data.events = rows.results;
   }));
 
-  if (global && can("people.view", "people")) tasks.push(attempt("people", "Não foi possível consultar o total de pessoas.", async () => {
+  if (!noticesOnly && global && can("people.view", "people")) tasks.push(attempt("people", "Não foi possível consultar o total de pessoas.", async () => {
     const row = await db.prepare("SELECT COUNT(*) AS total FROM usuario_comunidades uc JOIN usuarios u ON u.id=uc.usuario_id AND u.ativo=1 WHERE uc.comunidade_id=? AND uc.status='ATIVO'").bind(cid).first<{ total: number }>();
     data.metrics.push({ label: "Pessoas vinculadas", value: Number(row?.total || 0), detail: "Vínculos ativos hoje", href: "/painel?view=pessoas" });
   }));
 
-  if (!options.personal && can("pastoral.panel.view")) tasks.push(attempt("pastoral", "Não foi possível consultar os relatórios pastorais.", async () => {
+  if (!noticesOnly && !options.personal && can("pastoral.panel.view")) tasks.push(attempt("pastoral", "Não foi possível consultar os relatórios pastorais.", async () => {
     const grant = await db.prepare(`SELECT c.id FROM comunidades c WHERE c.id=? AND c.status='ATIVA' AND (c.proprietario_usuario_id=? OR (?='PASTOR' AND EXISTS (SELECT 1 FROM acessos_painel_pastoral a WHERE a.comunidade_id=c.id AND a.usuario_id=? AND a.ativo=1)))`).bind(cid, uid, context.papel, uid).first();
     if (!grant) { data.pastoralLocked = true; return; }
     if (can("cells.view", "cells")) {
@@ -101,7 +106,7 @@ export async function loadCommunityCentral(db: ReturnType<typeof getD1>, context
     }
   }));
   await Promise.all(tasks);
-  if (can("ministries.view", "ministries") && !data.errors.some(e => e.section === "ministries")) {
+  if (!noticesOnly && can("ministries.view", "ministries") && !data.errors.some(e => e.section === "ministries")) {
     data.metrics.push({ label: leadership ? "Ministérios acompanhados" : "Meus ministérios", value: data.ministries.length, detail: data.limits.ministries ? "Primeiros 200 carregados" : "Vínculos ativos hoje", href: "/painel?view=ministerios" });
     if (can("schedules.view", "ministries")) {
       data.metrics.push({ label: "Confirmações pendentes", value: data.ministries.reduce((s, m) => s + m.pending, 0), detail: "Nas escalas futuras dos ministérios acima", href: "/painel?view=ministerios&tab=escalas" });

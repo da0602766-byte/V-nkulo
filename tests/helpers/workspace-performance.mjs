@@ -23,7 +23,7 @@ export function harness(file,props,revision){
   const document={visibilityState:'visible',documentElement:{dataset:{}},querySelector:()=>null,body:{style:{}},...events};
   const fetch=(url,options)=>new Promise((resolve,reject)=>requests.push({url:String(url),options,resolve,reject}));
   const api=(url)=>new Promise((resolve,reject)=>requests.push({url,api:true,resolve,reject}));
-  const context={URL,URLSearchParams,AbortController,Date,Error,console,...clock,document,location,history,fetch,
+  const context={performance,URL,URLSearchParams,AbortController,Date,Error,console,...clock,document,location,history,fetch,
     FormData:class{constructor(form){this.form=form;}entries(){return Object.entries(this.form.values||{});}get(key){return this.form.values?.[key];}getAll(key){return this.form.values?.[key]||[];}},
     window:{...clock,...events,location,history,matchMedia:()=>({matches:false,...events})}};
   const exports={};
@@ -37,8 +37,8 @@ export function harness(file,props,revision){
     if(name.endsWith('/web-push-client'))return {isWebPushSupported:()=>false};
     if(name.endsWith('/androidNativeBridge'))return {isNativeNotificationBridgeAvailable:()=>false};
     if(name==='./useBrowserStorage')return {useBrowserStorage:()=>[[],()=>{}]};
-    if(name.endsWith('/ministry-refresh')){
-      if(!localModules.has(name)){const value={};runInNewContext(compile('app/lib/ministry-refresh.ts'),{exports:value});localModules.set(name,value);}return localModules.get(name);
+    if(name.endsWith('/ministry-refresh')||name.endsWith('/ministry-recurrence')||name.endsWith('/schedule-resources')){
+      if(!localModules.has(name)){const value={};runInNewContext(compile('app/lib/'+name.split('/').at(-1)+'.ts'),{exports:value});localModules.set(name,value);}return localModules.get(name);
     }
     if(name.endsWith('/directory-search'))return {matchesDirectorySearch:()=>true};
     if(name==='./data')return {api,person:p=>p,category:c=>c};

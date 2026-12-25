@@ -11,7 +11,7 @@ test("account menu keeps compact theme and magnifier controls side by side", asy
   ]);
 
   assert.match(dashboard, /account-personalization-v4/);
-  assert.match(dashboard, /<ThemeControl compact cycle storageId=\{userEmail\}/);
+  assert.match(dashboard, /<ThemeControl compact cycle=\{!showThemeChoices\} iconOnly=\{showThemeChoices\} storageId=\{userEmail\}/);
   assert.match(dashboard, /MagnifierIcon operation="minus"/);
   assert.match(dashboard, /MagnifierIcon operation="plus"/);
   assert.match(styles, /\.account-personalization-v4\s*\{[^}]*grid-template-columns:minmax\(0,1fr\) auto auto/s);

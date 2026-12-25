@@ -6,6 +6,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import VerifiedOwnerName from "./VerifiedOwnerName";
 import PersonRecord from "./PersonRecord";
 import SafeImage from "./SafeImage";
+import { formatOfficialTitle } from "../lib/official-badge";
 import "./people-directory-ux.css";
 import "./leadership-member-ux.css";
 import "./people-role-editor.css";
@@ -526,9 +527,17 @@ export default function PeopleWorkspace({
         {pagedPeople.map((person) => (
           <article key={person.membership_id} className="people-card people-directory-row">
             <div className="people-card-main">
-              <button type="button" className="people-person-button" onClick={() => setRecord(person)} aria-label={`Abrir ficha de ${person.nome}`}>
+              <button type="button" className="people-person-button" onClick={() => setRecord(person)} aria-label={`Abrir ficha de ${person.nome}`} aria-describedby={`people-identity-${person.membership_id}`}>
                 <span className="people-avatar">{person.foto_perfil ? <SafeImage src={person.foto_perfil} alt="" fallbackName={person.nome} fallbackKind="avatar" /> : getInitials(person.nome)}</span>
-                <span><VerifiedOwnerName name={person.nome} verified={Boolean(person.owner_verified)} official={Boolean(person.oficial)} officialTitle={person.oficial?person.titulo_oficial:null} /><small>Unção: {person.oficial ? person.titulo_oficial || "Não informada" : "Não informada"} · Função: {roleLabel(person.papel)}</small></span>
+                <span>
+                  <VerifiedOwnerName name={person.nome} verified={Boolean(person.owner_verified)} official={Boolean(person.oficial)} officialTitle={person.oficial ? person.titulo_oficial : null} />
+                  <small id={`people-identity-${person.membership_id}`} className="people-identity-details">
+                    <span className={person.oficial && person.titulo_oficial?.trim() ? "has-title" : undefined}>
+                      Unção <strong>{formatOfficialTitle(person.oficial ? person.titulo_oficial : null) || "Não informada"}</strong>
+                    </span>
+                    <span>Função <strong>{roleLabel(person.papel)}</strong></span>
+                  </small>
+                </span>
               </button>
             </div>
             <div className="people-directory-ministry"><small className="people-mobile-label">Ministérios</small><span>{person.ministerios || "Sem vínculo ativo"}</span></div>

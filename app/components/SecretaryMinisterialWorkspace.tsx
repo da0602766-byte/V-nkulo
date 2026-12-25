@@ -4,6 +4,8 @@ import { ALL_MINISTRY_DATA, ministryRefreshTargets, type MinistryDataset } from 
 import dynamic from "next/dynamic";
 import TransientFeedback from "./TransientFeedback";
 import "./ministry-management.css";
+import "./ministry-quick.css";
+import {compareLoad, weeklyDates, movePeriod, wallClock} from "../lib/ministry-recurrence";
 import {useBrowserStorage} from "./useBrowserStorage";
 import "./directory-controls.css";
 import "./ministry-catalog.css";
@@ -226,6 +228,7 @@ type ChecklistItem = {
 };
 type ChecklistDraft = { id: string; tarefa: string; voluntarioId: string };
 type Tab =
+  | "disponibilidade"
   | "repertorio"
   | "painel"
   | "integrantes"
@@ -327,7 +330,16 @@ export default function SecretaryMinisterialWorkspace({
   const [replacementScheduleId, setReplacementScheduleId] = useState<number | null>(null);
   const [replacementVolunteerId, setReplacementVolunteerId] = useState(0);
   const [renderedAt] = useState(() => Date.now());
-  const scheduleDetails = useRef<HTMLDetailsElement>(null);
+  const ministryHeader = useRef<HTMLElement>(null);
+  const [source, setSource] = useState<Schedule | null>(null);
+  const [weeks, setWeeks] = useState(1);
+  const [personQuery,setPersonQuery]=useState("");
+  const [personFilter,setPersonFilter]=useState("all");
+  const [scheduleFilter,setScheduleFilter]=useState("all");
+  const [scheduleQuery,setScheduleQuery]=useState("");
+  const [needed,setNeeded]=useState(4);
+  const [draftLead,setDraftLead]=useState("");
+  const [batchMessage,setBatchMessage]=useState("");
   const loadRequest = useRef<AbortController | null>(null);
   const teamsRequest = useRef<AbortController | null>(null);
   const loadData = useCallback(async (quiet = false, targets: MinistryDataset[] = ALL_MINISTRY_DATA) => {
@@ -454,26 +466,27 @@ export default function SecretaryMinisterialWorkspace({
       }
     };
     syncMinistryFromUrl();
-    window.addEventListener("popstate", syncMinistryFromUrl);
-    return () => window.removeEventListener("popstate", syncMinistryFromUrl);
+    const navigate=()=>{clearCreation();syncMinistryFromUrl()};
+    window.addEventListener("popstate", navigate);
+    return () => window.removeEventListener("popstate", navigate);
   }, [ministries]);
 
   useEffect(() => {
     const openSchedule = () => {
-      setSelectedMinistryId((current) =>
-        current ??
-        ministries.find((ministry) => Boolean(ministry.can_manage))?.id ??
-        null,
-      );
+      const target=ministries.find(m=>m.id===selectedMinistryId && m.can_manage) ?? ministries.find(m=>m.can_manage);
+      if(!target || scheduleCreatorOpen)return;
+      const url=new URL(window.location.href);
+      url.searchParams.set("ministry",String(target.id));
+      window.history.pushState({...window.history.state,ministryId:target.id},"",url);
+      clearCreation();
+      setSelectedMinistryId(target.id);
+      setError("");
       setTab("escalas");
       setScheduleCreatorOpen(true);
-      window.setTimeout(() => {
-        scheduleDetails.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 80);
     };
     window.addEventListener("vinkulo:new-schedule", openSchedule);
     return () => window.removeEventListener("vinkulo:new-schedule", openSchedule);
-  }, [ministries]);
+  }, [ministries,selectedMinistryId,scheduleCreatorOpen]);
 
   useEffect(() => {
     if (loading) return;
@@ -518,7 +531,7 @@ export default function SecretaryMinisterialWorkspace({
   // passou (ou foi encerrado/cancelado) vira uma linha recolhida, e a lista
   // para de crescer sem necessidade. Antes do relógio acertar, nada é dado
   // como passado — senão a primeira renderização recolheria escalas de hoje.
-  const escalasSeparadas = useMemo(() => {
+  const groupedSchedules = useMemo(() => {
     const proximas: Schedule[] = [];
     const encerradas: Schedule[] = [];
     for (const schedule of ministrySchedules) {
@@ -531,6 +544,14 @@ export default function SecretaryMinisterialWorkspace({
     }
     return { proximas, encerradas };
   }, [ministrySchedules, agora]);
+  const escalasSeparadas = useMemo(() => {
+    const visible=(schedule:Schedule)=>{
+      if(scheduleFilter==="pending" && !schedule.designacoes.some(a=>a.status==="PENDENTE" && (selectedMinistry?.can_manage || a.is_mine))) return false;
+      if(!["pending","all"].includes(scheduleFilter) && schedule.status!==scheduleFilter) return false;
+      return !scheduleQuery || matchesDirectorySearch(scheduleQuery,schedule.titulo,schedule.local,...schedule.equipes.map(t=>t.equipe_nome));
+    };
+    return {proximas:groupedSchedules.proximas.filter(visible),encerradas:groupedSchedules.encerradas.filter(visible)};
+  },[groupedSchedules,scheduleQuery,scheduleFilter,selectedMinistry]);
   // O Fio só aparece nas escalas de ministérios que o ligaram — e continua
   // aparecendo numa escala que já tem etapas, para o ministério não perder de
   // vista o que ficou marcado se alguém desligar a opção depois.
@@ -538,9 +559,10 @@ export default function SecretaryMinisterialWorkspace({
     () => new Set(ministries.filter((item) => Boolean(item.fio_habilitado)).map((item) => item.id)),
     [ministries],
   );
+  const canManage = Boolean(selectedMinistry?.can_manage);
   const ministryChecklist = useMemo(
-    () => checklist.filter((item) => ministryScheduleIds.has(item.escala_id)),
-    [checklist, ministryScheduleIds],
+    () => checklist.filter((item) => ministryScheduleIds.has(item.escala_id) && (canManage || item.is_mine)),
+    [checklist, ministryScheduleIds, canManage],
   );
   const ownVolunteer = selectedMinistry?.voluntarios.find((item) => Boolean(item.is_mine));
   const selectedTeamEntries = useMemo(
@@ -560,10 +582,15 @@ export default function SecretaryMinisterialWorkspace({
       : selectedMinistry?.voluntarios || [],
     [selectedMinistry, selectedTeamEntries],
   );
+  const windows = useMemo(()=>scheduleStartsAt && scheduleEndsAt ? weeklyDates(scheduleStartsAt,scheduleEndsAt,weeks) : [],[scheduleStartsAt,scheduleEndsAt,weeks]);
   const candidateAvailability = useMemo(() => {
-    const start = Date.parse(scheduleStartsAt);
-    const end = Date.parse(scheduleEndsAt);
-    const hasValidWindow = Number.isFinite(start) && Number.isFinite(end) && end > start;
+    const hasValidWindow = windows.length > 0;
+    const overlaps = new Set<number>();
+    for (const other of schedules) {
+      if(other.status==="CANCELADA" || !windows.some(period=>Date.parse(other.inicia_em)<Date.parse(period.terminaEm)
+        && Date.parse(other.termina_em)>Date.parse(period.iniciaEm))) continue;
+      for(const a of other.designacoes) if(!["AUSENTE","INDISPONIVEL","SUBSTITUICAO_SOLICITADA"].includes(a.status)) overlaps.add(a.usuario_id);
+    }
     const selectedDate = hasValidWindow ? new Date(scheduleStartsAt) : null;
     const dayCode = selectedDate ? DAYS[selectedDate.getDay()]?.[0] : "";
     const hour = selectedDate?.getHours() ?? -1;
@@ -571,23 +598,20 @@ export default function SecretaryMinisterialWorkspace({
     return scheduleCandidates
       .map((volunteer) => {
         const capacityReached = volunteer.escalas_ativas >= volunteer.limite_escalas;
-        const conflict = hasValidWindow && ministrySchedules.some((schedule) =>
-          schedule.status !== "CANCELADA" &&
-          schedule.status !== "ENCERRADA" &&
-          Date.parse(schedule.inicia_em) < end &&
-          Date.parse(schedule.termina_em) > start &&
-          schedule.designacoes.some((assignment) => assignment.usuario_id === volunteer.usuario_id),
-        );
+        const conflict = overlaps.has(volunteer.usuario_id);
         const informed = volunteer.dias_disponiveis.length > 0;
         const dayMatches = informed && volunteer.dias_disponiveis.includes(dayCode);
         const periodMatches = volunteer.periodo_preferido === "FLEXIVEL" || volunteer.periodo_preferido === period;
-        const suggested = hasValidWindow && dayMatches && periodMatches && !capacityReached && !conflict;
+        const fitsBatch = volunteer.escalas_ativas + windows.length <= volunteer.limite_escalas;
+        const suggested = fitsBatch && hasValidWindow && dayMatches && periodMatches && !capacityReached && !conflict;
         const status = !hasValidWindow
           ? "Informe início e término"
           : capacityReached
             ? "Limite de escalas atingido"
             : conflict
               ? "Conflito de horário"
+              : !fitsBatch
+                ? "Sem vagas para o lote completo"
               : !informed
                 ? "Disponibilidade não informada"
                 : !dayMatches
@@ -595,10 +619,10 @@ export default function SecretaryMinisterialWorkspace({
                   : !periodMatches
                     ? "Período diferente"
                     : "Sugerido para esta data";
-        return { volunteer, capacityReached, conflict, suggested, status };
+        return { volunteer, capacityReached, conflict, suggested, fitsBatch, status };
       })
-      .sort((left, right) => Number(right.suggested) - Number(left.suggested) || left.volunteer.nome.localeCompare(right.volunteer.nome, "pt-BR"));
-  }, [ministrySchedules, scheduleCandidates, scheduleEndsAt, scheduleStartsAt]);
+      .sort((left, right) => Number(right.suggested) - Number(left.suggested) || compareLoad(left.volunteer,right.volunteer));
+  }, [schedules, scheduleCandidates, windows, scheduleStartsAt]);
   const ministryLibrary = useMemo(
     () => libraryItems.filter((item) => item.ministerio_id === selectedMinistryId),
     [libraryItems, selectedMinistryId],
@@ -626,7 +650,6 @@ export default function SecretaryMinisterialWorkspace({
     }
     return [];
   }, [ministryChecklist, ministrySchedules]);
-  const canManage = Boolean(selectedMinistry?.can_manage);
   const upcoming = ministrySchedules.filter(
     (item) => item.status !== "CANCELADA" && Date.parse(item.termina_em) >= renderedAt,
   );
@@ -648,7 +671,14 @@ export default function SecretaryMinisterialWorkspace({
       "",
       url,
     );
+    clearCreation();setScheduleQuery("");setScheduleFilter("all");
     setSelectedMinistryId(ministry.id);
+    if (window.matchMedia("(max-width: 760px)").matches) {
+      window.requestAnimationFrame(() => {
+        ministryHeader.current?.focus({ preventScroll: true });
+        ministryHeader.current?.scrollIntoView({ block: "start", behavior: "instant" });
+      });
+    }
     setExpandedTeamId(null);
     setLinks([blankSecretaryLink()]);
     setSelectedLibraryItemIds([]);
@@ -666,6 +696,7 @@ export default function SecretaryMinisterialWorkspace({
       "",
       url,
     );
+    clearCreation();
     setSelectedMinistryId(null);
     setLinks([blankSecretaryLink()]);
     setSelectedLibraryItemIds([]);
@@ -774,6 +805,57 @@ export default function SecretaryMinisterialWorkspace({
     );
   }
 
+  function clearCreation() {
+    setSource(null);setWeeks(1);setPersonQuery("");setPersonFilter("all");setDraftLead("");setBatchMessage("");
+    setSelectedTeams([]);setSelectedAssignments([]);setNeeded(4);setScheduleStartsAt("");setScheduleEndsAt("");
+    setChecklistDraft([]);setLinks([blankSecretaryLink()]);setSelectedLibraryItemIds([]);setScheduleCreatorOpen(false);
+  }
+
+  function repeatSchedule(previous:Schedule){
+    if(!canManage || !previous.can_manage || previous.ministerio_id!==selectedMinistryId)return;
+    const from=new Date(previous.inicia_em), to=new Date(previous.termina_em);
+    if(!(from<to)){setError("Confira o período da escala original.");return}
+    clearCreation();setError("");setFeedback("");setSource(previous);
+    do {from.setDate(from.getDate()+7);to.setDate(to.getDate()+7)} while(+from<Date.now());
+    setScheduleStartsAt(wallClock(from));setScheduleEndsAt(wallClock(to));
+    const validTeams=previous.equipes.filter(t=>teams.some(g=>g.id===t.equipe_id && g.membros.length));
+    setSelectedTeams(validTeams.map(t=>({equipeId:t.equipe_id,funcao:t.funcao,pontoEncontro:t.ponto_encontro,horarioEncontro:t.horario_encontro})));
+    const people=previous.designacoes.filter(a=>selectedMinistry?.voluntarios.some(v=>v.id===a.voluntario_id)
+      && (a.equipe_id ? validTeams.some(t=>t.equipe_id===a.equipe_id) && teams.some(t=>t.id===a.equipe_id && t.membros.some(m=>m.voluntario_id===a.voluntario_id)) : !previous.equipes.length));
+    setSelectedAssignments(people.map(a=>({voluntarioId:a.voluntario_id,equipeId:a.equipe_id})));
+    setNeeded(Math.max(1,people.length));
+    if(selectedMinistry?.voluntarios.some(v=>v.usuario_id===previous.responsavel_usuario_id))setDraftLead(String(previous.responsavel_usuario_id));
+    setLinks(previous.links_recursos.length ? previous.links_recursos.map(l=>({...l,id:crypto.randomUUID()})) : [blankSecretaryLink()]);
+    setChecklistDraft(ministryChecklist.filter(c=>c.escala_id===previous.id).map(c=>({
+      id:crypto.randomUUID(),tarefa:c.tarefa,voluntarioId:String(people.find(a=>a.id===c.designacao_id)?.voluntario_id||"")
+    })));
+    setBatchMessage("Cópia para a semana seguinte. Confira pessoas, tarefas e horários. "+(previous.designacoes.length-people.length)+" designação(ões) sem vínculo atual.");
+    setTab("escalas");setScheduleCreatorOpen(true);
+  }
+
+  const selectedIds = new Set(selectedAssignments.map(a=>a.voluntarioId));
+  const participants = candidateAvailability.filter(c=>selectedIds.has(c.volunteer.id));
+  const blocked = participants.filter(c=>c.conflict||c.capacityReached);
+  const selectionIssue = blocked.length ? "Revise os conflitos ou limites de "+blocked.map(c=>c.volunteer.nome).join(", ")+"."
+    : participants.length!==selectedAssignments.length || selectedAssignments.some(a=>selectedTeams.length && !selectedTeamEntries.some(({team})=>team.id===a.equipeId && team.membros.some(m=>m.voluntario_id===a.voluntarioId)))
+    ? "Revise os vínculos de equipe ou volte à seleção livre." : "";
+  const fioTitles = source?.fio_etapas.length ? source.fio_etapas.map(f=>f.titulo) : selectedMinistry?.fio_habilitado ? selectedMinistry.fio_etapas : [];
+  function fillPeople(teamId?:number) {
+    const next=[...selectedAssignments];
+    for(const item of candidateAvailability) {
+      if(!teamId && next.length>=needed)break;
+      if(next.length>=100 || selectedIds.has(item.volunteer.id) || !item.fitsBatch || item.conflict || (!teamId && !item.suggested)) continue;
+      const entry=selectedTeamEntries.find(({team})=>(!teamId || team.id===teamId)&&team.membros.some(m=>m.voluntario_id===item.volunteer.id));
+      if(selectedTeamEntries.length && !entry)continue;
+      next.push({voluntarioId:item.volunteer.id,equipeId:entry?.team.id||null});
+    }
+    setSelectedAssignments(next);setPersonFilter("all");setPersonQuery("");
+    if(!draftLead){
+      const leader=scheduleCandidates.find(p=>p.papel==="LIDER"&&next.some(a=>a.voluntarioId===p.id));
+      if(leader)setDraftLead(String(leader.usuario_id));
+    }
+  }
+
   async function createSchedule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedMinistry) return;
@@ -822,12 +904,12 @@ export default function SecretaryMinisterialWorkspace({
       return;
     }
     if (publishing && !Number(body.responsavelUsuarioId)) {
-      setError("Etapa 1 — escolha um responsável antes de publicar.");
+      setError("Etapa 2 — escolha um responsável antes de publicar.");
       return;
     }
     const submittedAt = performance.timeOrigin + event.timeStamp;
     if (body.status === "AGENDADA" && (!body.publicarEm || Date.parse(String(body.publicarEm)) <= submittedAt)) {
-      setError("Etapa 5 — escolha um horário futuro para publicar a escala.");
+      setError("Etapa 3 — escolha um horário futuro para publicar a escala.");
       return;
     }
     const typedRepertoire = String(body.repertorio || "")
@@ -850,11 +932,16 @@ export default function SecretaryMinisterialWorkspace({
       selectedLinks,
       links.filter((item) => item.titulo.trim() && item.url.trim()),
     ) as SecretaryLink[];
-    const created = await submit(
-      "creating-schedule",
-      "/api/pilot/escalas",
-      "POST",
-      {
+    if (!windows.length || selectionIssue || busy) {setError(selectionIssue || "Revise o período.");return}
+    if(checklistDraft.some(t=>t.tarefa.trim() && t.voluntarioId && !selectedIds.has(Number(t.voluntarioId)))){
+      setError("Revise as tarefas atribuídas a quem saiu da escala.");return;
+    }
+    if(publishing && participants.some(x=>x.volunteer.escalas_ativas+weeks>x.volunteer.limite_escalas)){
+      setError("O lote ultrapassa o limite de participação. Reduza as semanas ou ajuste a equipe.");return;
+    }
+    const payload = {
+        modo:"RAPIDA",
+        fioEtapas:fioTitles.map(titulo=>({titulo})),
         ...body,
         ministerioId: selectedMinistry.id,
         equipes: selectedTeams,
@@ -867,23 +954,29 @@ export default function SecretaryMinisterialWorkspace({
             tarefa: item.tarefa,
             voluntarioId: item.voluntarioId ? Number(item.voluntarioId) : null,
           })),
-      },
-      body.status === "PUBLICADA"
-        ? "Escala publicada e integrantes notificados."
-        : body.status === "AGENDADA"
-          ? "Escala agendada. O cronômetro já está ativo."
-          : "Rascunho da escala salvo.",
-      event.currentTarget,
-    );
-    if (created) {
-      setSelectedAssignments([]);
-      setSelectedTeams([]);
-      setLinks([blankSecretaryLink()]);
-      setSelectedLibraryItemIds([]);
-      setChecklistDraft([]);
-      setScheduleStartsAt("");
-      setScheduleEndsAt("");
-      setScheduleCreatorOpen(false);
+        publicarEm: body.status==="AGENDADA" && body.publicarEm ? new Date(String(body.publicarEm)).toISOString() : null,
+    };
+    setBusy("creating-schedule");setError("");setFeedback("");
+    let done=0, warnings=0, failure="";
+    try {
+      for(const period of windows){
+        const response=await fetch("/api/pilot/escalas",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,...period})});
+        const result=await readJson<{id?:number;error?:string;avisoPendente?:boolean}>(response);
+        if(!response.ok || !result.id)throw new Error(result.error || "Confira a lista antes de tentar de novo.");
+        if(result.avisoPendente)warnings++;
+        done++;
+      }
+      clearCreation();setScheduleFilter("all");setScheduleQuery("");
+      setFeedback((publishing ? body.status==="PUBLICADA" ? "Publicação concluída" : "Publicação agendada" : "Rascunhos salvos")+" · "+done+(warnings?" · Há avisos pendentes.":""));
+    }catch(cause){
+      const remaining=windows.slice(done);
+      if(done && remaining.length){
+        setWeeks(remaining.length);setScheduleStartsAt(wallClock(new Date(remaining[0].iniciaEm)));setScheduleEndsAt(wallClock(new Date(remaining[0].terminaEm)));
+        setBatchMessage("Salvas: "+windows.slice(0,done).map(d=>formatDate(d.iniciaEm)).join(", ")+". A revisão agora mostra apenas as datas restantes.");
+      }
+      failure=done+" de "+windows.length+" confirmadas. "+(cause instanceof Error?cause.message:"Verifique a conexão.")+" Confira a lista antes de repetir."+(warnings?" Há avisos pendentes.":"");
+    }finally{
+      try {await loadData(true, ALL_MINISTRY_DATA)}finally{if(failure)setError(previous=>[failure,previous].filter(Boolean).join(" "));setBusy("")}
     }
   }
 
@@ -985,8 +1078,8 @@ export default function SecretaryMinisterialWorkspace({
         ministerioId: schedule.ministerio_id,
         equipes: selectedScheduleTeams,
         titulo: body.titulo,
-        iniciaEm: body.iniciaEm,
-        terminaEm: body.terminaEm,
+        iniciaEm: new Date(String(body.iniciaEm)).toISOString(),
+        terminaEm: new Date(String(body.terminaEm)).toISOString(),
         local: body.local,
         status: schedule.status,
         publicarEm: schedule.publicar_em,
@@ -1002,7 +1095,7 @@ export default function SecretaryMinisterialWorkspace({
     );
     if (!updated) return;
     if (publish) {
-      const published = await submit(`editing-schedule-${schedule.id}`, `/api/pilot/escalas/${schedule.id}`, "PATCH", { acao: "PUBLICAR" }, "Escala publicada e integrantes notificados.");
+      const published = await submit(`editing-schedule-${schedule.id}`, `/api/pilot/escalas/${schedule.id}`, "PATCH", { acao: "PUBLICAR" }, "Escala publicada. Consulte as confirmações.");
       if (!published) return;
     }
     setEditingSchedule(null);
@@ -1171,7 +1264,7 @@ export default function SecretaryMinisterialWorkspace({
       `/api/pilot/escalas/${schedule.id}`,
       "PATCH",
       { acao: "PUBLICAR" },
-      "Escala publicada e integrantes notificados.",
+      "Escala publicada. Consulte as confirmações.",
     );
   }
 
@@ -1375,7 +1468,8 @@ export default function SecretaryMinisterialWorkspace({
       const result = await readJson<{ error?: string }>(response);
       if (!response.ok) throw new Error(result.error || "Não foi possível concluir.");
       form?.reset();
-      setFeedback(success);
+      setFeedback("avisosRegistrados" in result && result.avisosRegistrados===true
+        ? "Escala publicada e integrantes notificados no Vínkulo." : "avisosRegistrados" in result ? "Escala publicada com avisos pendentes." : success);
       await loadData(true, ministryRefreshTargets(url, body.acao));
       return true;
     } catch (cause) {
@@ -1447,7 +1541,7 @@ export default function SecretaryMinisterialWorkspace({
           </div>
           <div className="secretary-directory-results"><p role="status">{visibleMinistries.length} de {ministries.length} ministérios</p>{(catalogSearch.trim() || catalogCategory) && <button type="button" onClick={() => { setCatalogSearch(""); setCatalogCategory(""); }}>Limpar filtros</button>}</div>
         </section>
-        <div className="secretary-catalog-layout">
+        <div className="secretary-catalog-layout" data-upcoming={ownUpcomingSchedules.length > 0}>
           <main className="secretary-ministry-catalog" aria-label="Ministérios disponíveis">
             {visibleMinistries.map((ministry) => (
               <article
@@ -1716,7 +1810,7 @@ export default function SecretaryMinisterialWorkspace({
             className="secretary-replacement-form"
             onSubmit={(event) => void addReplacement(schedule, event)}
           >
-            <strong>Adicionar substituto</strong>
+            <strong>{schedule.status==="RASCUNHO"?"Adicionar integrante":"Adicionar substituto"}</strong>
             <label>Integrante<select name="voluntarioId" required defaultValue="">
               <option value="" disabled>Selecione um integrante</option>
               {scheduleCandidates
@@ -1753,6 +1847,10 @@ export default function SecretaryMinisterialWorkspace({
           )}
           <button type="button" onClick={() => void downloadSchedulePdf(schedule)} disabled={busy === `pdf-${schedule.id}`}>{busy === `pdf-${schedule.id}` ? "Preparando…" : "PDF"}</button>
           <button type="button" onClick={() => addScheduleToCalendar(schedule)}>Adicionar ao calendário</button>
+          {canManage && Boolean(schedule.can_manage) && <button type="button" onClick={()=>repeatSchedule(schedule)}>Duplicar</button>}
+          {canManage && Boolean(schedule.can_manage) && ["RASCUNHO","PUBLICADA","AGENDADA"].includes(schedule.status) && <button type="button" disabled={!!busy} onClick={()=>{
+            if(window.confirm("Cancelar “"+schedule.titulo+"” e encerrar os acessos temporários?"))void submit("cancel-"+schedule.id,"/api/pilot/escalas/"+schedule.id,"PATCH",{acao:"CANCELAR"},"Escala cancelada.");
+          }}>Cancelar escala</button>}
           <button type="button" className="share" onClick={() => setShareSchedule(schedule)} disabled={!schedule.can_manage || schedule.status !== "PUBLICADA" || busy === `share-${schedule.id}`}>Compartilhar</button>
           {Boolean(schedule.can_manage) && ["RASCUNHO", "AGENDADA", "PUBLICADA"].includes(schedule.status) && (
             <button type="button" className="edit" onClick={() => {setError("");setFeedback("");setEditingSchedule(schedule);}}>
@@ -1787,6 +1885,8 @@ export default function SecretaryMinisterialWorkspace({
       data-editor-key={`ministerio-detalhe-${selectedMinistry.id}`}
     >
       <header
+        ref={ministryHeader}
+        tabIndex={-1}
         className={`secretary-hero ${selectedMinistry.banner_url ? "has-banner" : ""}`}
         data-editor-key={`ministerio-detalhe-cabecalho-${selectedMinistry.id}`}
       >
@@ -1854,11 +1954,9 @@ export default function SecretaryMinisterialWorkspace({
             <button
               type="button"
               onClick={() => {
+                clearCreation();setError("");
                 setTab("escalas");
                 setScheduleCreatorOpen(true);
-                window.setTimeout(() => {
-                  scheduleDetails.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }, 80);
               }}
             >
               + Criar escala
@@ -1880,6 +1978,8 @@ export default function SecretaryMinisterialWorkspace({
               ["configuracoes", "Configurações"],
             ] as [Tab, string][])
           : ([["escalas", "Minhas escalas"]] as [Tab, string][]))
+          .concat(!canManage && ministryChecklist.length ? [["checklist", "Meu checklist"] as [Tab, string]] : [])
+          .concat(ownVolunteer ? [["disponibilidade", "Disponibilidade"] as [Tab, string]] : [])
           .concat(selectedMinistry?.categoria === "LOUVOR" ? [["repertorio", "Repertórios"] as [Tab, string]] : [])
           .filter(([id]) => id !== "relatorios" || permissions.includes("reports.view"))
           .map(([id, label]) => (
@@ -2104,36 +2204,69 @@ export default function SecretaryMinisterialWorkspace({
                   <button disabled={busy === "creating-team"}>{busy === "creating-team" ? "Criando…" : "Criar equipe"}</button>
                 </form>
               )}
-              {tab === "integrantes" && ownVolunteer && (
-                <form className="secretary-card secretary-form secretary-availability" onSubmit={updateAvailability}>
-                  <header><div><p className="pilot-kicker">MINHA DISPONIBILIDADE</p><h2>Quando posso servir</h2></div></header>
-                  <div className="secretary-day-picker">
-                    {DAYS.map(([value, label]) => <label key={value}><input type="checkbox" name="diasDisponiveis" value={value} defaultChecked={ownVolunteer.dias_disponiveis.includes(value)} /><span>{label}</span></label>)}
-                  </div>
-                  <label>Período preferido<select name="periodoPreferido" defaultValue={ownVolunteer.periodo_preferido}><option value="MANHA">Manhã</option><option value="TARDE">Tarde</option><option value="NOITE">Noite</option><option value="FLEXIVEL">Flexível</option></select></label>
-                  <button disabled={busy === "availability"}>{busy === "availability" ? "Salvando…" : "Salvar disponibilidade"}</button>
-                </form>
-              )}
             </div>
+          )}
+
+          {tab === "disponibilidade" && ownVolunteer && (
+            <form className="secretary-card secretary-form secretary-availability" onSubmit={updateAvailability}>
+              <header><div><p className="pilot-kicker">MINHA DISPONIBILIDADE</p><h2>Quando posso servir</h2></div></header>
+              <div className="secretary-day-picker">
+                {DAYS.map(([value, label]) => <label key={value}><input type="checkbox" name="diasDisponiveis" value={value} defaultChecked={ownVolunteer.dias_disponiveis.includes(value)} /><span>{label}</span></label>)}
+              </div>
+              <label>Período preferido<select name="periodoPreferido" defaultValue={ownVolunteer.periodo_preferido}><option value="MANHA">Manhã</option><option value="TARDE">Tarde</option><option value="NOITE">Noite</option><option value="FLEXIVEL">Flexível</option></select></label>
+              <button disabled={busy === "availability"}>{busy === "availability" ? "Salvando…" : "Salvar disponibilidade"}</button>
+            </form>
           )}
 
           {tab === "escalas" && selectedMinistry && (
             <div className="secretary-schedules">
-              {canManage && (
-                desktopMinistry ? <>
-                  <button type="button" className="ministry-new-schedule" onClick={() => setScheduleCreatorOpen(true)}><b>+</b><strong>Criar nova escala</strong><span>Iniciar o assistente de criação</span></button>
-                  {scheduleCreatorOpen && <MinistryScheduleWizard
+              <div className="mq-tools">
+                <input type="search" aria-label="Buscar escala" placeholder="Buscar título, local ou equipe" value={scheduleQuery} onChange={e=>setScheduleQuery(e.target.value)} />
+                <select aria-label="Filtrar escalas" value={scheduleFilter} onChange={e=>setScheduleFilter(e.target.value)}>
+                  <option value="all">Todas as escalas</option><option value="pending">A confirmar</option>
+                  {canManage && <><option value="RASCUNHO">Rascunhos</option><option value="AGENDADA">Agendadas</option></>}
+                  <option value="PUBLICADA">Publicadas</option><option value="ENCERRADA">Encerradas</option>
+                </select>
+              </div>
+              {canManage && <>
+                <div className="mq-launch">
+                  <button type="button" className="mq-main" onClick={()=>{clearCreation();setError("");setScheduleCreatorOpen(true)}}>＋ Criar escala</button>
+                  {ministrySchedules.some(s=>s.can_manage && s.status==="PUBLICADA") && <button type="button" onClick={()=>{
+                    const last=ministrySchedules.filter(s=>s.can_manage && s.status==="PUBLICADA").sort((a,b)=>b.id-a.id)[0];
+                    if(last)repeatSchedule(last);
+                  }}>Repetir última publicada</button>}
+                  {ministrySchedules.some(s=>s.can_manage && s.status==="RASCUNHO") && <button type="button" onClick={()=>{setScheduleFilter("RASCUNHO");setScheduleQuery("")}}>Ver rascunhos</button>}
+                </div>
+                {scheduleCreatorOpen && <MinistryScheduleWizard
+                    open={scheduleCreatorOpen}
                     key={selectedMinistry.id}
+                    start={scheduleStartsAt} end={scheduleEndsAt} count={weeks}
+                    problem={selectionIssue} names={participants.map(c=>c.volunteer.nome+" · "+c.volunteer.funcao)} fio={fioTitles}
                     teams={selectedTeamEntries.map(({ team, funcao }) => ({ nome: team.nome, total: team.membros.length, funcao, encontro: selectedTeams.filter(t => t.equipeId === team.id).map(t => [t.pontoEncontro, t.horarioEncontro].filter(Boolean).join(" · ")).join("") }))}
                     people={selectedAssignments.length}
                     tasks={checklistDraft.filter(item => item.tarefa.trim()).length}
                     materials={selectedLibraryItems.length + links.filter(item => item.url.trim()).length}
                     busy={busy === "creating-schedule"}
                     error={error}
-                    onClose={() => { setScheduleCreatorOpen(false); setSelectedAssignments([]); setSelectedTeams([]); setLinks([blankSecretaryLink()]); setSelectedLibraryItemIds([]); setChecklistDraft([]); setScheduleStartsAt(""); setScheduleEndsAt(""); }}
+                    onClose={()=>{clearCreation();setError("")}}
                     onSubmit={createSchedule}
                     sections={[
-                      <div className="ministry-wizard-fields" key="identificacao"><label>Título<input name="titulo" required maxLength={140} placeholder="Ex.: Culto de celebração" /></label><label>Ministério<input value={selectedMinistry.nome} readOnly /></label><label className="span-2">Observações<textarea name="observacoes" rows={4} maxLength={1200} /></label></div>,
+                      <div className="mq-stack" key="info">
+                        <small>{selectedMinistry.nome}</small>
+                        {batchMessage && <p role="status">{batchMessage}</p>}
+                        <label>Título<input name="titulo" defaultValue={source?.titulo} required maxLength={140} placeholder="Nome do encontro" /></label>
+                        <div className="mq-chips">{["Hoje","Amanhã","Domingo"].map((label,i)=><button key={label} type="button" onClick={()=>{
+                          const [a,b]=movePeriod(scheduleStartsAt,scheduleEndsAt,i===2?7-new Date().getDay():i);
+                          setScheduleStartsAt(a);setScheduleEndsAt(b);
+                        }}>{label}</button>)}</div>
+                        <div className="mq-pair">
+                          <label>Início<input name="iniciaEm" type="datetime-local" required value={scheduleStartsAt} onChange={e=>setScheduleStartsAt(e.target.value)} /></label>
+                          <label>Término<input name="terminaEm" type="datetime-local" required value={scheduleEndsAt} onChange={e=>setScheduleEndsAt(e.target.value)} /></label>
+                        </div>
+                        <label>Repetição<select value={weeks} onChange={e=>setWeeks(Number(e.target.value))}>{Array.from({length:8},(_,i)=><option key={i} value={i+1}>{i?(i+1)+" encontros semanais":"Uma vez"}</option>)}</select></label>
+                        {weeks>1 && <small>A mesma equipe e os mesmos materiais serão usados em cada data. Confira todas na revisão.</small>}
+                        <label>Local<input name="local" defaultValue={source?.local} maxLength={180} placeholder="Opcional" /></label>
+                        <details data-keep-open-on-outside><summary>Observações</summary><textarea aria-label="Observações" name="observacoes" defaultValue={source?.observacoes} rows={3} maxLength={1200}/></details>
                       <div className="ministry-wizard-fields" key="equipes"><fieldset className="span-2 secretary-schedule-teams">
                           <legend>Equipes na escala</legend>
                           <p>Selecione quantas equipes forem necessárias. Em cada uma, informe a função ou o local de atuação.</p>
@@ -2145,21 +2278,19 @@ export default function SecretaryMinisterialWorkspace({
                                   <label>
                                     <input
                                       type="checkbox"
-                                      checked={Boolean(selection)}
+                                      disabled={!team.membros.length && !selection} checked={Boolean(selection)}
                                       onChange={() => {
                                         setSelectedTeams((current) =>
                                           selection
                                             ? current.filter((item) => item.equipeId !== team.id)
                                             : [...current, { equipeId: team.id, funcao: "", pontoEncontro: "", horarioEncontro: "" }],
                                         );
-                                        if (selection) {
-                                          setSelectedAssignments((current) =>
-                                            current.filter((item) => item.equipeId !== team.id),
-                                          );
-                                        }
-                                        setChecklistDraft((current) =>
-                                          current.map((item) => ({ ...item, voluntarioId: "" })),
-                                        );
+                                        if (!selection && !selectedTeams.length && selectedAssignments.length) {
+                                      setSelectedAssignments(current=>current.map(a=>team.membros.some(m=>m.voluntario_id===a.voluntarioId)?{...a,equipeId:team.id}:a));
+                                    }
+                                    if (selection) {
+                                          setSelectedAssignments(current=>current.filter(a=>a.equipeId!==team.id));
+                                    }
                                       }}
                                     />
                                     <span>{team.nome}</span>
@@ -2177,23 +2308,26 @@ export default function SecretaryMinisterialWorkspace({
                             })}
                             {!teams.length && <p className="secretary-inline-empty">Nenhuma equipe criada. Você ainda pode montar uma escala com integrantes livres.</p>}
                           </div>
-                        </fieldset></div>,
-                      <div className="ministry-wizard-fields" key="responsabilidades"><label>Responsável<select name="responsavelUsuarioId" defaultValue=""><option value="">Definir depois</option>{selectedMinistry.voluntarios.map((item) => <option key={item.id} value={item.usuario_id}>{item.nome}</option>)}</select><small>Opcional no rascunho; escolha um integrante antes de publicar.</small></label><h3>Integrantes escalados</h3>
+                        </fieldset></div></div>,
+                      <div className="ministry-wizard-fields" key="responsabilidades"><label>Responsável<select name="responsavelUsuarioId" value={draftLead} onChange={e=>setDraftLead(e.target.value)}><option value="">Definir depois</option>{selectedMinistry.voluntarios.map((item) => <option key={item.id} value={item.usuario_id}>{item.nome}</option>)}</select><small>Opcional no rascunho; escolha um integrante antes de publicar.</small></label><h3>Integrantes escalados</h3>
                       <div className="secretary-fold-content">
-                        <div className="secretary-suggestion-toolbar">
-                          <p>O sistema considera dia, período, limite e conflitos reais. A validação final também acontece no servidor.</p>
-                          <button type="button" onClick={() => setSelectedAssignments(candidateAvailability.filter((item) => item.suggested).flatMap(({ volunteer }) => {
-                            const team = selectedTeamEntries.find(({ team: candidateTeam }) => candidateTeam.membros.some((member) => member.voluntario_id === volunteer.id));
-                            return selectedTeamEntries.length && !team ? [] : [{ voluntarioId: volunteer.id, equipeId: team?.team.id || null }];
-                          }))} disabled={!candidateAvailability.some((item) => item.suggested)}>Selecionar sugestões disponíveis</button>
+                        <div className="mq-suggest">
+                          <label>Vagas<input type="number" min={1} max={100} value={needed} onChange={e=>setNeeded(Math.min(100,Math.max(1,Number(e.target.value))))}/></label>
+                          <button type="button" className="mq-main" title="Selecionar sugestões disponíveis" onClick={()=>fillPeople()} disabled={!candidateAvailability.some(c=>c.suggested) || needed<=selectedAssignments.length}>Completar equipe</button>
+                          <small>Prioriza a disponibilidade informada e quem tem menos escalas ativas. Mantém as escolhas manuais.</small>
                         </div>
+                        {selectionIssue && <p role="alert">{selectionIssue} <button type="button" onClick={()=>setSelectedAssignments([])}>Limpar seleção</button></p>}
+                        <input type="search" aria-label="Buscar integrante" placeholder="Nome ou função" value={personQuery} onChange={e=>setPersonQuery(e.target.value)}/>
+                        <div className="mq-chips">{[["all","Todos"],["ok","Sugeridos"],["mine","Selecionados"]].map(([id,label])=><button key={id} type="button" aria-pressed={personFilter===id} onClick={()=>setPersonFilter(id)}>{label}</button>)}</div>
                         <div className="secretary-team-assignment-groups">
                           {(selectedTeamEntries.length
                             ? selectedTeamEntries
                             : [{ team: null, funcao: "" }]
                           ).map(({ team, funcao }) => {
-                            const candidates = candidateAvailability.filter(({ volunteer }) =>
-                              !team || team.membros.some((member) => member.voluntario_id === volunteer.id),
+                            const candidates = candidateAvailability.filter(({ volunteer,suggested }) =>
+                              (!team || team.membros.some((member) => member.voluntario_id === volunteer.id)) &&
+                              (personFilter==="all" || (personFilter==="mine"?selectedIds.has(volunteer.id):suggested)) &&
+                              matchesDirectorySearch(personQuery,volunteer.nome,volunteer.funcao),
                             );
                             return (
                               <section key={team?.id || "livre"}>
@@ -2202,7 +2336,7 @@ export default function SecretaryMinisterialWorkspace({
                                     <strong>{team?.nome || "Integrantes livres"}</strong>
                                     <small>{team ? (funcao ? `Função/local: ${funcao}` : "Função/local não informado") : "Sem equipe definida"}</small>
                                   </div>
-                                  <span>{candidates.length}</span>
+                                  {team && <button type="button" onClick={()=>fillPeople(team.id)}>Incluir equipe sem conflitos</button>}
                                 </header>
                                 <div className="secretary-team-picker">
                                   {candidates.map(({ volunteer: item, capacityReached, conflict, suggested, status }) => {
@@ -2214,7 +2348,7 @@ export default function SecretaryMinisterialWorkspace({
                                     );
                                     return (
                                       <label key={item.id} className={suggested ? "suggested" : conflict || capacityReached ? "unavailable" : ""}>
-                                        <input type="checkbox" disabled={capacityReached || conflict || selectedElsewhere} checked={selectedHere} onChange={() => setSelectedAssignments((current) => selectedHere ? current.filter((assignment) => assignment.voluntarioId !== item.id) : [...current, { voluntarioId: item.id, equipeId: team?.id || null }])} />
+                                        <input type="checkbox" disabled={!selectedHere && (capacityReached || conflict || selectedElsewhere)} checked={selectedHere} onChange={() => setSelectedAssignments((current) => selectedHere ? current.filter((assignment) => assignment.voluntarioId !== item.id) : [...current, { voluntarioId: item.id, equipeId: team?.id || null }])} />
                                         <span className="secretary-avatar">{initials(item.nome)}</span>
                                         <strong>{item.nome}</strong>
                                         <small>{item.funcao} · {item.escalas_ativas} ativa(s) · {Math.max(0, item.limite_escalas - item.escalas_ativas)} restante(s)</small>
@@ -2222,13 +2356,15 @@ export default function SecretaryMinisterialWorkspace({
                                       </label>
                                     );
                                   })}
-                                  {!candidates.length && <p className="secretary-inline-empty">Esta equipe ainda não possui integrantes.</p>}
+                                  {!candidates.length && <p className="secretary-inline-empty">Nenhum integrante neste filtro.</p>}
                                 </div>
                               </section>
                             );
                           })}
                         </div>
-                      </div><h3>Checklist de responsabilidades</h3>
+                      </div></div>,
+                      <div className="mq-stack" key="revisao">
+                      <details className="secretary-fold-section" open data-keep-open-on-outside><summary><span>✓</span><div>Checklist · {checklistDraft.length}</div><i aria-hidden="true">⌄</i></summary>
                       <div className="secretary-fold-content secretary-checklist-builder">
                         <ChecklistTemplates ministryId={selectedMinistry.id} draft={checklistDraft} onApply={items => {setChecklistDraft(items.map(item => ({...item,voluntarioId:scheduleCandidates.some(person => String(person.id) === item.voluntarioId) ? item.voluntarioId : ""})));}} />
                         <div className="secretary-checklist-tools">
@@ -2253,7 +2389,8 @@ export default function SecretaryMinisterialWorkspace({
                             <input aria-label="Tarefa" value={item.tarefa} onChange={(event) => setChecklistDraft((current) => current.map((draft) => draft.id === item.id ? { ...draft, tarefa: event.target.value } : draft))} placeholder="Ex.: Testar microfones" maxLength={180} />
                             <select aria-label="Responsável" value={item.voluntarioId} onChange={(event) => setChecklistDraft((current) => current.map((draft) => draft.id === item.id ? { ...draft, voluntarioId: event.target.value } : draft))}>
                               <option value="">Equipe</option>
-                              {scheduleCandidates
+                              {item.voluntarioId && !selectedIds.has(Number(item.voluntarioId)) && <option value={item.voluntarioId}>Reatribuir tarefa</option>}
+                              {scheduleCandidates.filter(p=>selectedIds.has(p.id))
                                 .filter((volunteer) =>
                                   String(volunteer.id) === item.voluntarioId ||
                                   !checklistDraft.some(
@@ -2266,12 +2403,10 @@ export default function SecretaryMinisterialWorkspace({
                           </div>
                         ))}
                         <button type="button" onClick={() => setChecklistDraft((current) => [...current, { id: crypto.randomUUID(), tarefa: "", voluntarioId: "" }])}>+ Adicionar responsabilidade</button>
-                      </div></div>,
-                      <div className="ministry-wizard-fields secretary-form-grid" key="data"><label>Início<input name="iniciaEm" type="datetime-local" required value={scheduleStartsAt} onInput={(event) => setScheduleStartsAt(event.currentTarget.value)} onChange={(event) => setScheduleStartsAt(event.target.value)} /></label><label>Término<input name="terminaEm" type="datetime-local" required value={scheduleEndsAt} onInput={(event) => setScheduleEndsAt(event.currentTarget.value)} onChange={(event) => setScheduleEndsAt(event.target.value)} /></label><p className="span-2 secretary-form-help">Ao alterar o período, revise as sugestões e os conflitos na etapa Responsabilidades.</p></div>,
-                      <div className="ministry-wizard-fields" key="local"><label className="span-2">Local<input name="local" maxLength={180} placeholder="Templo, sala ou endereço" /></label>{selectedTeamEntries.length > 0 && <section className="ministry-meeting-review"><h3>Encontro das equipes</h3>{selectedTeams.map(item => <article key={item.equipeId}><strong>{teams.find(team => team.id === item.equipeId)?.nome}</strong><span>{item.pontoEncontro || "Ponto de encontro não definido"}</span><span>{item.horarioEncontro || "Horário não definido"}</span></article>)}<p>Os encontros são definidos na etapa Equipes.</p></section>}</div>,
-                      <div className="ministry-wizard-fields" key="revisao"><h3>Repertório e materiais</h3>
+                      </div></details>
+                      <details data-keep-open-on-outside><summary>Repertório e materiais</summary>
                       <div className="secretary-fold-content">
-                        <label>Repertório<textarea name="repertorio" rows={6} maxLength={8000} placeholder={"Música ou conteúdo 1\nMúsica ou conteúdo 2"} /></label>
+                        <label>Repertório<textarea name="repertorio" defaultValue={source?.repertorio.join("\n")} rows={4} maxLength={8000} placeholder="Um título por linha" /></label>
                         <LinkBuilder
                           links={links}
                           setLinks={setLinks}
@@ -2285,208 +2420,15 @@ export default function SecretaryMinisterialWorkspace({
                           onSaveCurrent={(titulo) => void saveReusableLinks(titulo)}
                           busy={busy}
                         />
-                      </div><h3>Publicação</h3>
-                      <div className="secretary-fold-content secretary-form-grid">
-                        <label>Status<select name="status" defaultValue="RASCUNHO"><option value="RASCUNHO">Salvar como rascunho</option><option value="AGENDADA">Agendar publicação</option><option value="PUBLICADA">Publicar e notificar agora</option></select></label>
-                        <label>Publicar em<input name="publicarEm" type="datetime-local" /><small>Obrigatório apenas para publicação agendada.</small></label>
-
-                      </div></div>,
+                      </div></details>
+                      <label>Publicação<select name="status" defaultValue="PUBLICADA"><option value="PUBLICADA">Publicar agora</option><option value="AGENDADA">Agendar publicação</option></select></label>
+                      <label className="mq-release">Liberar em<input name="publicarEm" type="datetime-local" /><small>Uma liberação para todas as datas, antes do primeiro encontro.</small></label>
+                      {batchMessage && <p role="status">{batchMessage}</p>}
+                      </div>,
                     ]}
                   />}
-                </> : (
-                <details
-                  className="secretary-create-schedule"
-                  ref={scheduleDetails}
-                  data-keep-open-on-outside
-                  open={scheduleCreatorOpen}
-                  onToggle={(event) => {
-                    if (event.currentTarget.open !== scheduleCreatorOpen) {
-                      setScheduleCreatorOpen(event.currentTarget.open);
-                    }
-                  }}
-                >
-                  <summary><span>+</span><div><strong>Criar nova escala</strong><small>Equipe, repertório, links e checklist em um único fluxo</small></div></summary>
-                  <form onSubmit={createSchedule}>
-                    <details className="secretary-fold-section" open>
-                      <summary><span>1</span><div><h3>Informações da escala</h3><p>Campos obrigatórios e responsável.</p></div><i aria-hidden="true">⌄</i></summary>
-                      <div className="secretary-fold-content secretary-form-grid">
-                        <label>Título<input name="titulo" required maxLength={140} placeholder="Ex.: Culto de celebração" /></label>
-                        <fieldset className="span-2 secretary-schedule-teams">
-                          <legend>Equipes na escala</legend>
-                          <p>Selecione quantas equipes forem necessárias. Em cada uma, informe a função ou o local de atuação.</p>
-                          <div>
-                            {teams.map((team) => {
-                              const selection = selectedTeams.find((item) => item.equipeId === team.id);
-                              return (
-                                <section key={team.id} data-selected={Boolean(selection)}>
-                                  <label>
-                                    <input
-                                      type="checkbox"
-                                      checked={Boolean(selection)}
-                                      onChange={() => {
-                                        setSelectedTeams((current) =>
-                                          selection
-                                            ? current.filter((item) => item.equipeId !== team.id)
-                                            : [...current, { equipeId: team.id, funcao: "", pontoEncontro: "", horarioEncontro: "" }],
-                                        );
-                                        if (selection) {
-                                          setSelectedAssignments((current) =>
-                                            current.filter((item) => item.equipeId !== team.id),
-                                          );
-                                        }
-                                        setChecklistDraft((current) =>
-                                          current.map((item) => ({ ...item, voluntarioId: "" })),
-                                        );
-                                      }}
-                                    />
-                                    <span>{team.nome}</span>
-                                    <small>{team.membros.length} integrantes</small>
-                                  </label>
-                                  {selection && (
-                                    <div className="secretary-team-duty">
-                                      <label><span>Função/local desta equipe</span><input value={selection.funcao} onChange={(event) => setSelectedTeams((current) => current.map((item) => item.equipeId === team.id ? { ...item, funcao: event.target.value } : item))} maxLength={180} placeholder="Ex.: Velha, Centro ou Recepção" /></label>
-                                      <label><span>Ponto de encontro</span><input value={selection.pontoEncontro} onChange={(event) => setSelectedTeams((current) => current.map((item) => item.equipeId === team.id ? { ...item, pontoEncontro: event.target.value } : item))} maxLength={180} placeholder="Ex.: Portão principal" /></label>
-                                      <label><span>Horário de encontro</span><input type="time" value={selection.horarioEncontro} onChange={(event) => setSelectedTeams((current) => current.map((item) => item.equipeId === team.id ? { ...item, horarioEncontro: event.target.value } : item))} /></label>
-                                    </div>
-                                  )}
-                                </section>
-                              );
-                            })}
-                            {!teams.length && <p className="secretary-inline-empty">Nenhuma equipe criada. Você ainda pode montar uma escala com integrantes livres.</p>}
-                          </div>
-                        </fieldset>
-                        <label>Responsável<select name="responsavelUsuarioId" defaultValue=""><option value="">Definir depois</option>{selectedMinistry.voluntarios.map((item) => <option key={item.id} value={item.usuario_id}>{item.nome}</option>)}</select><small>Opcional no rascunho; escolha um integrante antes de publicar.</small></label>
-                        <label>Início<input name="iniciaEm" type="datetime-local" required value={scheduleStartsAt} onChange={(event) => setScheduleStartsAt(event.target.value)} /></label>
-                        <label>Término<input name="terminaEm" type="datetime-local" required value={scheduleEndsAt} onChange={(event) => setScheduleEndsAt(event.target.value)} /></label>
-                        <label className="span-2">Local<input name="local" maxLength={180} placeholder="Templo, sala ou endereço" /></label>
-                      </div>
-                    </details>
-                    <details className="secretary-fold-section">
-                      <summary><span>2</span><div><h3>{selectedTeamEntries.length ? `${selectedTeamEntries.length} equipe${selectedTeamEntries.length === 1 ? "" : "s"} selecionada${selectedTeamEntries.length === 1 ? "" : "s"}` : "Integrantes do ministério"}</h3><p>{selectedTeamEntries.length ? "Selecione os integrantes dentro de cada equipe, mantendo a origem de cada pessoa." : "Sem equipes selecionadas, os integrantes ficam livres nesta escala."}</p></div><i aria-hidden="true">⌄</i></summary>
-                      <div className="secretary-fold-content">
-                        <div className="secretary-suggestion-toolbar">
-                          <p>O sistema considera dia, período, limite e conflitos reais. A validação final também acontece no servidor.</p>
-                          <button type="button" onClick={() => setSelectedAssignments(candidateAvailability.filter((item) => item.suggested).flatMap(({ volunteer }) => {
-                            const team = selectedTeamEntries.find(({ team: candidateTeam }) => candidateTeam.membros.some((member) => member.voluntario_id === volunteer.id));
-                            return selectedTeamEntries.length && !team ? [] : [{ voluntarioId: volunteer.id, equipeId: team?.team.id || null }];
-                          }))} disabled={!candidateAvailability.some((item) => item.suggested)}>Selecionar sugestões disponíveis</button>
-                        </div>
-                        <div className="secretary-team-assignment-groups">
-                          {(selectedTeamEntries.length
-                            ? selectedTeamEntries
-                            : [{ team: null, funcao: "" }]
-                          ).map(({ team, funcao }) => {
-                            const candidates = candidateAvailability.filter(({ volunteer }) =>
-                              !team || team.membros.some((member) => member.voluntario_id === volunteer.id),
-                            );
-                            return (
-                              <section key={team?.id || "livre"}>
-                                <header>
-                                  <div>
-                                    <strong>{team?.nome || "Integrantes livres"}</strong>
-                                    <small>{team ? (funcao ? `Função/local: ${funcao}` : "Função/local não informado") : "Sem equipe definida"}</small>
-                                  </div>
-                                  <span>{candidates.length}</span>
-                                </header>
-                                <div className="secretary-team-picker">
-                                  {candidates.map(({ volunteer: item, capacityReached, conflict, suggested, status }) => {
-                                    const selectedHere = selectedAssignments.some((assignment) =>
-                                      assignment.voluntarioId === item.id && assignment.equipeId === (team?.id || null),
-                                    );
-                                    const selectedElsewhere = selectedAssignments.some((assignment) =>
-                                      assignment.voluntarioId === item.id && assignment.equipeId !== (team?.id || null),
-                                    );
-                                    return (
-                                      <label key={item.id} className={suggested ? "suggested" : conflict || capacityReached ? "unavailable" : ""}>
-                                        <input type="checkbox" disabled={capacityReached || conflict || selectedElsewhere} checked={selectedHere} onChange={() => setSelectedAssignments((current) => selectedHere ? current.filter((assignment) => assignment.voluntarioId !== item.id) : [...current, { voluntarioId: item.id, equipeId: team?.id || null }])} />
-                                        <span className="secretary-avatar">{initials(item.nome)}</span>
-                                        <strong>{item.nome}</strong>
-                                        <small>{item.funcao} · {item.escalas_ativas} ativa(s) · {Math.max(0, item.limite_escalas - item.escalas_ativas)} restante(s)</small>
-                                        <em>{selectedElsewhere ? "Selecionado em outra equipe" : status}</em>
-                                      </label>
-                                    );
-                                  })}
-                                  {!candidates.length && <p className="secretary-inline-empty">Esta equipe ainda não possui integrantes.</p>}
-                                </div>
-                              </section>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </details>
-                    <details className="secretary-fold-section">
-                      <summary><span>3</span><div><h3>Repertório e materiais</h3><p>Reaproveite links já salvos neste ministério.</p></div><i aria-hidden="true">⌄</i></summary>
-                      <div className="secretary-fold-content">
-                        <label>Repertório<textarea name="repertorio" rows={6} maxLength={8000} placeholder={"Música ou conteúdo 1\nMúsica ou conteúdo 2"} /></label>
-                        <LinkBuilder
-                          links={links}
-                          setLinks={setLinks}
-                          libraryItems={ministryLibrary}
-                          selectedItemIds={selectedLibraryItemIds}
-                          onToggleItem={toggleLibraryItem}
-                          onUseSaved={useReusableLink}
-                          onRemoveSaved={(link) => void removeReusableLink(link)}
-                          onRenameItem={(item, titulo) => void renameLibraryItem(item, titulo)}
-                          onRemoveItem={(item) => void removeLibraryItem(item)}
-                          onSaveCurrent={(titulo) => void saveReusableLinks(titulo)}
-                          busy={busy}
-                        />
-                      </div>
-                    </details>
-                    <details className="secretary-fold-section">
-                      <summary><span>4</span><div><h3>Checklist de responsabilidades</h3><p>Defina a tarefa e a pessoa responsável.</p></div><i aria-hidden="true">⌄</i></summary>
-                      <div className="secretary-fold-content secretary-checklist-builder">
-                        <ChecklistTemplates ministryId={selectedMinistry.id} draft={checklistDraft} onApply={items => {setChecklistDraft(items.map(item => ({...item,voluntarioId:scheduleCandidates.some(person => String(person.id) === item.voluntarioId) ? item.voluntarioId : ""})));}} />
-                        <div className="secretary-checklist-tools">
-                          <p>Comece do zero ou reaproveite as tarefas da escala mais recente.</p>
-                          <button
-                            type="button"
-                            disabled={!previousChecklistTemplate.length}
-                            onClick={() => {
-                              setChecklistDraft(previousChecklistTemplate.map((item) => ({
-                                id: crypto.randomUUID(),
-                                tarefa: item.tarefa,
-                                voluntarioId: scheduleCandidates.some((candidate) => String(candidate.id) === item.voluntarioId)
-                                  ? item.voluntarioId
-                                  : "",
-                              })));
-                              setFeedback("Checklist anterior aplicado. Revise os responsáveis antes de salvar.");
-                            }}
-                          >Usar checklist anterior</button>
-                        </div>
-                        {checklistDraft.map((item) => (
-                          <div className="secretary-checklist-draft" key={item.id}>
-                            <input aria-label="Tarefa" value={item.tarefa} onChange={(event) => setChecklistDraft((current) => current.map((draft) => draft.id === item.id ? { ...draft, tarefa: event.target.value } : draft))} placeholder="Ex.: Testar microfones" maxLength={180} />
-                            <select aria-label="Responsável" value={item.voluntarioId} onChange={(event) => setChecklistDraft((current) => current.map((draft) => draft.id === item.id ? { ...draft, voluntarioId: event.target.value } : draft))}>
-                              <option value="">Equipe</option>
-                              {scheduleCandidates
-                                .filter((volunteer) =>
-                                  String(volunteer.id) === item.voluntarioId ||
-                                  !checklistDraft.some(
-                                    (draft) => draft.id !== item.id && draft.voluntarioId === String(volunteer.id),
-                                  ),
-                                )
-                                .map((volunteer) => <option key={volunteer.id} value={volunteer.id}>{volunteer.nome}</option>)}
-                            </select>
-                            <button type="button" aria-label="Remover responsabilidade" onClick={() => setChecklistDraft((current) => current.filter((draft) => draft.id !== item.id))}>×</button>
-                          </div>
-                        ))}
-                        <button type="button" onClick={() => setChecklistDraft((current) => [...current, { id: crypto.randomUUID(), tarefa: "", voluntarioId: "" }])}>+ Adicionar responsabilidade</button>
-                      </div>
-                    </details>
-                    <details className="secretary-fold-section">
-                      <summary><span>5</span><div><h3>Publicação</h3><p>Rascunhos não notificam a equipe.</p></div><i aria-hidden="true">⌄</i></summary>
-                      <div className="secretary-fold-content secretary-form-grid">
-                        <label>Status<select name="status" defaultValue="RASCUNHO"><option value="RASCUNHO">Salvar como rascunho</option><option value="AGENDADA">Agendar publicação</option><option value="PUBLICADA">Publicar e notificar agora</option></select></label>
-                        <label>Publicar em<input name="publicarEm" type="datetime-local" /><small>Obrigatório apenas para publicação agendada.</small></label>
-                        <label className="span-2">Observações<textarea name="observacoes" rows={4} maxLength={1200} /></label>
-                      </div>
-                    </details>
-                    <footer><button type="submit" disabled={busy === "creating-schedule"}>{busy === "creating-schedule" ? "Salvando…" : "Salvar escala"}</button></footer>
-                  </form>
-                </details>
-                )
-              )}
+                </>}
+              {ministrySchedules.length>0 && !escalasSeparadas.proximas.length && !escalasSeparadas.encerradas.length && <p role="status">Nenhuma escala neste filtro.</p>}
               <div className="secretary-schedule-list">
                 {escalasSeparadas.proximas.map((schedule) => renderScheduleCard(schedule))}
                 {escalasSeparadas.encerradas.length > 0 && (
@@ -3820,7 +3762,7 @@ function fioNodes(schedule: Schedule, agora: number): FioNode[] {
       id: "publicacao",
       titulo: "Publicação para a equipe",
       estado: publicada ? "feito" : "pendente",
-      detalhe: publicada ? "Publicada e equipe notificada" : "Ainda é rascunho",
+      detalhe: publicada ? "Escala publicada" : "Ainda é rascunho",
     });
   }
   for (const step of schedule.fio_etapas) {

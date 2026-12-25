@@ -54,7 +54,10 @@ test("push: logout revoga somente o aparelho da sessão e preserva os outros", a
     assert.equal((await f.save(second, b)).status, 200);
     assert.equal((await (await f.state(first, a)).json()).enabled, true);
     assert.equal((await (await f.state(first)).json()).enabled, false, "não confunde qualquer aparelho com o atual");
-    assert.equal((await f.request("/api/auth/logout", first)).status, 307);
+    assert.equal((await f.request("/api/auth/logout", first)).status, 405);
+    assert.equal((await f.request("/api/auth/logout", first, "POST")).status, 403);
+    assert.equal((await (await f.state(first, a)).json()).enabled, true);
+    assert.equal((await f.request("/api/auth/logout", first, "POST", undefined, { origin: base })).status, 303);
     assert.equal(f.database.prepare("SELECT count(*) AS n FROM notificacoes_push_dispositivos WHERE endpoint = ?").get(a.endpoint).n, 0);
     assert.equal((await (await f.state(second, b)).json()).enabled, true);
     assert.equal((await f.state(first, a)).status, 401);
@@ -112,7 +115,7 @@ test("push: aviso atrasado exige destinatário, vínculo e sessão atuais", asyn
     assert.equal((await f.request(path)).status, 401);
     await f.save(b, sub);
     assert.equal((await f.request(path, a)).status, 404, "vínculo substituído bloqueia push antigo mesmo com outra sessão ainda ativa");
-    await f.request("/api/auth/logout", a);
+    await f.request("/api/auth/logout", a, "POST", undefined, { origin: base });
     assert.equal((await f.request(path, a)).status, 401);
   } finally { f.database.close(); }
 });
@@ -192,7 +195,7 @@ test("push: entrega registra aceite e falha, sem enviar conteúdo privado ou ses
     await send();
     row = f.database.prepare("SELECT * FROM notificacoes_push_dispositivos WHERE endpoint = ?").get(sub.endpoint);
     assert.equal(row.vinculo_id, nextBinding, "resposta atrasada do provedor não remove o vínculo novo");
-    await f.request("/api/auth/logout", a);
+    await f.request("/api/auth/logout", a, "POST", undefined, { origin: base });
     await send();
     assert.equal(payloads.length, 3);
   } finally { f.database.close(); }

@@ -609,6 +609,26 @@
 .parking-member .garage-edit footer { display: flex; flex-wrap: wrap; gap: 8px; }
 .parking-member .garage-edit footer button { min-height: 44px; font-size: 13px; flex: 0 1 auto; }
 
+@media (max-width: 760px) {
+  .parking-redesign {
+    --parking-touch-target: calc(45px * var(--vinkulo-ui-scale-inverse, 1));
+  }
+
+  .pilot-dashboard .parking-redesign :is(button, summary, .parking-v3-shortcuts a) {
+    min-width: var(--parking-touch-target) !important;
+    min-height: var(--parking-touch-target) !important;
+  }
+
+  .pilot-dashboard .parking-redesign :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    min-height: var(--parking-touch-target) !important;
+    font-size: max(16px, calc(16px * var(--vinkulo-ui-scale-inverse, 1))) !important;
+  }
+
+  .parking-redesign :is(.gestao-checkbox, .parking-scene-check) {
+    min-height: var(--parking-touch-target);
+  }
+}
+
 @media(max-width:760px) {
  .parking-cinema-hall { padding: 14px 10px; }
  .parking-cinema-row { grid-template-columns: 28px minmax(0, 1fr); gap: 6px; }

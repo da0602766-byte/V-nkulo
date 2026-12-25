@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { createPilotD1, createPilotUser } from "./helpers/sqlite-d1.mjs";
 import { cpfLoginRequest } from "./helpers/cpf-login.mjs";
 import {
@@ -15,6 +16,10 @@ import {
   SCENE_KINDS,
   SCENE_SHAPES,
   GRAPHIC_THEMES,
+  PARKING_SHOP_ITEMS,
+  parkingDragIds,
+  parkingGroupOffset,
+  parkingRotation,
 } from "../app/lib/parking-scene.ts";
 const worker = (await import("../dist/server/index.js")).default;
 const ctx = {
@@ -56,7 +61,14 @@ async function setup(t) {
     );
     const r = await worker.fetch(req, env, ctx);
     assert.equal(r.status, 200);
-    return r.headers.get("set-cookie").match(/__Host-adote_session=[^;]+/)[0];
+    const session = r.headers.getSetCookie().find(
+      (cookie) => cookie.startsWith("__Host-adote_session="),
+    );
+    assert.ok(session);
+    assert.match(session, /; HttpOnly(?:;|$)/);
+    assert.match(session, /; Secure(?:;|$)/);
+    assert.match(session, /; SameSite=Lax(?:;|$)/);
+    return session.split(";", 1)[0];
   }
   const admin = await login("GestorCena", 1, "ADMIN_COMUNIDADE"),
     member = await login("MembroCena", 1, "MEMBRO"),
@@ -114,8 +126,120 @@ async function setup(t) {
       { scene, revision: d.revision, fingerprint: d.fingerprint, publish },
       "",
     );
-  return { db, env, admin, member, other, slot, sector, call, save, initial };
+  return { db, env, admin, member, other, slot, sector, call, save, initial, login };
 }
+
+test("loja: checkout confere preço, pagamento e acesso da comunidade", async (t) => {
+  const { env, admin, member, other, login, call, initial, save } = await setup(t);
+  env.SYSTEM_OWNER_EMAIL = "proprietario-loja@example.invalid";
+  env.SYSTEM_OWNER_LOCKED_BEFORE = "2099-01-01";
+  const owner = await login("proprietario-loja", 1, "MEMBRO");
+  const base = "http://localhost/api/pilot/estacionamento/loja";
+  const token = "test-marketplace-token";
+  const secret = "test-signature";
+  const providerId = "ORD456789ABCDEFGHIJKLMNOP";
+  let reference;
+  let totalPaid = "0.00";
+  let status = "created";
+  let creates = 0;
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith("https://api.mercadopago.com/v1/orders"))
+      return originalFetch(url, init);
+    assert.equal(init.headers.Authorization, "Bearer " + token);
+    if (init.method === "POST") {
+      creates++;
+      const body = JSON.parse(init.body);
+      assert.equal(body.total_amount, "2.90");
+      assert.equal(body.items[0].title, "Cone refletivo");
+      assert.equal(init.headers["X-Idempotency-Key"], body.external_reference);
+      reference = body.external_reference;
+    } else assert.equal(url, "https://api.mercadopago.com/v1/orders/" + providerId);
+    return Response.json({
+      id: providerId, currency: "BRL", type: "online", processing_mode: "manual",
+      status, status_detail: status === "processed" ? "accredited" : "created",
+      external_reference: reference, total_amount: "2.90", total_paid_amount: totalPaid,
+      checkout_url: "https://www.mercadopago.com.br/checkout/v1/redirect",
+    });
+  };
+  function shop(cookie, payload) {
+    return worker.fetch(new Request(base, {
+      method: payload ? "POST" : "GET",
+      headers: { cookie, "Content-Type": "application/json" },
+      ...(payload && { body: JSON.stringify(payload) }),
+    }), env, ctx);
+  }
+  function webhook(signature, ts, requestId) {
+    return worker.fetch(new Request(base + "/webhook?type=order&data.id=" + providerId, {
+      method: "POST",
+      headers: { "x-request-id": requestId, "x-signature": `ts=${ts},v1=${signature}` },
+    }), env, ctx);
+  }
+  assert.equal((await shop(member)).status, 403);
+  const free = await (await shop(admin)).json();
+  assert.equal(free.mode, "free");
+  assert.equal(free.available, false);
+  assert.equal(free.canManagePricing, false);
+  assert.equal((await (await shop(owner)).json()).canManagePricing, true);
+  const enable = { action: "pricing", paid: true };
+  assert.equal((await shop(admin, enable)).status, 403);
+  assert.equal((await shop(owner, enable)).status, 409);
+  assert.equal((await shop(admin, { action: "buy", itemId: "cone" })).status, 409);
+
+  const freeAsset = { ...newSceneObject("sign", "cone-gratuito", 10, 10), catalogId: "cone" };
+  assert.equal((await save(initial, { ...initial.draft, objects: [...initial.draft.objects, freeAsset] })).status, 200);
+  const withFreeAsset = await call();
+  env.MERCADO_PAGO_ACCESS_TOKEN = token;
+  env.MERCADO_PAGO_WEBHOOK_SECRET = secret;
+  assert.equal((await (await shop(owner, enable)).json()).mode, "paid");
+  assert.equal((await (await shop(other)).json()).mode, "paid");
+
+  const asset = { ...newSceneObject("sign", "cone-teste", 12, 10), catalogId: "cone" };
+  const draft = { ...withFreeAsset.draft, objects: [...withFreeAsset.draft.objects, asset] };
+  assert.equal((await save(withFreeAsset, draft)).status, 403);
+  assert.equal((await save(withFreeAsset)).status, 200);
+  const latest = await call();
+  const payload = { action: "buy", itemId: "cone", price: 1 };
+  assert.match((await (await shop(admin, payload)).json()).checkoutUrl, /mercadopago\.com\.br/);
+  assert.equal((await shop(admin, payload)).status, 200);
+  assert.equal(creates, 1);
+
+  status = "processed";
+  totalPaid = "1.00";
+  assert.deepEqual((await (await shop(admin, { action: "refresh" })).json()).owned, []);
+  const ts = String(Date.now());
+  const requestId = "qa-signed-request";
+  assert.equal((await webhook("a".repeat(64), ts, requestId)).status, 401);
+  totalPaid = "2.90";
+  const digest = createHmac("sha256", secret)
+    .update(`id:${providerId.toLowerCase()};request-id:${requestId};ts:${ts};`).digest("hex");
+  assert.equal((await webhook(digest, ts, requestId)).status, 200);
+  assert.equal((await webhook(digest, ts, requestId)).status, 200);
+  assert.deepEqual((await (await shop(admin)).json()).owned, ["cone"]);
+  assert.deepEqual((await (await shop(other)).json()).owned, []);
+  assert.equal((await save(latest, draft)).status, 200);
+  assert.equal((await (await shop(owner, { action: "pricing", paid: false })).json()).mode, "free");
+});
+
+test("catálogo e seleção: modelos únicos, rotação nos dois sentidos e limite aplicado ao grupo", () => {
+  const scene = { ...seedParkingScene([], []), width: 60, depth: 60 };
+  const catalog = PARKING_SHOP_ITEMS.map((item) => ({
+    ...newSceneObject(item.kind, item.id, 30, 30), ...item.finish, catalogId: item.id,
+  }));
+  assert.equal(catalog.length, 234);
+  assert.equal(new Set(catalog.map((item) => item.id)).size, catalog.length);
+  assert.equal(parseParkingScene({ ...scene, objects: catalog }).objects.length, catalog.length);
+  assert.equal(parkingRotation(-45), 315);
+  assert.equal(parkingRotation(390), 30);
+  const a = newSceneObject("space", "a", 9, 12);
+  const b = { ...newSceneObject("space", "b", 54, 40), rotation: 135 };
+  assert.deepEqual(parkingDragIds(["a"], "b", true), ["a", "b"]);
+  assert.deepEqual(parkingDragIds(["a", "b"], "b", false), ["a", "b"]);
+  const offset = parkingGroupOffset(scene, [a, b], 30, -30);
+  assert.ok(offset.x > 0 && offset.x < 5);
+  assert.equal(offset.y, -9.25);
+});
 test("cena: validação estrutural, códigos, rotação e volume", () => {
   const scene = seedParkingScene([], []);
   scene.sectors = [{ id: "s", name: "A", color: "#123456" }];
@@ -130,6 +254,8 @@ test("cena: validação estrutural, códigos, rotação e volume", () => {
   scene.objects = [a];
   assert.equal(sceneIssues(parseParkingScene(scene)).length, 0);
   assert.throws(() => parseParkingScene({ ...scene, width: NaN }));
+  assert.throws(() => parseParkingScene({ ...scene, ground: [scene.ground] }));
+  assert.throws(() => parseParkingScene({ ...scene, objects: [{ ...a, id: 1 }] }));
   assert.throws(() =>
     parseParkingScene({ ...scene, objects: [a, { ...a, id: "b" }] }),
   );

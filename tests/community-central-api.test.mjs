@@ -24,6 +24,9 @@ test('Rotas reais da Central e Pessoas respeitam autenticação, escopo e filtro
     const m=await response.json();assert.equal(m.community.id,f.cid);assert.equal(m.scope,'personal');assert.equal(m.errors.length,0);assert.equal(m.cellReports.length,0);assert.ok(m.ministries.every(v=>v.volunteers===null));
     const l=await (await get('/api/pilot/central',leader)).json();assert.equal(l.scope,'leadership');assert.equal(l.ministries.length,1);assert.equal(l.ministries[0].id,f.louvor);
     const p=await (await get('/api/pilot/central',pastor)).json();assert.equal(p.scope,'community');assert.equal(p.errors.length,0);assert.equal(p.ministries.length,2);
+    const noticeResponse=await get('/api/pilot/central?view=notices&role=PASTOR&communityId='+f.otherCid,member);
+    assert.equal(noticeResponse.status,200);assert.match(noticeResponse.headers.get('cache-control'),/no-store/);
+    const notices=await noticeResponse.json();assert.equal(notices.community.id,f.cid);assert.equal(notices.scope,'personal');assert.deepEqual(notices.notices,m.notices);assert.deepEqual(notices.ministries,[]);assert.deepEqual(notices.schedules,[]);assert.deepEqual(notices.cellReports,[]);
     const personal=await (await get('/api/pilot/central?scope=me',pastor)).json();assert.equal(personal.scope,'personal');assert.equal(personal.cellReports.length,0);
     assert.equal((await get('/api/pilot/central?days=999',pastor)).status,400);
     const outsider=await createPilotUser(f.db,{nome:'Sem ministério',email:'semministerio@example.test',senha:'Teste123456',memberships:[{comunidadeId:f.cid,papel:'MEMBRO'}]});

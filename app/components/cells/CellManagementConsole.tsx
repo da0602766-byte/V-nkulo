@@ -286,7 +286,7 @@ function CellDetailPage({ cell, cells, onBack }: { cell: Cell; cells: CellsData;
   const operatorTabs: [DetailTab, string][] = [
     ["visao", "Visão geral"],
     ["integrantes", "Integrantes"],
-    ["agenda", "Agenda"],
+    ["agenda", "Encontros e materiais"],
     ["relatorio", "Relatório semanal"],
     ["solicitacoes", "Solicitações"],
     ["config", "Configurações"],
@@ -406,7 +406,7 @@ function InfoCard({ title, children }: { title: string; children: React.ReactNod
   );
 }
 
-function IntegrantesTab({
+export function IntegrantesTab({
   cell,
   cells,
   onOpenProfile,
@@ -484,7 +484,20 @@ function IntegrantesTab({
   );
 }
 
-function AgendaTab({ cell, cells }: { cell: Cell; cells: CellsData }) {
+function MeetingNotes({ text }: { text: string }) {
+  return (
+    <p className="cell-meeting-notes">
+      {text.split(/(https:\/\/[^\s<>"']+)/gi).map((part, index) => {
+        if (!/^https:\/\//i.test(part) || !URL.canParse(part)) return part;
+        const url = new URL(part);
+        if (url.username || url.password) return part;
+        return <a key={index} href={url.href} target="_blank" rel="noopener noreferrer">Abrir material · {url.hostname}</a>;
+      })}
+    </p>
+  );
+}
+
+export function AgendaTab({ cell, cells }: { cell: Cell; cells: CellsData }) {
   return (
     <div className="cgestao-agenda">
       <div className="cgestao-agenda-list">
@@ -496,7 +509,7 @@ function AgendaTab({ cell, cells }: { cell: Cell; cells: CellsData }) {
               <small>
                 {new Date(item.inicia_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}–{new Date(item.termina_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · {item.visibilidade === "PUBLICO" ? "Público" : "Só liderança"}
               </small>
-              {item.lembrete && <p>{item.lembrete}</p>}
+              {item.lembrete && <MeetingNotes text={item.lembrete} />}
             </div>
           </article>
         ))}
@@ -512,14 +525,14 @@ function AgendaTab({ cell, cells }: { cell: Cell; cells: CellsData }) {
             void cells.cellAction(cell.id, { acao: "AGENDA_CRIAR", ...data }, "Encontro programado.").then((ok) => { if (ok) form.reset(); });
           }}
         >
-          <h3>Programar sem publicar no feed</h3>
+          <h3>Marcar reunião</h3>
           <label>Título<input name="titulo" required /></label>
           <label>Início<input name="iniciaEm" type="datetime-local" required /></label>
           <label>Término<input name="terminaEm" type="datetime-local" required /></label>
           <label>Visibilidade
             <select name="visibilidade"><option value="PUBLICO">Público para a célula</option><option value="PRIVADO">Privado para liderança</option></select>
           </label>
-          <label className="cgestao-wide">Lembrete<textarea name="lembrete" rows={2} /></label>
+          <label className="cgestao-wide">Lembrete e materiais<textarea name="lembrete" rows={3} maxLength={500} placeholder="Texto ou links HTTPS dos materiais da reunião" /></label>
           <button disabled={cells.saving}>Verificar horários e salvar</button>
         </form>
       )}
@@ -663,7 +676,7 @@ function ConfiguracoesTab({ cell, cells }: { cell: Cell; cells: CellsData }) {
   );
 }
 
-function MemberProfileDialog({ member, onClose }: { member: CellMember; onClose: () => void }) {
+export function MemberProfileDialog({ member, onClose }: { member: CellMember; onClose: () => void }) {
   return (
     <div className="cgestao-member-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="cgestao-member-dialog" role="dialog" aria-modal="true" aria-label={`Perfil de ${member.name}`}>

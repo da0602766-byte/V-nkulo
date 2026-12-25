@@ -20,7 +20,24 @@ body:has(.visitor-app){padding-bottom:0;overflow:hidden}
 .vp-community{font-size:12px;line-height:1.6;color:#5f6683;overflow-wrap:anywhere}
 .vp-sidebar nav{display:grid;gap:6px}.vp-sidebar nav button{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;text-align:left;font-size:13px;font-weight:600;color:#454b66;min-height:44px}
 .vp-sidebar nav button>span{margin-left:auto;border-radius:20px;background:#ffffff40;padding:0 7px;font-size:11px}.vp-sidebar nav button:hover{background:#ffffffa8}.vp-sidebar nav button[aria-current=page]{background:#4f46e5;color:white;box-shadow:0 5px 14px #4f46e526}
-.vp-back{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;padding:12px;border-top:1px solid #d8dbee;border-radius:0 0 12px 12px;font-size:13px;font-weight:600;color:#4338ca;text-decoration:none}.vp-back:hover{background:#ffffffa8}.vp-sidebar{overflow-y:auto}.vp-sidebar footer{margin-top:auto}.vp-sidebar footer{display:flex;align-items:center;gap:10px;border-top:1px solid #d8dbee;padding:16px 4px 0}.vp-sidebar footer>div{min-width:0}.vp-sidebar footer strong{display:block;font-size:12px;overflow-wrap:anywhere}.vp-sidebar footer small{font-size:11px;color:#5f6683}.vp-avatar{display:grid;place-items:center;background:#dce0fc;color:#4338ca;width:34px;height:34px;flex-shrink:0;border-radius:50%;font-weight:800}
+.vp-back{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;padding:12px;border-top:1px solid #d8dbee;border-radius:0 0 12px 12px;font-size:13px;font-weight:600;color:#4338ca;text-decoration:none}.vp-back:hover{background:#ffffffa8}
+.vp-sidebar > :is(.vp-brand,.vp-community,footer) { flex-shrink: 0; }
+.vp-sidebar > nav {
+  align-content: start;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  margin-inline: -4px;
+  padding: 4px;
+}
+.vp-sidebar > nav::-webkit-scrollbar { display: none; }
+.vp-sidebar footer { margin-top: auto; display: flex; align-items: center; gap: 10px; border-top: 1px solid #d8dbee; padding: 12px 4px 0; }
+.vp-sidebar footer > div { min-width: 0; }
+.vp-sidebar footer strong { display: block; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.vp-sidebar footer small { display: block; margin-top: 2px; font-size: 12px; color: #5f6683; }
+.vp-avatar { display: grid; place-items: center; background: #dce0fc; color: #4338ca; width: 40px; height: 40px; flex: 0 0 40px; border-radius: 50%; overflow: hidden; font-weight: 800; }
+.vp-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .vp-main{display:flex;flex-direction:column;min-width:0;flex:1;margin:14px 14px 14px 0;border:1px solid #ffffffc9;border-radius:24px;background:#fff;overflow-y:auto;box-shadow:0 10px 45px #25215c08}
 .vp-context{display:flex;align-items:center;gap:14px;padding:9px 28px;border-bottom:1px solid #eaecf6;font-size:11px;color:#5f6683;min-height:44px}.vp-context>span{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vp-context>button{display:flex;align-items:center;gap:5px;min-height:28px}.vp-context a{display:grid;place-items:center;min-width:32px;min-height:28px}
 .vp-context{flex-shrink:0}.vp-context>button,.vp-context>a{flex-shrink:0}

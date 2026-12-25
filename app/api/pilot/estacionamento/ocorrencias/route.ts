@@ -89,9 +89,13 @@ export async function PATCH(request: Request) {
     string,
     unknown
   >;
-  const id = Number(payload.id);
-  const status = String(payload.status || "RESOLVIDA").toUpperCase();
-  if (!Number.isInteger(id) || id <= 0 || !["ABERTA", "RESOLVIDA"].includes(status)) {
+  const { id, status } = payload;
+  if (
+    typeof id !== "number" ||
+    !Number.isSafeInteger(id) ||
+    id <= 0 ||
+    (status !== "ABERTA" && status !== "RESOLVIDA")
+  ) {
     return Response.json({ error: "Ocorrência ou status inválido." }, { status: 400 });
   }
   const db = getD1();

@@ -340,7 +340,7 @@ export function Pessoas({
         {perfil.podeCriarPessoa && (
           <button className={btnPri} aria-label="Novo cadastro" onClick={onNew}>
             <Icon d={I.plus} />
-            <span>Novo</span>
+            <span>Novo cadastro</span>
           </button>
         )}
       </Header>

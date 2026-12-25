@@ -44,7 +44,9 @@ export default function ParkingManagementConsole({
 
   const search = useBrowserSearch();
   const [selectedTab, updateTab] = useState<Tab | null>(null);
-  const tab = selectedTab ?? (parking.reportsEnabled && new URLSearchParams(search).get("aba") === "relatorios" ? "relatorios" : "visao");
+  const params = new URLSearchParams(search);
+  const fromParkingCheckout = params.get("loja") === "retorno";
+  const tab = selectedTab ?? (fromParkingCheckout ? "mapa" : parking.reportsEnabled && params.get("aba") === "relatorios" ? "relatorios" : "visao");
   const [sceneDirty, setSceneDirty] = useState(false);
   const setTab = (next: Tab) => { if (tab === "mapa" && sceneDirty && next !== tab && !window.confirm("Sair sem salvar o rascunho?")) return; setSceneDirty(false); if (next !== tab) parking.setReservationFilters(f => ({...f,status:"",page:1})); updateTab(next); };
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -128,7 +130,7 @@ export default function ParkingManagementConsole({
         {(canConfigure || canManageHelpers) && <TabButton id="equipe" tab={tab} setTab={setTab}>Equipe e configuração</TabButton>}
       </nav>
 
-      <ParkingHeading icon={sectionIcons[tab]} eyebrow="ÁREA DE TRABALHO" title={activeSection?.label || "Estacionamento"}>{activeSection?.description}</ParkingHeading>
+      {tab !== "mapa" && <ParkingHeading icon={sectionIcons[tab]} eyebrow="ÁREA DE TRABALHO" title={activeSection?.label || "Estacionamento"}>{activeSection?.description}</ParkingHeading>}
       {["visao","reservas","entradas"].includes(tab) && <div className="parking-v2-context-bar"><label>Atividade<select value={parking.context.eventId} onChange={event=>{parking.setContext({eventId:event.target.value,start:'',end:''});parking.setReservationFilters(f=>({...f,page:1}));}}><option value="">{tab === "reservas" ? "Todas as atividades" : "Agora / todas as atividades"}</option>{parking.eventOptions.map(item=><option key={item.id} value={item.id}>{item.titulo} · {formatTime(item.inicia_em)}</option>)}</select></label><p>{parking.context.eventId ? "Reservas e vagas consultadas para esta atividade. As entradas e saídas mostram os veículos presentes agora." : tab === "reservas" ? "Mostrando reservas de todas as atividades." : "Mostrando a situação atual. Escolha uma atividade para consultar reservas futuras."}</p></div>}
       {tab==='visao' && <section className="parking-overview" aria-label="Resumo das vagas"><div className="parking-overview-caption"><strong>{parking.context.eventId ? "Disponibilidade para a atividade" : "Ocupação atual"}</strong><span>{data.stats.total} vagas cadastradas</span></div><div className="parking-workspace-metrics"><ParkingMetric label="Disponíveis" value={data.stats.livres} tone="green" icon="pin" /><ParkingMetric label="Reservadas" value={data.stats.reservadas || 0} tone="amber" icon="calendar" /><ParkingMetric label="Ocupadas" value={data.stats.ocupadas} icon="user" /><ParkingMetric label="Indisponíveis" value={data.stats.indisponiveis || 0} tone="neutral" icon="shield" /></div></section>}
       {tab === "visao" && (canEdit || canEntry || canExit) && <div className="parking-v4-operation-actions" aria-label="Atalhos da operação"><span>O que você precisa fazer?</span><div>{canEdit && <button type="button" onClick={()=>openReservationQueue("PENDENTE")}>Analisar solicitações</button>}{canEntry && <button type="button" onClick={()=>openReservationQueue("CONFIRMADA")}>Consultar aprovadas</button>}{(canEntry || canExit) && <button type="button" onClick={()=>setTab("entradas")}>Controlar entradas e saídas</button>}</div></div>}
@@ -303,7 +305,7 @@ export default function ParkingManagementConsole({
       )}
 
       {tab === "mapa" && (canConfigure
-        ? <ParkingSceneEditor spaces={data.vagas} onPublished={()=>void parking.load(true)} onDirtyChange={setSceneDirty}/>
+        ? <ParkingSceneEditor spaces={data.vagas} onPublished={()=>void parking.load(true)} onDirtyChange={setSceneDirty} fromParkingCheckout={fromParkingCheckout} onBack={()=>{setSceneDirty(false);updateTab("visao");}}/>
         : <ParkingPublishedScene spaces={data.vagas} selectedId={null} onSelect={()=>{}} fallback={<p>O cenário ainda não foi publicado pela Gestão.</p>} />)}
 
       {tab === "equipe" && (

@@ -5,6 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import * as jsx from 'react/jsx-runtime';
 import * as visitorCare from '../app/lib/visitor-care.ts';
+import * as officialBadge from '../app/lib/official-badge.ts';
 
 function harness(path, props={}, exportName="default", search="") {
  const slots=[],effects=[],timers=new Map(),requests=[];let cursor=0,timerId=0;
@@ -13,7 +14,14 @@ function harness(path, props={}, exportName="default", search="") {
  const hooks={useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return[slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value}]},useRef(initial){const i=cursor++;return slots[i]??={current:initial}},useMemo:memo,useCallback:(fn,deps)=>memo(()=>fn,deps),useEffect(fn,deps){const i=cursor++;if(!slots[i]||!same(slots[i].deps,deps)){slots[i]?.cleanup?.();slots[i]={deps};effects.push(()=>{slots[i].cleanup=fn()})}}};
  const clock={setTimeout(fn){timers.set(++timerId,fn);return timerId},clearTimeout(id){timers.delete(id)},setInterval(){return ++timerId},clearInterval(){}};
  const exports={};
- runInNewContext(ts.transpileModule(readFileSync(new URL('../app/components/'+path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:name=>name==='react'?hooks:name==='react/jsx-runtime'?jsx:name==='react-dom'?{createPortal:node=>node}:name.endsWith('/visitor-care')?visitorCare:{default:'stub',RelacionamentoTools:'relationships'},Date,Error,AbortController,URL,URLSearchParams,clearTimeout:clock.clearTimeout,HTMLElement:class{},document:{body:{style:{overflow:""}},activeElement:null,getElementById(){return null}},FormData:class{constructor(form){this.form=form}get(key){return this.form[key]??null}},window:{...clock,addEventListener(){},removeEventListener(){},requestAnimationFrame:fn=>fn(),location:{origin:'https://example.invalid',href:'https://example.invalid/painel',search}},fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,resolve}))});
+ const modules = new Map([
+   ['react', hooks],
+   ['react/jsx-runtime', jsx],
+   ['react-dom', {createPortal: node => node}],
+   ['../../lib/visitor-care', visitorCare],
+   ['../lib/official-badge', officialBadge],
+ ]);
+ runInNewContext(ts.transpileModule(readFileSync(new URL('../app/components/'+path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:name=>modules.get(name)??{default:'stub',RelacionamentoTools:'relationships'},Date,Error,AbortController,URL,URLSearchParams,clearTimeout:clock.clearTimeout,HTMLElement:class{},document:{body:{style:{overflow:""}},activeElement:null,getElementById(){return null}},FormData:class{constructor(form){this.form=form}get(key){return this.form[key]??null}},window:{...clock,addEventListener(){},removeEventListener(){},requestAnimationFrame:fn=>fn(),location:{origin:'https://example.invalid',href:'https://example.invalid/painel',search}},fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,resolve}))});
  return {requests,render(){cursor=0;return exports[exportName](props)},flush(){for(const effect of effects.splice(0))effect();const batch=[...timers.values()];timers.clear();for(const fn of batch)fn()}};
 }
 function nodes(node){if(Array.isArray(node))return node.flatMap(nodes);if(!node||typeof node!=='object')return[];return[node,...nodes(node.props?.children)]}

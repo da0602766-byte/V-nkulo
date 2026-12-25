@@ -1,5 +1,8 @@
 "use client";
 
+import { AgendaTab, IntegrantesTab, MemberProfileDialog } from "./CellManagementConsole";
+import type { CellMember } from "./types";
+import { createPortal } from "react-dom";
 import CellReports from "./CellReports";
 import {useBrowserSearch} from "../useBrowserSearch";
 
@@ -469,6 +472,10 @@ function MobileDetail({
         <p>{cell.rede}</p>
       </div>
       <div className="cpart-mobile-content">
+        <details className="cell-mobile-action">
+          <summary>Encontros e materiais</summary>
+          <AgendaTab cell={cell} cells={cells} />
+        </details>
         <div className="cpart-panel-grid">
           <div><p>Líder</p><strong>{cell.lider_nome || cell.responsavel}</strong></div>
           <div><p>Encontro</p><strong>{cell.horario_texto || cell.dias_reuniao.map((day) => DAY_LABELS[day] || day).join(", ") || "A definir"}</strong></div>
@@ -525,9 +532,14 @@ function MobileEntryForm({
 }
 
 function MobileLeaderEssentials({ cell, cells }: { cell: Cell; cells: CellsData }) {
+  const [profile, setProfile] = useState<CellMember | null>(null);
   return (
     <div className="cpart-mobile-essentials">
-      <p className="cpart-kicker">O essencial no celular</p>
+      <details className="cell-mobile-action">
+        <summary>Acompanhar pessoas</summary>
+        <IntegrantesTab cell={cell} cells={cells} onOpenProfile={setProfile} />
+      </details>
+      {profile && createPortal(<MemberProfileDialog member={profile} onClose={() => setProfile(null)} />, document.body)}
       <div className="cpart-mobile-card">
         <p className="cpart-mobile-card-title">Relatório do encontro</p>
         <CellReports cell={cell} cells={cells} />
@@ -550,7 +562,6 @@ function MobileLeaderEssentials({ cell, cells }: { cell: Cell; cells: CellsData 
           ))}
         </div>
       )}
-      <p className="cpart-mobile-note">Integrantes, agenda e configurações da célula ficam no computador.</p>
     </div>
   );
 }

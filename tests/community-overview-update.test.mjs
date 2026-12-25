@@ -17,7 +17,7 @@ test("visão geral privada integra perfil, logout e resposta persistente de esca
   assert.match(home, /acao: "RESPONDER"/);
   assert.match(home, /assignment\.status === "PENDENTE"/);
   assert.match(home, /Presença confirmada/);
-  assert.match(dashboard, /href="\/api\/auth\/logout"/);
+  assert.match(dashboard, /action="\/api\/auth\/logout" method="post"/);
   assert.match(home, /Confirme sua participação/);
   assert.match(dashboard, /pilot-user-popover/);
   assert.match(styles, /community-home-command/);

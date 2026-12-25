@@ -36,6 +36,8 @@ import { LOGO_LOADING_BOOTSTRAP } from "./lib/logo-loading-state";
 import PlatformLoadingTransition from "./components/PlatformLoadingTransition";
 import "./logo-transition.css";
 import "./brand-feedback.css";
+import "./account-menu.css";
+import "./mobile-workspaces.css";
 
 const instrumentSans = Instrument_Sans({
   variable: "--font-body",

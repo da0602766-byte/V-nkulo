@@ -7,6 +7,7 @@ import {
   type ParkingScene,
   type SceneSpace,
 } from "../../../../lib/parking-scene";
+import { ensureParkingShop, parkingShopStatus } from "../../../../lib/parking-shop-orders";
 
 // Structural fingerprint excludes occupation, so normal arrivals do not discard a draft.
 const fingerprintSql = `SELECT json_object('v',json((SELECT json_group_array(json_object('id',id,'codigo',codigo,'tipo',tipo,'setor',setor_id,'ativo',ativo,'x',posicao_x,'y',posicao_y)) FROM (SELECT * FROM estacionamento_vagas WHERE comunidade_id=? ORDER BY id))), 's',json((SELECT json_group_array(json_object('id',id,'nome',nome,'cor',cor,'ativo',ativo)) FROM (SELECT * FROM estacionamento_setores WHERE comunidade_id=? ORDER BY id)))) AS fingerprint`;
@@ -23,7 +24,7 @@ async function readSceneData(community: number) {
       }>(),
     db
       .prepare(
-        "SELECT v.*,s.nome AS setor_nome,s.cor AS setor_cor FROM estacionamento_vagas v JOIN estacionamento_setores s ON s.id=v.setor_id WHERE v.comunidade_id=?",
+        "SELECT v.*,s.nome AS setor_nome,s.cor AS setor_cor FROM estacionamento_vagas v JOIN estacionamento_setores s ON s.id=v.setor_id AND s.comunidade_id=v.comunidade_id WHERE v.comunidade_id=?",
       )
       .bind(community)
       .all<SceneSpace & { ativo: number }>(),
@@ -166,10 +167,7 @@ export async function PUT(request: Request) {
   };
   let scene: ParkingScene;
   try {
-    const raw = await request.text();
-    if (raw.length > 750000)
-      throw new Error("O cenário excede o tamanho permitido.");
-    payload = JSON.parse(raw);
+    payload = await readParkingJson(request, 750000);
     scene = parseParkingScene(payload.scene);
     if (
       !Number.isSafeInteger(payload.revision) ||
@@ -215,6 +213,21 @@ export async function PUT(request: Request) {
     );
   }
   const problems = sceneIssues(scene);
+  if (scene.objects.some((object) => object.catalogId)) {
+    const saved = new Map(
+      (current.row?.rascunho ? current.hydrate(current.row.rascunho).objects : [])
+        .map((object) => [object.id, object.catalogId]),
+    );
+    const additions = scene.objects.filter((object) =>
+      object.catalogId && saved.get(object.id) !== object.catalogId,
+    );
+    if (additions.length) {
+      await ensureParkingShop(db);
+      const { mode, owned } = await parkingShopStatus(db, community);
+      if (mode === "paid" && additions.some((object) => !owned.includes(object.catalogId!)))
+        return Response.json({ error: "Compre os modelos na loja antes de adicioná-los ao cenário." }, { status: 403 });
+    }
+  }
   if (payload.publish && problems.length)
     return Response.json({ error: problems.join(" ") }, { status: 400 });
   const json = JSON.stringify(scene),
@@ -332,3 +345,4 @@ export async function PUT(request: Request) {
     throw e;
   }
 }
+import { readParkingJson } from "../../../../lib/parking-request";
