@@ -1,0 +1,3 @@
+# O Vínkulo mantém a política de não indexação definida na aplicação.
+User-agent: *
+Disallow: /
