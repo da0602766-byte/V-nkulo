@@ -66,7 +66,7 @@ test("as bolinhas emitem luz, em cascata e sem forçar movimento", () => {
   assert.match(styles, /@keyframes fio-glow/);
   assert.match(styles, /animation:fio-glow 2\.6s ease-in-out infinite backwards/);
   assert.match(styles, /animation-delay:calc\(var\(--i,0\) \* \.16s\)/);
-  assert.match(styles, /@media\(prefers-reduced-motion:reduce\)[\s\S]*?\.fio-node::before\{animation:none!important\}/);
+  assert.match(styles, /@media\(prefers-reduced-motion:reduce\)[\s\S]*?\.fio-node:where\(:not\(html\[data-vinkulo-motion="full"\] :is\(\[data-motion-experience="premium"\],\[data-motion-experience="premium"\] \*\)\)\)::before\{animation:none!important\}/);
   assert.match(workspace, /style=\{\{ "--i": index \} as CSSProperties\}/);
 });
 
