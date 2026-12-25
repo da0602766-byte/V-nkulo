@@ -38,6 +38,7 @@ import "./logo-transition.css";
 import "./brand-feedback.css";
 import "./account-menu.css";
 import "./mobile-workspaces.css";
+import "./internal-motion.css";
 
 const instrumentSans = Instrument_Sans({
   variable: "--font-body",

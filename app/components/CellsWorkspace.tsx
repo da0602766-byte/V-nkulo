@@ -1,4 +1,5 @@
 "use client";
+import InternalSkeleton from "./InternalSkeleton";
 
 import { useState } from "react";
 import "./cells/cells.css";
@@ -36,7 +37,7 @@ export default function CellsWorkspace({
     permissions.includes("cells.manage") || cells.cells.some((cell) => cell.can_operate);
 
   if (!cells.hasLoaded) {
-    return <section className="cells-load-state" aria-busy={cells.loading}><h1>Células</h1>{cells.loading ? <p role="status">Carregando células…</p> : <><p role="alert">Não foi possível carregar as células. {cells.loadError}</p><button type="button" onClick={() => void cells.retryLoad()}>Tentar novamente</button></>}</section>;
+    return <section className="cells-load-state" aria-busy={cells.loading}><h1>Células</h1>{cells.loading ? <InternalSkeleton label="Carregando células…"/> : <><p role="alert">Não foi possível carregar as células. {cells.loadError}</p><button type="button" onClick={() => void cells.retryLoad()}>Tentar novamente</button></>}</section>;
   }
 
   const content = memberMode || !hasGestaoAccess ? <CellMemberPortal communityName={communityName} cells={cells} /> : view === "participacao" ? (

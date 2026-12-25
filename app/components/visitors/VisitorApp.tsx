@@ -1,4 +1,5 @@
 "use client";
+import { useInternalEntrance } from "../../lib/internal-motion";
 import "../workspace-experience.css";
 import VisitorListDirectory from './VisitorListDirectory';
 import {Fragment} from 'react';
@@ -29,6 +30,8 @@ export default function VisitorApp({communityName,userName,userPhotoUrl,userTitl
   const [opened,setOpened]=useState<string|null>(null),[form,setForm]=useState<Pessoa|'new'|null>(null),[contact,setContact]=useState<Pessoa|null>(null),[confirm,setConfirm]=useState<{p:Pessoa;action:'arquivar'|'excluir'|'reativar'|'concluir'}|null>(null);
   const [refreshing,setRefreshing]=useState(false),[driveState,setDriveState]=useState(''),[operation,setOperation]=useState('Salvando alterações…');
   const [selectedCategory,setSelectedCategory]=useState('');
+  const motionRoot=useRef<HTMLElement>(null);
+  useInternalEntrance(motionRoot, `${section}:${selectedCategory}:${loading}`);
   const [sidebarCollapsed,setSidebarCollapsed]=useVisitorPreference('menu');
   const [categoriesExpanded,setCategoriesExpanded]=useState(true);
   const requestId=useRef(0),mutation=useRef(false),toastTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
@@ -76,7 +79,7 @@ export default function VisitorApp({communityName,userName,userPhotoUrl,userTitl
   }
   const openedPerson=data?.people.find(p=>p.id===opened),active=data?.people.filter(p=>!p.arquivado)||[];
   const menuToggle=<button className="vp-menu-toggle" title={sidebarCollapsed?'Expandir menu lateral':'Recolher menu lateral'} aria-label={sidebarCollapsed?'Expandir menu lateral':'Recolher menu lateral'} aria-expanded={!sidebarCollapsed} aria-controls="vp-main-sidebar" onClick={()=>setSidebarCollapsed(!sidebarCollapsed)}><Icon d={I.menu}/></button>;
-  return <div className={`visitor-app ${sidebarCollapsed?'vp-menu-collapsed':''}`}>
+  return <div data-motion-experience="premium" className={`visitor-app ${sidebarCollapsed?'vp-menu-collapsed':''}`}>
     <header className="vp-mobile-header"><button aria-label="Abrir menu de Visitantes" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Icon d={I.menu}/></button><Link href="/painel" showLoading loadingLabel="Voltando ao painel…"><VinkuloMark size={32}/>Vínkulo</Link><span>Visitantes</span></header>
     {menu&&<button className="vp-nav-backdrop" aria-label="Fechar menu" onClick={()=>setMenu(false)}/>}
 
@@ -92,7 +95,7 @@ export default function VisitorApp({communityName,userName,userPhotoUrl,userTitl
         </div>
       </footer>
     </aside>
-    <main className="vp-main" aria-label="Gestão de visitantes" data-page-loading={section!=='listas'&&loading||undefined} aria-busy={(section!=='listas'&&loading)||busy}>
+    <main ref={motionRoot} className="vp-main" aria-label="Gestão de visitantes" data-page-loading={section!=='listas'&&loading||undefined} aria-busy={(section!=='listas'&&loading)||busy}>
       {section!=='listas'&&<div className={`vp-context ${section==='pessoas'?'vp-context-people':''}`}>{menuToggle}<nav className="vp-personal-switch" aria-label="Lista atual"><strong>{currentListName}</strong><details className="vp-list-picker"><summary>Trocar <span aria-hidden="true">⌄</span></summary><div><button onClick={()=>navigate('listas')}>Compartilhadas comigo</button>{personalListLink&&<a href="/painel/visitantes?lista=pessoal">Minha lista pessoal</a>}</div></details></nav><details className="vp-context-options" onKeyDown={e=>{if(e.key==='Escape'){e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();}}}><summary aria-label="Mais opções da lista" title="Mais opções da lista"><Icon d={I.sliders}/><span>Mais opções</span></summary><div><button disabled={loading||refreshing||busy} onClick={()=>void load()}><span className={refreshing?'vp-spinning':''}><Icon d={I.refresh}/></span>{refreshing?'Atualizando…':'Atualizar'}</button><button className="vp-tool" title="Importar / Exportar" aria-label="Importar / Exportar" aria-pressed={section==='planilha'} onClick={()=>navigate('planilha')}><Icon d={I.sheet}/><span>Importar / Exportar</span></button><button className="vp-tool" title={driveState==='REVIEW'?'Armazenamento e acessos: migração aguardando ativação':'Armazenamento e acessos'} aria-label="Armazenamento e acessos" aria-pressed={section==='armazenamento'} onClick={()=>navigate('armazenamento')}><Icon d={I.shield}/>{driveState==='REVIEW'&&<i aria-label="Ativação pendente"/>}<span>Armazenamento e acessos</span></button><button onClick={()=>navigate('compartilhar')}><Icon d={I.users}/>Compartilhar lista</button></div></details>{data&&<VisitorNotices people={data.people} categories={data.categories} canViewFollowups={allowed('followups.view')} canViewNotes={allowed('dashboard.view')} onOpen={setOpened} onNote={id=>{navigate('anotacoes');const u=new URL(location.href);u.searchParams.set('anotacao',id);history.replaceState(null,'',u);}}/>}</div>}
       {error&&section!=='listas'&&<div role="alert" className="vp-error vp-page-error">{error}<button onClick={()=>void load()}>Tentar novamente</button></div>}
       <Suspense fallback={<VisitorLoading/>}>{section==='listas'?<>{menuToggle}<VisitorListDirectory/></>:section==='compartilhar'?<><Header title="Compartilhar lista" sub="Acesso aos contatos para membros da comunidade"/><VisitorSharing onNavigate={navigate}/></>:section==='armazenamento'?<><Header title="Armazenamento e acessos" sub="Google Drive da comunidade e backup no dispositivo"/><VisitorDriveSettings onChanged={state=>{setDriveState(state);void load();}}/></>:loading?<VisitorLoading/>:data?<>

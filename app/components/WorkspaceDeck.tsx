@@ -2,6 +2,7 @@
 
 import { Activity, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import "./workspace-experience.css";
+import { useInternalEntrance } from "../lib/internal-motion";
 
 /** Keep only visited, authorized areas in memory. Activity suspends hidden effects.
  * The parent key changes with user, community and permissions, clearing all drafts. */
@@ -21,12 +22,12 @@ export default function WorkspaceDeck<T extends string>({ active, allowed, child
     }
   }}>{visited.filter(view => allowed.includes(view)).map(view =>
     <Activity key={view} mode={view === active ? "visible" : "hidden"}>
-      <WorkspacePosition><div data-workspace-area={view}>{children(view)}</div></WorkspacePosition>
+      <WorkspacePosition view={view}><div data-workspace-area={view}>{children(view)}</div></WorkspacePosition>
     </Activity>
   )}</div>;
 }
 
-function WorkspacePosition({ children }: { children: ReactNode }) {
+function WorkspacePosition({ children, view }: { children: ReactNode; view: string }) {
   const position = useRef<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -40,5 +41,6 @@ function WorkspacePosition({ children }: { children: ReactNode }) {
       element?.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach(field => { field.value = ""; });
     };
   }, []);
+  useInternalEntrance(root, view);
   return <div ref={root}>{children}</div>;
 }

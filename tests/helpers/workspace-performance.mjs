@@ -30,7 +30,9 @@ export function harness(file,props,revision){
   const compile=path=>ts.transpileModule(read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   const localModules=new Map();
   const require=name=>{
-    if(name==='react')return hooks;if(name==='react/jsx-runtime')return jsx;if(name==='next/dynamic')return {default:()=> 'dynamic'};
+    // The headless harness has no browser layout; visual effects are tested separately.
+      if(name.endsWith('/internal-motion'))return {useInternalEntrance:()=>{}};
+      if(name==='react')return hooks;if(name==='react/jsx-runtime')return jsx;if(name==='next/dynamic')return {default:()=> 'dynamic'};
     if(name==='react-dom')return {createPortal:node=>node};
     if(name.endsWith('/chat-sounds'))return {CHAT_SOUND_EVENT:'chat-sounds',chatSoundsEnabled:()=>true};
     if(name.endsWith('/device-notification-sync'))return {showUnreadDeviceNotifications:async()=>{}};

@@ -30,6 +30,8 @@ function harness(file,initialProps={},exportName='default'){
   runInNewContext(compile('components/'+file+'.tsx'),{exports,URL,URLSearchParams,AbortController,Date,Error,...clock,document,location,window:{...clock,...events,location},
     fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,resolve})),
     require(name){
+      // The headless harness has no browser layout; visual effects are tested separately.
+      if(name.endsWith('/internal-motion'))return {useInternalEntrance:()=>{}};
       if(name==='react')return hooks;if(name==='react/jsx-runtime')return jsx;if(name==='react-dom')return {createPortal:node=>node};
       if(name==='next/navigation')return {usePathname:()=>'/login'};
       if(name==='./data')return data;if(name==='./Views'||name==='./Dialog')return views;

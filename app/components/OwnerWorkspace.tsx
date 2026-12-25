@@ -15,19 +15,20 @@ import type { PilotFeatureState } from "../lib/pilot-data";
 import { useTransientMessage } from "../lib/use-transient-message";
 import GlobalVisualEditor from "./GlobalVisualEditorLazy";
 import dynamic from "next/dynamic";
+import InternalSkeleton from "./InternalSkeleton";
 import OwnerConsoleShell, { OwnerDecisionQueue, formatConsoleDate } from "./OwnerConsoleShell";
-const PlatformControlsWorkspace = dynamic(() => import("./PlatformControlsWorkspace"), { loading: () => <p className="oc-loading" role="status">Carregando área…</p> });
-const EditorialAutomationWorkspace = dynamic(() => import("./EditorialAutomationWorkspace"), { loading: () => <p className="oc-loading" role="status">Carregando área…</p> });
-const StatisticsWorkspace = dynamic(() => import("./StatisticsWorkspace"), { loading: () => <p className="oc-loading" role="status">Carregando área…</p> });
-const PlatformOptimizerWorkspace = dynamic(() => import("./PlatformOptimizerWorkspace"), { loading: () => <p className="oc-loading" role="status">Carregando área…</p> });
-const OwnerLaboratoryWorkspace = dynamic(() => import("./LabStudio"), { loading: () => <p className="oc-loading" role="status">Carregando área…</p> });
-const OwnerAppearanceWorkspace = dynamic(() => import("./OwnerAppearanceWorkspace"), { loading: () => <p className="oc-loading" role="status">Carregando área…</p> });
-const PlatformPlansWorkspace = dynamic(() => import("./CommercialPlansWorkspace"), { loading: () => <p className="oc-loading" role="status">Carregando área…</p> });
-const OwnerOnboardingWorkspace = dynamic(() => import('./OwnerOnboardingWorkspace'));
-const OwnerResetWorkspace = dynamic(() => import('./OwnerResetWorkspace'));
+const PlatformControlsWorkspace = dynamic(() => import("./PlatformControlsWorkspace"), { loading: () => <InternalSkeleton label="Carregando área…"/> });
+const EditorialAutomationWorkspace = dynamic(() => import("./EditorialAutomationWorkspace"), { loading: () => <InternalSkeleton label="Carregando área…"/> });
+const StatisticsWorkspace = dynamic(() => import("./StatisticsWorkspace"), { loading: () => <InternalSkeleton label="Carregando área…"/> });
+const PlatformOptimizerWorkspace = dynamic(() => import("./PlatformOptimizerWorkspace"), { loading: () => <InternalSkeleton label="Carregando área…"/> });
+const OwnerLaboratoryWorkspace = dynamic(() => import("./LabStudio"), { loading: () => <InternalSkeleton label="Carregando área…"/> });
+const OwnerAppearanceWorkspace = dynamic(() => import("./OwnerAppearanceWorkspace"), { loading: () => <InternalSkeleton label="Carregando área…"/> });
+const PlatformPlansWorkspace = dynamic(() => import("./CommercialPlansWorkspace"), { loading: () => <InternalSkeleton label="Carregando área…"/> });
+const OwnerOnboardingWorkspace = dynamic(() => import('./OwnerOnboardingWorkspace'), { loading: () => <InternalSkeleton label="Carregando área…"/> });
+const OwnerResetWorkspace = dynamic(() => import('./OwnerResetWorkspace'), { loading: () => <InternalSkeleton label="Carregando área…"/> });
 import type { OwnerOperationsScreen } from "./OwnerOperationsWorkspace";
-const OwnerOperationsWorkspace = dynamic(() => import("./OwnerOperationsWorkspace"), { loading: () => <p role="status">Carregando área…</p> });
-const OwnerIntegrationsWorkspace = dynamic(() => import("./OwnerIntegrationsWorkspace"), { loading: () => <p role="status">Carregando integrações…</p> });
+const OwnerOperationsWorkspace = dynamic(() => import("./OwnerOperationsWorkspace"), { loading: () => <InternalSkeleton label="Carregando área…"/> });
+const OwnerIntegrationsWorkspace = dynamic(() => import("./OwnerIntegrationsWorkspace"), { loading: () => <InternalSkeleton label="Carregando integrações…"/> });
 import {
   COMMUNITY_MODULES,
   normalizeCommunityModules,
@@ -376,7 +377,7 @@ export default function OwnerWorkspace({
   }
 
   return (
-    <main className="owner-area owner-area-v3 owner-console" data-ui-version="owner-console" data-visual-editor-root data-editor-key="area-proprietario">
+    <main className="owner-area owner-area-v3 owner-console" data-ui-version="owner-console" data-motion-experience="premium" data-visual-editor-root data-editor-key="area-proprietario">
       <>{deleteSuccess && <ActionDialog title="Conta excluída" onClose={() => setDeleteSuccess("")}><p role="status">A conta de <strong>{deleteSuccess}</strong> foi excluída definitivamente. Os avisos aos líderes vinculados foram registrados.</p><footer><button onClick={() => setDeleteSuccess("")}>Concluir</button></footer></ActionDialog>}{deleteTarget && <ActionDialog title="Excluir conta definitivamente?" busy={working !== null} onClose={() => setDeleteTarget(null)}><p><strong>{deleteTarget.name}</strong></p><OwnerPersonIdentity person={deleteTarget.person} /><p>A conta, os vínculos e os registros pessoais serão removidos. Comunidades e assinaturas permanecem; a exclusão da pessoa não cancela a assinatura. Revise os responsáveis depois. Os líderes vinculados serão avisados. Esta ação não pode ser desfeita.</p><label>Digite EXCLUIR para confirmar<input autoComplete="off" value={deleteConfirmation} disabled={working !== null} onChange={event => setDeleteConfirmation(event.target.value)} /></label>{deleteError && <p role="alert">{deleteError}</p>}{working !== null && <p role="status">Excluindo conta… Aguarde a confirmação.</p>}<footer><button disabled={working !== null} onClick={() => setDeleteTarget(null)}>Cancelar</button><button className="danger" disabled={working !== null || deleteConfirmation.trim() !== "EXCLUIR"} onClick={() => void deleteUserPermanently(deleteTarget.id,deleteTarget.name)}>{working !== null ? "Excluindo…" : "Excluir definitivamente"}</button></footer></ActionDialog>}<OwnerConsoleShell tab={tab} onSelect={selectTab} onSearchDirectory={(next, query) => { selectTab(next); setSearch(query); }} data={data} ownerName={ownerName} ownerPhoto={ownerPhoto} brandName={brandName} brandLogo={brandLogo}>
         <header className="oc-page-head">
           <div><p className="oc-eyebrow">Console do proprietário · Escopo global</p><h1>{tabLabel(tab)}</h1><p>{tabDescription(tab)}</p></div>
@@ -388,7 +389,7 @@ export default function OwnerWorkspace({
         {tab === "decisions" && data && <OwnerDecisionQueue data={data} onSelect={selectTab} />}
           {message && <TransientFeedback className="operations-feedback" role="status">{message}</TransientFeedback>}
           {loadError && <div className="owner-load-error"><TransientFeedback className="operations-feedback error" role="alert">{loadError}</TransientFeedback><button type="button" onClick={() => void load()}>Tentar novamente</button></div>}
-          {loading && !data ? <div className="owner-loading">Carregando controles globais…</div> : null}
+          {loading && !data ? <InternalSkeleton label="Carregando controles globais…"/> : null}
 
           {tab === "overview" && data && <OwnerExecutiveOverview data={data} gridPreset={gridPreset} metricOrder={metricOrder} draggingMetric={draggingMetric} onSelectTab={selectTab} onOpenCommunity={openCommunity} onSaveLayout={saveOwnerLayout} onDragStart={setDraggingMetric} onDragEnd={() => setDraggingMetric(null)} onDropMetric={reorderMetric} onMoveMetric={moveMetric} />}
           {tab === "laboratory" && <OwnerLaboratoryWorkspace />}

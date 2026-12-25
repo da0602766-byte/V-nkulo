@@ -6081,15 +6081,6 @@ html[data-pilot-theme="escuro"] .pilot-dashboard[data-community-palette] {
   cursor: pointer;
 }
 
-.people-loading {
-  min-height: 240px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--white);
-  color: var(--muted);
-}
 
 .people-modal-backdrop {
   position: fixed;
@@ -10222,7 +10213,6 @@ html[data-pilot-theme="escuro"] :is(.account-profile-workspace .workspace-headin
 .people-metrics article,
 .people-toolbar,
 .people-card,
-.people-loading,
 .people-modal,
 .self-profile-card {
   border-color: var(--pilot-line);
@@ -12756,14 +12746,6 @@ html[data-pilot-theme="claro"] .social-public-community .community-profile-descr
   box-shadow: 0 8px 24px color-mix(in srgb, var(--pilot-shadow) 22%, transparent);
   animation: pilot-loading-enter .22s ease both;
 }
-.pilot-loading-spinner {
-  width: 13px;
-  height: 13px;
-  border: 2px solid color-mix(in srgb, var(--pilot-purple) 22%, transparent);
-  border-top-color: var(--pilot-purple);
-  border-radius: 50%;
-  animation: pilot-spin .7s linear infinite;
-}
 .community-feed-loading {
   display: grid;
   gap: 10px;
@@ -12847,7 +12829,6 @@ body:has([role="dialog"][aria-modal="true"]) > .global-feedback-launcher {
 @media (prefers-reduced-motion: reduce) {
   .pilot-dashboard button,
   .pilot-dashboard a { transition: none; }
-  .pilot-loading-spinner,
   .community-home-loading::before,
   .community-feed-loading span { animation: none; }
 }
@@ -17943,22 +17924,6 @@ html[data-theme="dark"] .pilot-dashboard[data-ui-version="v2"] {
 .system-network-notice small { color: var(--muted); font-size: 9px; line-height: 1.4; }
 .system-network-notice button { min-height: 38px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 0 10px; font: inherit; font-size: 9px; font-weight: 800; cursor: pointer; }
 
-.workspace-module-loading {
-  min-height: 210px;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 7px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--surface);
-  color: var(--ink);
-  text-align: center;
-  box-shadow: var(--pilot-shadow);
-  backdrop-filter: blur(18px);
-}
-.workspace-module-loading strong { font-size: 12px; }
-.workspace-module-loading small { color: var(--muted); font-size: 9px; }
 
 .pilot-dashboard :is(input, textarea, select):user-invalid,
 .pilot-dashboard :is(input, textarea, select)[aria-invalid="true"] {

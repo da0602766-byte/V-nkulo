@@ -1,4 +1,5 @@
 "use client";
+import InternalSkeleton from "./InternalSkeleton";
 
 import TransientFeedback from "./TransientFeedback";
 
@@ -403,9 +404,7 @@ export default function PeopleWorkspace({
   if (loading && mode === "self" && !data.me) {
     return (
       <section className="people-workspace">
-        <div className="people-loading" role="status">
-          Carregando seu perfil…
-        </div>
+        <InternalSkeleton label="Carregando seu perfil…" variant="list"/>
       </section>
     );
   }
@@ -520,7 +519,7 @@ export default function PeopleWorkspace({
         {(search || participation || tab !== "todos") && <button type="button" className="people-clear-filters" onClick={() => { setSearch(""); setTab("todos"); setParticipation(""); }}>Limpar filtros</button>}
       </div>
 
-      {loading && <p className="people-loading" role="status">Buscando pessoas…</p>}
+      {loading && <InternalSkeleton label="Buscando pessoas…" variant="list"/>}
       {listError && <div className="directory-load-error"><p role="alert">{listError}</p><button type="button" onClick={() => void load()}>Tentar novamente</button></div>}
       {!loading && !listError && <div className="people-list people-directory-list">
         <div className="people-directory-columns" aria-hidden="true"><span>Pessoa / função</span><span>Ministérios</span><span>Contato</span><span>Próximas escalas</span><span>Ficha</span></div>

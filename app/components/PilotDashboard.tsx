@@ -33,6 +33,7 @@ import ThemeControl from "./ThemeControl";
 import OfflineModeEntry from "./OfflineModeEntry";
 import WorkspaceErrorBoundary from "./WorkspaceErrorBoundary";
 import WorkspaceDeck from "./WorkspaceDeck";
+import InternalSkeleton from "./InternalSkeleton";
 import { useWorkspaceDraftNavigation, WorkspaceDrafts } from "./WorkspaceDrafts";
 import WorkspaceOrientation from "./WorkspaceOrientation";
 import VerifiedOwnerName from "./VerifiedOwnerName";
@@ -40,7 +41,7 @@ import TemporaryAccessWatcher from "./TemporaryAccessWatcher";
 import CloseDetailsOnOutside from "./CloseDetailsOnOutside";
 import CommunityCentral, { CentralNavigation, CENTRAL_VIEWS } from "./CommunityCentral";
 
-const moduleLoading = () => <section className="workspace-module-loading" aria-busy="true" role="status"><span className="pilot-loading-spinner" aria-hidden="true" /><strong>Carregando esta área…</strong><small>Somente o necessário para esta tela está sendo preparado.</small></section>;
+const moduleLoading = () => <InternalSkeleton label="Carregando esta área…"/>;
 const AccountProfileWorkspace = dynamic(() => import("./AccountProfileWorkspace"), { loading: moduleLoading });
 const CommunityAdminWorkspace = dynamic(() => import("./CommunityAdminWorkspace"), { loading: moduleLoading });
 const CommunityLifecycleWorkspace = dynamic(() => import("./CommunityLifecycleWorkspace"), { loading: moduleLoading });
@@ -1074,6 +1075,7 @@ function PilotDashboardContent({
       ref={dashboardRef}
       className="pilot-dashboard"
       data-ui-version="v2"
+      data-motion-experience="premium"
       data-feed-design={visibleView === "inicio" ? "worship" : undefined}
       data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"}
       data-community-palette={communityTheme.paletteId.toLowerCase()}
@@ -1563,6 +1565,7 @@ function PilotDashboardContent({
             type="button"
             key={`${slot}:${item.id}`}
             className={visibleView === item.id && !mobileMenu ? "active" : ""}
+            aria-current={visibleView === item.id && !mobileMenu ? "page" : undefined}
             onClick={() => openMobileShortcut(item)}
             onPointerDown={() => beginMobileShortcutPress(slot)}
             onPointerUp={cancelMobileShortcutPress}
@@ -1600,6 +1603,7 @@ function PilotDashboardContent({
               type="button"
               key={`${slot}:${item.id}`}
               className={visibleView === item.id && !mobileMenu ? "active" : ""}
+              aria-current={visibleView === item.id && !mobileMenu ? "page" : undefined}
               onClick={() => openMobileShortcut(item)}
               onPointerDown={() => beginMobileShortcutPress(slot)}
               onPointerUp={cancelMobileShortcutPress}

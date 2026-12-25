@@ -21,8 +21,6 @@
 .pilot-dashboard[data-ui-version="v2"] .workspace-experience :is(.central-section,.central-disclosure) { box-shadow:none; }
 .pilot-dashboard[data-ui-version="v2"] .workspace-experience :is(button,a,input,select,textarea,summary):focus-visible { outline:2px solid var(--wx-accent); outline-offset:3px; }
 .pilot-dashboard[data-ui-version="v2"] .workspace-experience :is(.central-empty,.directory-empty,.people-empty) { padding:24px 16px; line-height:1.6; }
-.workspace-experience .workspace-module-loading { min-height:160px; background:transparent; border:0; box-shadow:none; }
-.workspace-experience .workspace-module-loading:after { content:""; display:block; width:min(420px,90%); height:8px; border-radius:8px; background:var(--wx-line); }
 .workspace-filter-summary { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; margin:12px 0; color:var(--wx-muted); font-size:13px; }
 .workspace-filter-summary button { min-height:calc(45px * var(--vinkulo-ui-scale-inverse,1)); padding:8px 12px; color:var(--wx-accent); border:1px solid var(--wx-line); border-radius:8px; background:transparent; }
 .workspace-next-step { display:flex; flex-wrap:wrap; align-items:center; gap:12px 24px; padding:16px 0; margin:0 0 20px; border-block:1px solid var(--wx-line,#dce3eb); }

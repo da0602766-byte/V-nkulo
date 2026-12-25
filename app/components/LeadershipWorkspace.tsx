@@ -1,4 +1,5 @@
 "use client";
+import InternalSkeleton from "./InternalSkeleton";
 import SafeImage from "./SafeImage";
 
 
@@ -272,7 +273,7 @@ export default function LeadershipWorkspace({
         <button type="button" className="leadership-refresh" disabled={loading || working} onClick={() => { void load(); if (mode === "pastoral") void loadDashboard(); }}>Atualizar painel</button>
       </header>
 
-      {loading && <p className="leadership-query-status" role="status">{loaded ? "Atualizando equipe e histórico…" : "Carregando equipe e histórico…"}</p>}
+      {loading && (loaded ? <p className="leadership-query-status" role="status">Atualizando equipe e histórico…</p> : <InternalSkeleton label="Carregando equipe e histórico…"/>)}
       {loadError && <LoadError message={loadError} retained={loaded} onRetry={() => void load()} />}
       {loaded && <div className="leadership-metrics">
         <article><small>Lideranças ativas</small><strong>{leaders.length}</strong></article>

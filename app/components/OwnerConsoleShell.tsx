@@ -1,4 +1,5 @@
 "use client";
+import { useInternalEntrance } from "../lib/internal-motion";
 import VinkuloMark from "./VinkuloMark";
 import SafeImage from "./SafeImage";
 
@@ -48,6 +49,8 @@ export default function OwnerConsoleShell({ tab, onSelect, onSearchDirectory, da
   const dialog = useRef<HTMLDialogElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const sidebar = useRef<HTMLElement>(null);
+  const motionRoot = useRef<HTMLElement>(null);
+  useInternalEntrance(motionRoot, tab);
   const pending = data ? ownerDecisions(data) : [];
   const activeNav = ["requests", "feedback"].includes(tab) ? "decisions" : ["passwords", "deleted"].includes(tab) ? "audit" : tab === "incidents" ? "performance" : tab;
   const select = (value: OwnerTab) => { setModal(null); setQuery(""); onSelect(value); };
@@ -118,7 +121,7 @@ export default function OwnerConsoleShell({ tab, onSelect, onSearchDirectory, da
       <footer className="oc-sidebar-footer"><Link href="/painel?view=conta" className="oc-user">{ownerPhoto ? <SafeImage src={ownerPhoto} alt="" /> : <span>{ownerName.split(" ").map(n => n[0]).slice(0, 2).join("")}</span>}<div><strong><VerifiedOwnerName name={ownerName} verified /></strong><small>Proprietário global</small></div></Link><Link href="/painel" className="oc-community-link">↗ <span>Abrir painel da comunidade</span></Link></footer>
     </aside>
     <header className="oc-topbar"><span className="oc-mobile-brand"><VinkuloMark size={32}/></span><button type="button" className="oc-icon-button oc-menu-button" aria-label="Abrir menu" onClick={() => setModal("menu")}><ConsoleIcon name="menu" /></button><button type="button" className="oc-search-trigger" onClick={() => setModal("search")}><ConsoleIcon name="search" /><span>Buscar área ou ação…</span><kbd>Ctrl K</kbd></button><div className="oc-top-spacer" /><span className="oc-env">Acesso do proprietário</span><ThemeControl compact cycle /><button type="button" className="oc-icon-button" aria-label={`Central de alertas administrativos${data ? `, ${pending.length} pendências` : ""}`} onClick={() => setModal("alerts")}><OwnerTabIcon tab="decisions" />{pending.length > 0 && <i className="oc-notification-dot" />}</button><PilotNotificationCenter /><span id="global-editor-toolbar-slot" className="global-editor-toolbar-slot" aria-label="Editor de aparência" /></header>
-    <div className="oc-main"><section id="owner-console-content" className="owner-workspace oc-content" tabIndex={-1}>{children}</section></div>
+    <div className="oc-main"><section ref={motionRoot} id="owner-console-content" className="owner-workspace oc-content" tabIndex={-1}>{children}</section></div>
     <nav className="oc-mobile-tabs" aria-label="Navegação rápida">{(["overview", "decisions", "communities", "performance"] as OwnerTab[]).map((id, i) => <button type="button" key={id} aria-current={tab === id ? "page" : undefined} onClick={() => select(id)}><OwnerTabIcon tab={id} /><span>{["Início", "Pendências", "Comunidades", "Saúde"][i]}</span></button>)}<button type="button" onClick={() => setModal("menu")}><ConsoleIcon name="menu" /><span>Mais</span></button></nav>
     <dialog ref={dialog} onKeyDown={handleCommandKeys} className={`oc-dialog oc-dialog-${modal || "closed"}`} aria-label={modal === "search" ? "Busca e comandos" : modal === "menu" ? "Menu do proprietário" : "Central de alertas"} onCancel={() => setModal(null)} onClick={event => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setModal(null); } }}>
       <header><h2>{modal === "search" ? "Busca e comandos" : modal === "menu" ? "Menu do proprietário" : "Central de alertas"}</h2><button type="button" className="oc-icon-button" aria-label="Fechar" onClick={() => setModal(null)}><ConsoleIcon name="close" /></button></header>

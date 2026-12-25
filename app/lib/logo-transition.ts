@@ -6,7 +6,7 @@ const RECOVERY_MS = 25000;
 // Module imports, tab skeletons and ordinary navigation keep local feedback.
 const LOADERS = '[data-vinkulo-loading], .vp-loading[aria-busy="true"], .vp-main[data-page-loading="true"]';
 // These only delay an already active arrival; they never start one on a normal tab.
-const READINESS = '[data-vinkulo-content-loading="true"], [data-page-loading="true"], .workspace-module-loading[aria-busy="true"], .owner-loading, .oc-loading, .people-loading, .gestao-loading, .event-skeleton-grid, .secretary-skeleton-hero, .request-care-skeleton, .network-loading, .editorial-loading, .statistics-loading, .platform-optimizer-loading, .cells-load-state[aria-busy="true"], .storage-load-state[aria-busy="true"], .central-dashboard[aria-busy="true"], .day-thread-main-v5[aria-busy="true"]';
+const READINESS = '[data-vinkulo-content-loading="true"], [data-page-loading="true"], .owner-loading, .oc-loading, .gestao-loading, .event-skeleton-grid, .secretary-skeleton-hero, .request-care-skeleton, .network-loading, .editorial-loading, .statistics-loading, .platform-optimizer-loading, .cells-load-state[aria-busy="true"], .storage-load-state[aria-busy="true"], .central-dashboard[aria-busy="true"], .day-thread-main-v5[aria-busy="true"]';
 
 export function mountLogoTransition(overlay: HTMLDivElement) {
   const root = document.documentElement;
