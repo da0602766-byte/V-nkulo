@@ -112,7 +112,7 @@
   .parking-redesign .gestao-report-form dl { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .parking-redesign *, .parking-redesign *::before, .parking-redesign *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .parking-redesign *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .parking-redesign *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *)))::before, .parking-redesign *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *)))::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
 /* Usability review: readable controls, explicit steps and compact mobile navigation. */
@@ -304,7 +304,7 @@
   .parking-record-person, .parking-record-actions { padding-inline: 14px; }
 }
 @keyframes parking-detail-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
-@media(prefers-reduced-motion:reduce) { .parking-record-detail-content, .parking-reservation-card, .parking-record-details summary::after { animation: none; transition: none; } }
+@media(prefers-reduced-motion:reduce) { .parking-record-detail-content:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .parking-reservation-card:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .parking-record-details summary:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *)))::after { animation: none; transition: none; } }
 /* Unified parking workspace: consistent surfaces and task-oriented hierarchy. */
 .parking-redesign { --parking-radius: 16px; }
 .parking-redesign .parking-page-hero, .parking-management .gestao-console-header, .parking-shift-workspace .gestao-operator-header { display: flex; align-items: center; gap: 16px; padding: 22px; border: 1px solid var(--pilot-line); border-radius: 18px; background: linear-gradient(110deg,var(--parking-soft),var(--parking-surface)); box-shadow: 0 4px 18px #21163707; }

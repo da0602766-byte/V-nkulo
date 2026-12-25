@@ -345,7 +345,7 @@ body:has(.owner-console dialog[open]) .global-feedback-launcher { visibility: hi
   .owner-console .oc-content .owner-audit-list summary { grid-template-columns: 28px minmax(0,1fr); }
   .owner-console .oc-content .owner-audit-list summary time { grid-column: 2; }
 }
-@media (prefers-reduced-motion: reduce) { .owner-console * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .owner-console *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
 
 /* P1: alvos de toque e leitura, preservando a composição do console. */
 .owner-console .oc-content { scroll-margin-top:calc(var(--oc-header-height) + 16px); }

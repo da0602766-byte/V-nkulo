@@ -6,22 +6,23 @@ import ts from 'typescript';
 import * as jsx from 'react/jsx-runtime';
 const read = path => readFileSync(new URL('../'+path, import.meta.url), 'utf8');
 const compile = path => ts.transpileModule(read(path), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
-function fixture({reduced=false,saver=false,slow=false,hidden=false,width=390}={}) {
-  const calls=[],listeners=new Map(), activeElement={}; const exports={};
+function fixture({reduced=false,saver=false,slow=false,hidden=false,width=390,preference="auto"}={}) {
+  const calls=[],listeners=new Map(),windowListeners=new Map(),activeElement={}; const exports={};
   const media={matches:reduced,addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
-  const doc={documentElement:{dataset:{dataSaver:String(saver),network:slow?'slow':'fast'}},visibilityState:hidden?'hidden':'visible',activeElement};
+  const doc={documentElement:{dataset:{dataSaver:String(saver),network:slow?'slow':'fast',vinkuloMotion:preference}},visibilityState:hidden?'hidden':'visible',activeElement};
   function element(opts={}) {
     const values=new Map(); return {opts,animate(){},contains:e=>false,closest:()=>opts.form?{}:null,getBoundingClientRect:()=>({width:160,height:80,bottom:80,top:opts.offscreen?2000:10}),getClientRects:()=>[{}],style:{getPropertyValue:k=>values.get(k)||'',setProperty:(k,v)=>values.set(k,v),removeProperty:k=>values.delete(k)},values};
   }
-  const window={matchMedia:()=>media,innerHeight:800,innerWidth:width,getComputedStyle:el=>({transform:el.opts.transform||'none',opacity:'1',position:'static'})};
+  const window={addEventListener:(name,fn)=>windowListeners.set(name,fn),removeEventListener:name=>windowListeners.delete(name),matchMedia:()=>media,innerHeight:800,innerWidth:width,getComputedStyle:el=>({transform:el.opts.transform||'none',opacity:'1',position:'static'})};
   function animate(el,frames,options) {const record={el,frames,options,stopped:false};calls.push(record);return {then(fn){record.finish=fn;},cancel(){record.stopped=true;}};}
-  vm.runInNewContext(compile('app/lib/internal-motion.ts'),{exports,document:doc,window,require:name=>name==='motion/mini'?{animate}:{useLayoutEffect(){}}});
+  const preferences={};vm.runInNewContext(compile('app/lib/motion-preference.ts'),{exports:preferences,document:doc,window});
+  vm.runInNewContext(compile('app/lib/internal-motion.ts'),{exports,document:doc,window,require:name=>name==='motion/mini'?{animate}:name==='./motion-preference'?preferences:{useLayoutEffect(){}}});
   const root=elements=>({isConnected:true,getClientRects:()=>[{}],querySelectorAll:()=>elements,querySelector:()=>null});
-  return {exports,calls,element,root,media,listeners};
+  return {exports,calls,element,root,media,listeners,windowListeners,doc};
 }
 test('card entrance animates at most six visible safe surfaces, without delaying navigation',()=>{
  const f=fixture();const surfaces=[f.element({form:true}),f.element({offscreen:true}),f.element({transform:'matrix(1, 0, 0, 1, 2, 2)'}),...Array.from({length:18},()=>f.element())];
- const stop=f.exports.animateInternalEntrance(f.root(surfaces));assert.equal(f.calls.length,6);assert.equal(f.calls[0].el,surfaces[3]);assert.equal(f.calls[0].options.duration,.43);assert.ok(f.calls.at(-1).options.delay<.2);stop();assert.ok(f.calls.every(c=>c.stopped));assert.equal(f.listeners.size,0);
+ const stop=f.exports.animateInternalEntrance(f.root(surfaces));assert.equal(f.calls.length,6);assert.equal(f.calls[0].el,surfaces[3]);assert.equal(f.calls[0].options.duration,.43);assert.ok(f.calls.at(-1).options.delay<.2);stop();assert.ok(f.calls.every(c=>c.stopped));assert.equal(f.listeners.size,0);assert.equal(f.windowListeners.size,0);
 });
 test('reduced motion, data saver, slow connections and hidden pages skip animation',()=>{
  for(const options of [{reduced:true},{saver:true},{slow:true},{hidden:true}]){const f=fixture(options);f.exports.animateInternalEntrance(f.root([f.element()]));assert.equal(f.calls.length,0);}
@@ -57,4 +58,24 @@ test('desktop equivalents cover sidebar badges, portal panels, menus and keyboar
  assert.match(read('app/components/visitors/PersonalVisitorApp.tsx'),/useInternalEntrance\(motionRoot/);
  assert.match(read('app/components/visitors/VisitorLoading.tsx'),/data-motion-skeleton/);
  const dashboard=read('app/components/PilotDashboard.tsx');assert.match(dashboard,/agendaAlerts > 0 && <b key=\{agendaAlerts\} className="pilot-sidebar-badge"/);assert.match(dashboard,/unreadNotifications\.pedidos > 0 && <b key=\{unreadNotifications\.pedidos\} className="pilot-sidebar-badge"/);
+});
+
+test('explicit full preference uses desktop animations even when OS and economy suppress auto',()=>{
+ const f=fixture({preference:'full',reduced:true,saver:true,slow:true,width:1905});
+ const stop=f.exports.animateInternalEntrance(f.root([f.element()]));assert.equal(f.calls.length,1);assert.equal(f.calls[0].options.duration,.48);
+ f.media.matches=true;f.listeners.get('change')();assert.equal(f.calls[0].stopped,false);
+ f.doc.documentElement.dataset.vinkuloMotion='reduced';f.windowListeners.get('vinkulo:motion-preference')();assert.equal(f.calls[0].stopped,true);stop();
+ const manual=fixture({preference:'reduced'});assert.equal(manual.exports.motionAllowed(),false);
+ const hidden=fixture({preference:'full',hidden:true});assert.equal(hidden.exports.motionAllowed(),false);
+});
+test('the device choice is explicit, bootstrap persisted, and CSS suppression excludes full premium surfaces only',()=>{
+ const css=read('app/internal-motion.css'),global=read('app/globals.css');
+ assert.match(css,/html:not\(\[data-vinkulo-motion="full"\]\)/);
+ assert.match(css,/html\[data-vinkulo-motion="reduced"\]/);
+ assert.match(global,/:where\(:not\(html\[data-vinkulo-motion="full"\] :is\(\[data-motion-experience="premium"\]/);
+ for(const f of ['app/owner-console.css','app/components/visitors/visitors-page.css','app/components/notification-center.css','app/private-chat.css'])assert.match(read(f),/data-vinkulo-motion="full"/);
+ assert.match(read('app/layout.tsx'),/THEME_BOOTSTRAP_SCRIPT \+ MOTION_BOOTSTRAP_SCRIPT/);
+ assert.match(read('app/components/PilotDashboard.tsx'),/<MotionActivationNotice \/>/);
+ const setting=read('app/components/MotionPreferenceControl.tsx');assert.match(setting,/Ativar animações intensas/);assert.match(setting,/value="reduced"/);
+ assert.match(read('app/lib/internal-motion.ts'),/addEventListener\(MOTION_EVENT, preferenceChanged\)/);
 });

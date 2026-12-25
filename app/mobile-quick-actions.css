@@ -463,26 +463,23 @@ html[data-theme="light"] .pilot-mobile-action-footer { border-top-color: rgba(75
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pilot-mobile-sheet:has(.pilot-mobile-actions-content),
-  .pilot-mobile-action-grid > button,
-  .pilot-mobile-action-grid > button > span,
-  .pilot-mobile-action-grid > button .pilot-mobile-action-illustration,
-  .pilot-mobile-action-grid > button .pilot-mobile-action-next {
+  .pilot-mobile-sheet:has(.pilot-mobile-actions-content):where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .pilot-mobile-action-grid > button:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .pilot-mobile-action-grid > button > span:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .pilot-mobile-action-grid > button .pilot-mobile-action-illustration:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .pilot-mobile-action-grid > button .pilot-mobile-action-next:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) {
     animation: none !important;
     transition: none !important;
   }
 
-  .pilot-mobile-action-grid > button { opacity: 1; transform: none; }
+  .pilot-mobile-action-grid > button:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { opacity: 1; transform: none; }
 }
 
 html[data-data-saver="true"] .pilot-mobile-sheet:has(.pilot-mobile-actions-content) {
-  animation: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
-html[data-data-saver="true"] .pilot-mobile-action-grid > button {
+html[data-data-saver="true"]:not([data-vinkulo-motion="full"]) .pilot-mobile-action-grid > button {
   animation: none !important;
   opacity: 1;
   transform: none;
 }
+
+html[data-data-saver="true"]:not([data-vinkulo-motion="full"]) .pilot-mobile-sheet:has(.pilot-mobile-actions-content) { animation:none!important; }

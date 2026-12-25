@@ -260,5 +260,5 @@ html[data-theme="dark"] [data-feed-dialog] :is(input, textarea, select) { backgr
   [data-feed-dialog] .composer-wide { grid-column: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .worship-feed *, [data-feed-design="worship"] .pilot-mobile-nav * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .worship-feed *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), [data-feed-design="worship"] .pilot-mobile-nav *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }

@@ -74,7 +74,7 @@ html body .notification-redesign .notification-device-permission { margin:0; pad
 @keyframes notification-bell-in { 25% { transform:rotate(12deg); } 50% { transform:rotate(-10deg); } 75% { transform:rotate(5deg); } }
 @keyframes notification-loading { to { background-position:-200% 0; } }
 @media(max-width:760px) { html:root body .pilot-notification-panel.notification-redesign { inset:0!important; width:calc(100vw * var(--vinkulo-ui-scale-inverse,1))!important; height:calc(100dvh * var(--vinkulo-ui-scale-inverse,1))!important; max-height:none!important; max-width:none!important; border-radius:0!important; border:0; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); animation:none; } .notification-redesign .notification-heading h2 { font-size:18px; } }
-@media(prefers-reduced-motion:reduce) { .notification-redesign,.notification-redesign *, .notification-redesign *::after { animation:none!important; transition:none!important; } }
+@media(prefers-reduced-motion:reduce) { .notification-redesign:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .notification-redesign *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .notification-redesign *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *)))::after { animation:none!important; transition:none!important; } }
 
 
 

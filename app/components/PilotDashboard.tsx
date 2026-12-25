@@ -30,6 +30,7 @@ import { initializeChatSounds, playChatSound } from "../lib/chat-sounds";
 import IncomingMessageToast, { type IncomingMessage } from "./IncomingMessageToast";
 import { incomingChatArrivals, type ChatArrivalConversation } from "../lib/chat-arrivals";
 import ThemeControl from "./ThemeControl";
+import MotionPreferenceControl, { MotionActivationNotice } from "./MotionPreferenceControl";
 import OfflineModeEntry from "./OfflineModeEntry";
 import WorkspaceErrorBoundary from "./WorkspaceErrorBoundary";
 import WorkspaceDeck from "./WorkspaceDeck";
@@ -212,6 +213,7 @@ function PersonalizationControls({
           <MagnifierIcon operation="plus" />
         </button>
       </div>
+      <MotionPreferenceControl />
     </div>
   );
 }
@@ -1419,6 +1421,7 @@ function PilotDashboardContent({
           }`}
           data-editor-key="conteudo-principal"
         >
+          <MotionActivationNotice />
           <WorkspaceDeck<View> active={visibleView} onNavigate={openView} allowed={[...allowedMenu.map(item => item.id), "conta", "inicio"]}>
           {(visibleView) => <WorkspaceErrorBoundary resetKey={`${active.comunidadeId}:${visibleView}`}>
           {!accessDeniedView && <WorkspaceOrientation area={visibleView} community={active.comunidadeNome} />}

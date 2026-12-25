@@ -257,7 +257,7 @@ html body :is(.people-person-button,.people-open-record,.person-record button,.w
   .record-checklist>.record-status { grid-column:2; justify-self:start; }
   .community-feed-redesign .worship-welcome h2 { font-size:26px; }
 }
-@media (prefers-reduced-motion:reduce) { html body .pilot-dashboard[data-ui-version="v2"] :is(.pilot-dashboard-layout,.pilot-sidebar,.pilot-sidebar-label,.worship-post) { transition:none !important; } html body .pilot-dashboard[data-ui-version="v2"] .pilot-navigation-drawer { animation:none !important; } }
+@media (prefers-reduced-motion:reduce) { html body .pilot-dashboard[data-ui-version="v2"] :is(.pilot-dashboard-layout,.pilot-sidebar,.pilot-sidebar-label,.worship-post):where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { transition:none !important; } html body .pilot-dashboard[data-ui-version="v2"] .pilot-navigation-drawer:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation:none !important; } }
 
 .request-care-v213 .request-contact-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 14px; border-radius: 14px; }
 .request-care-v213 .request-contact-panel > div:first-child { flex: 1 1 220px; }

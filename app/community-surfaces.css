@@ -170,4 +170,4 @@ html[data-theme] .pilot-dashboard[data-ui-version="v2"] .community-info-identity
   html[data-theme] .social-public-community[data-ui-version="v2"] .community-profile-quick-info > div { grid-template-columns: minmax(90px,.8fr) minmax(0,1.2fr); gap: 12px; }
   html[data-theme] .social-public-community[data-ui-version="v2"] .community-profile-quick-info :is(dt,dd) { font-size: 12px; line-height: 1.4; }
 }
-@media (prefers-reduced-motion: reduce) { .worship-feed .community-reaction-picker { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .worship-feed .community-reaction-picker:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation: none; } }

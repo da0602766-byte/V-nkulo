@@ -490,7 +490,7 @@
  .central-surface .central-toolbar input,.central-surface .central-toolbar select { font-size:16px; }
 }
 @media(max-width:360px) { .central-surface .central-quick-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media(prefers-reduced-motion:reduce) { .central-surface :is(.central-nav button,.central-quick-grid a,.central-action-row,.central-schedule-row) { transition:none; transform:none; } }
+@media(prefers-reduced-motion:reduce) { .central-surface :is(.central-nav button,.central-quick-grid a,.central-action-row,.central-schedule-row):where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { transition:none; transform:none; } }
 @media print { .central-surface :is(.central-navigation,.central-menu-toggle,.central-quick-panel,.central-welcome) { display:none!important; } }
 
 /* Vínkulo app experience: one visual hierarchy, purposeful colour and touch-first controls. */
@@ -660,7 +660,7 @@
  .central-surface .central-quick-grid a:last-child strong {font-size:10px}
 }
 @media(prefers-reduced-motion:reduce) {
- .central-surface :is(.central-nav button,.central-quick-grid a,.central-action-row,.central-schedule-row,.central-welcome-link,.central-hero-notice) {transition:none;transform:none}
+ .central-surface :is(.central-nav button,.central-quick-grid a,.central-action-row,.central-schedule-row,.central-welcome-link,.central-hero-notice):where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) {transition:none;transform:none}
 }
 @media print { .central-surface :is(.central-nav,.central-welcome,.central-menu-toggle,.central-quick-panel) {display:none!important} }
 @media (max-width:640px) {

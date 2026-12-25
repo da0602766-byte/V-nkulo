@@ -5090,7 +5090,7 @@ html[data-pilot-theme="escuro"] .pilot-dashboard[data-community-palette] {
   }
 }
 @media (prefers-reduced-motion:reduce) {
-  .pilot-loader,.event-skeleton-grid span,.ministry-skeleton span { animation:none; }
+  .pilot-loader:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .event-skeleton-grid span:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .ministry-skeleton span:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation:none; }
 }
 
 /* V4.5 — propriedade por comunidade e central de controles */
@@ -5815,9 +5815,8 @@ html[data-pilot-theme="escuro"] .pilot-dashboard[data-community-palette] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .feed-skeleton span,
-  .feed-image-placeholder { animation: none; }
-  .feed-responsive-image img { transition: none; }
+  .feed-skeleton span:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .feed-image-placeholder:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation: none; }
+  .feed-responsive-image img:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { transition: none; }
 }
 
 @media (max-width: 720px) {
@@ -12300,7 +12299,7 @@ html[data-pilot-theme="escuro"] .owner-audit-retention { border-color:#4f4482; b
 }
 
 @media (prefers-reduced-motion:reduce) {
-  .directory-community-profile { animation:none; }
+  .directory-community-profile:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation:none; }
 }
 
 /* V120 — uma única marca, cabeçalho inteligente e perfis públicos planos. */
@@ -12475,7 +12474,7 @@ html[data-pilot-theme="claro"] .social-public-community .community-profile-cover
 }
 
 @media(prefers-reduced-motion:reduce) {
-  [data-smart-scroll-header] { transition:none; }
+  [data-smart-scroll-header]:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { transition:none; }
 }
 
 /* V121 — alinhamento estrutural dos perfis públicos em qualquer comunidade. */
@@ -12827,10 +12826,8 @@ body:has([role="dialog"][aria-modal="true"]) > .global-feedback-launcher {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pilot-dashboard button,
-  .pilot-dashboard a { transition: none; }
-  .community-home-loading::before,
-  .community-feed-loading span { animation: none; }
+  .pilot-dashboard button:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .pilot-dashboard a:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { transition: none; }
+  .community-home-loading:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *)))::before, .community-feed-loading span:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation: none; }
 }
 
 /* V128 — composer e ações sociais com hierarquia semelhante ao Facebook. */
@@ -13009,7 +13006,7 @@ body:has([role="dialog"][aria-modal="true"]) > .global-feedback-launcher {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .community-feed-entry { box-shadow: none; }
+  .community-feed-entry:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { box-shadow: none; }
 }
 
 /* V130 — hierarquia da visão geral e ações no cabeçalho da publicação. */
@@ -14587,9 +14584,7 @@ html[data-pilot-theme="escuro"] {
 }
 
 @media (prefers-reduced-motion:reduce) {
-  :is(.pilot-dashboard,.owner-area,.social-public-community,.login-shell)[data-ui-version="v2"] *,
-  :is(.pilot-dashboard,.owner-area,.social-public-community,.login-shell)[data-ui-version="v2"] *::before,
-  :is(.pilot-dashboard,.owner-area,.social-public-community,.login-shell)[data-ui-version="v2"] *::after { scroll-behavior:auto!important; transition-duration:.01ms!important; animation-duration:.01ms!important; animation-iteration-count:1!important; }
+  :is(.pilot-dashboard,.owner-area,.social-public-community,.login-shell)[data-ui-version="v2"] *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), :is(.pilot-dashboard,.owner-area,.social-public-community,.login-shell)[data-ui-version="v2"] *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *)))::before, :is(.pilot-dashboard,.owner-area,.social-public-community,.login-shell)[data-ui-version="v2"] *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *)))::after { scroll-behavior:auto!important; transition-duration:.01ms!important; animation-duration:.01ms!important; animation-iteration-count:1!important; }
 }
 
 /* V2.1 — menu lateral recolhível e cabeçalho estável durante a rolagem. */
@@ -16528,8 +16523,8 @@ html[data-pilot-theme="escuro"] .owner-feedback-detail>aside { border-color:#4f4
   to { background-position: -200% 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .community-comments-skeleton > span { animation: none; }
-  .community-comments-toggle i { transition: none; }
+  .community-comments-skeleton > span:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation: none; }
+  .community-comments-toggle i:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { transition: none; }
 }
 
 .community-comment-form {
@@ -16734,9 +16729,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *)))::before, *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *)))::after {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -17941,8 +17934,8 @@ html[data-network="slow"] .pilot-dashboard,
 html[data-data-saver="true"] .pilot-dashboard {
   --pilot-shadow: 0 8px 22px color-mix(in srgb, var(--ink) 8%, transparent);
 }
-html[data-network="slow"] .pilot-dashboard *,
-html[data-data-saver="true"] .pilot-dashboard * {
+html[data-network="slow"]:not([data-vinkulo-motion="full"]) .pilot-dashboard *,
+html[data-data-saver="true"]:not([data-vinkulo-motion="full"]) .pilot-dashboard * {
   animation-duration: .01ms !important;
   transition-duration: .01ms !important;
   scroll-behavior: auto !important;
@@ -18464,9 +18457,7 @@ html[data-pilot-theme="escuro"] .pilot-dashboard[data-ui-version="v2"] .cell-det
   .parking-qr-result { min-height: 330px; margin: 10px; padding: 24px 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .day-thread-timeline .home-timeline-node,
-  .parking-qr-result-icon,
-  .parking-mobile-success.status-checkin > span {
+  .day-thread-timeline .home-timeline-node:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .parking-qr-result-icon:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .parking-mobile-success.status-checkin > span:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) {
     animation: none !important;
   }
 }
@@ -18738,8 +18729,8 @@ html[data-pilot-theme="escuro"] .pilot-dashboard[data-ui-version="v2"] .cell-det
 .google-return-mark.error path:nth-child(2) { animation-delay: .32s; }
 
 @media (prefers-reduced-motion: reduce) {
-  .google-return-mark { animation: none; }
-  .google-return-mark path { stroke-dashoffset: 0; animation: none; }
+  .google-return-mark:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation: none; }
+  .google-return-mark path:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { stroke-dashoffset: 0; animation: none; }
 }
 
 /* Pedidos V213 — uma base, duas experiências: acolhimento e operação. */
@@ -19021,8 +19012,8 @@ html[data-pilot-theme="escuro"] .request-care-status.tone-blue { background:#173
   .request-avatar-fallback,.request-mobile-list img { width:34px; height:34px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .request-care-skeleton span { animation:none; }
-  .request-primary-actions>button { transition:none; }
+  .request-care-skeleton span:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation:none; }
+  .request-primary-actions>button:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { transition:none; }
 }
 /* VÍNKULO — post-its pessoais de cuidado. A mesma superfície aparece em
    Visitantes e no Fio do dia, sem transformar uma lembrança privada em dado
@@ -19201,7 +19192,7 @@ html[data-pilot-theme="escuro"] .request-care-status.tone-blue { background:#173
   .relationship-head-v3 dt { line-height:1.2; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .relationship-priority-list-v3 > div > button,.home-rail-card-link { transition:none; }
+  .relationship-priority-list-v3 > div > button:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .home-rail-card-link:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { transition:none; }
 }
 
 /* V225 — coluna inicial organizada, com respiro e linhas clicáveis legíveis. */
@@ -19561,16 +19552,8 @@ html[data-pilot-theme="escuro"] .request-care-status.tone-blue { background:#173
 .pilot-message-shortcut b.is-arriving { animation: pilot-message-badge-pop .4s cubic-bezier(.2, .9, .3, 1.3) both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .private-chat-messages article.is-new,
-  .private-chat-messages article.is-new .private-chat-tick,
-  .private-chat-tick.is-updated,
-  .private-chat-messages article .private-chat-tick.pending,
-  .private-chat-tick.pending,
-  .message-arrival-toast,
-  .message-arrival-avatar,
-  .message-arrival-avatar > i,
-  .pilot-message-shortcut b.is-arriving { animation: none; }
-  .private-chat-thread form button.ready:active { transform: none; }
+  .private-chat-messages article.is-new:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .private-chat-messages article.is-new .private-chat-tick:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .private-chat-tick.is-updated:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .private-chat-messages article .private-chat-tick.pending:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .private-chat-tick.pending:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .message-arrival-toast:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .message-arrival-avatar:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .message-arrival-avatar > i:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .pilot-message-shortcut b.is-arriving:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation: none; }
+  .private-chat-thread form button.ready:active:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { transform: none; }
 }
 
 /* =====================================================================

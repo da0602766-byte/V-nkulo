@@ -147,7 +147,7 @@ html body .chat-dock .private-chat-thread>form { display:grid; border-top:1px so
   .chat-emoji-picker { max-height:180px; padding:6px 10px; }
 }
 @media(prefers-reduced-motion:reduce) {
-  html body .chat-dock,.chat-redesign *,.chat-redesign *:after { animation:none!important; transition:none!important; }
+  html body .chat-dock:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .chat-redesign *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .chat-redesign *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))):after { animation:none!important; transition:none!important; }
 }
 /* Keep the minimized bar above the dashboard navigation on tablets too. */
 @media(min-width:761px) and (max-width:900px) {
@@ -274,7 +274,7 @@ html[data-pilot-theme="escuro"] .incoming-message-card { background:#172338; }
  .chat-redesign .chat-emoji-grid { grid-template-columns:repeat(auto-fit,minmax(var(--chat-touch),1fr)); }
  .incoming-message-peek { top:calc(78px + env(safe-area-inset-top)); right:12px; bottom:auto; width:330px; }.incoming-message-dismiss { width:44px; height:44px; }.incoming-message-eyebrow { padding-right:32px; }
 }
-@media(prefers-reduced-motion:reduce) { .incoming-message-peek,.incoming-message-peek *,.chat-redesign .chat-emoji-art { animation:none!important; transition:none!important; } }
+@media(prefers-reduced-motion:reduce) { .incoming-message-peek:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .incoming-message-peek *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .chat-redesign .chat-emoji-art:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation:none!important; transition:none!important; } }
 .chat-redesign .private-chat-thread textarea { scrollbar-width:thin; scrollbar-color:#9aaec066 transparent; }
 .chat-redesign .private-chat-char-count { right:62px; bottom:-10px; padding:1px 5px; border-radius:5px; background:var(--pilot-surface-opaque,#fff); }
 /* Keep the presence dot above the circular photo, never clipped by its frame. */

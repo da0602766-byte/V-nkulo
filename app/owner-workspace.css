@@ -252,7 +252,7 @@ html[data-theme="dark"] .owner-area-v3 :is(.owner-v3-community-table .owner-v3-t
   .owner-v3-community-table > div:not(.owner-v3-table-head) { grid-template-columns: minmax(0,1fr) auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .owner-area-v3 *, .owner-area-v3 *::before, .owner-area-v3 *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+  .owner-area-v3 *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))), .owner-area-v3 *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *)))::before, .owner-area-v3 *:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *)))::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
 
 /* Sistema visual compartilhado por todas as áreas internas do proprietário. */

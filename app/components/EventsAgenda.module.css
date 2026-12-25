@@ -189,7 +189,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .intro { animation: none; transition: none; }
+  .intro:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation: none; transition: none; }
 }
 
 .workspace .directory { display: grid; gap: 16px; margin: 24px 0 16px; min-width: 0; }

@@ -30,6 +30,7 @@ import NativeNotificationSync from "./components/NativeNotificationSync";
 import GoogleNativeAuth from "./components/GoogleNativeAuth";
 import { TransientFeedbackViewport } from "./components/TransientFeedback";
 import MediaConnectionFeedback from "./components/MediaConnectionFeedback";
+import { MOTION_BOOTSTRAP_SCRIPT } from "./lib/motion-preference";
 import { THEME_BOOTSTRAP_SCRIPT } from "./lib/theme-preference";
 import { VINKULO_LOGO } from "./lib/brand-identity";
 import { LOGO_LOADING_BOOTSTRAP } from "./lib/logo-loading-state";
@@ -107,7 +108,7 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html:
-              THEME_BOOTSTRAP_SCRIPT + "try{const r=document.documentElement;const z=Number(localStorage.getItem('vinkulo:font-scale'));if(Number.isFinite(z)&&z>=.85&&z<=1.25){r.style.zoom=String(z);r.style.setProperty('--vinkulo-ui-scale',String(z));r.style.setProperty('--vinkulo-ui-scale-inverse',String(1/z));r.dataset.vinkuloScale=z>1?'ampliado':z<1?'reduzido':'normal'}const g=Number(localStorage.getItem('vinkulo:glass-opacity'));if(Number.isFinite(g)&&g>=55&&g<=88)r.style.setProperty('--vinkulo-glass-alpha',String(g/100));if(localStorage.getItem('vinkulo:data-saver')==='true')r.dataset.dataSaver='true'}catch{}",
+              THEME_BOOTSTRAP_SCRIPT + MOTION_BOOTSTRAP_SCRIPT + "try{const r=document.documentElement;const z=Number(localStorage.getItem('vinkulo:font-scale'));if(Number.isFinite(z)&&z>=.85&&z<=1.25){r.style.zoom=String(z);r.style.setProperty('--vinkulo-ui-scale',String(z));r.style.setProperty('--vinkulo-ui-scale-inverse',String(1/z));r.dataset.vinkuloScale=z>1?'ampliado':z<1?'reduzido':'normal'}const g=Number(localStorage.getItem('vinkulo:glass-opacity'));if(Number.isFinite(g)&&g>=55&&g<=88)r.style.setProperty('--vinkulo-glass-alpha',String(g/100));if(localStorage.getItem('vinkulo:data-saver')==='true')r.dataset.dataSaver='true'}catch{}",
           }}
         />
       </head>

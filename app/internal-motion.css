@@ -259,12 +259,30 @@
 @keyframes vm-dialog-in { from { translate:0 14px; scale:.95; opacity:.72; } to { translate:0 0; scale:1; opacity:1; } }
 @keyframes vm-priority-glow { 50% { opacity:.8; } }
 
-/* No motion for device preferences, bandwidth-saver or weak connection. Keep
-   the selected item and all controls available without visual delay. */
+/* Device choice affects only authenticated premium surfaces. The automatic
+   mode still respects accessibility and economy; a deliberate full choice
+   overrides motion suppression without changing image or network settings. */
 @media (prefers-reduced-motion:reduce) {
-  [data-motion-experience="premium"], [data-motion-experience="premium"] *, [data-motion-experience="premium"] *::before, [data-motion-experience="premium"] *::after, .internal-skeleton-visual::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
+  :where(html:not([data-vinkulo-motion="full"])) :is([data-motion-experience="premium"],[data-motion-experience="premium"] *), :where(html:not([data-vinkulo-motion="full"])) [data-motion-experience="premium"] *::before, :where(html:not([data-vinkulo-motion="full"])) [data-motion-experience="premium"] *::after, :where(html:not([data-vinkulo-motion="full"])) .internal-skeleton-visual::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
 }
-html[data-data-saver="true"] [data-motion-experience="premium"], html[data-data-saver="true"] [data-motion-experience="premium"] *, html[data-data-saver="true"] [data-motion-experience="premium"] *::before, html[data-data-saver="true"] [data-motion-experience="premium"] *::after,
-html[data-network="slow"] [data-motion-experience="premium"], html[data-network="slow"] [data-motion-experience="premium"] *, html[data-network="slow"] [data-motion-experience="premium"] *::before, html[data-network="slow"] [data-motion-experience="premium"] *::after,
-html:is([data-data-saver="true"],[data-network="slow"]) .internal-skeleton-visual::after { animation:none!important; transition:none!important; }
+html[data-vinkulo-motion="reduced"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *),
+html[data-vinkulo-motion="reduced"] [data-motion-experience="premium"] *::before,
+html[data-vinkulo-motion="reduced"] [data-motion-experience="premium"] *::after,
+html[data-vinkulo-motion="reduced"] .internal-skeleton-visual::after,
+html:not([data-vinkulo-motion="full"]):is([data-data-saver="true"],[data-network="slow"]) :is([data-motion-experience="premium"],[data-motion-experience="premium"] *),
+html:not([data-vinkulo-motion="full"]):is([data-data-saver="true"],[data-network="slow"]) [data-motion-experience="premium"] *::before,
+html:not([data-vinkulo-motion="full"]):is([data-data-saver="true"],[data-network="slow"]) [data-motion-experience="premium"] *::after,
+html:not([data-vinkulo-motion="full"]):is([data-data-saver="true"],[data-network="slow"]) .internal-skeleton-visual::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
 @media print { [data-motion-experience="premium"], [data-motion-experience="premium"] *, .internal-skeleton-visual::after { animation:none!important; transition:none!important; } }
+
+/* Compact, explicit preference. No change to the menu layout or permissions. */
+.vm-motion-setting { grid-column:1/-1; display:grid; gap:5px; min-width:0; }
+.vm-motion-setting > span { font-size:14px; font-weight:700; color:var(--vm-ink); }
+.vm-motion-setting > select { width:100%; min-width:0; min-height:44px; border:1px solid var(--vm-line); border-radius:10px; color:var(--vm-ink); background:var(--vm-surface); padding:7px 9px; font-size:16px; }
+.vm-motion-setting > small { color:var(--pilot-muted,var(--muted,#686375)); font-size:12px; line-height:1.35; }
+.vm-motion-notice { max-width:1080px; margin:0 auto 12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; padding:10px 13px; background:var(--vm-tint); color:var(--vm-ink); border:1px solid color-mix(in srgb,var(--vm-accent) 25%,var(--vm-line)); border-radius:13px; }
+.vm-motion-notice > span { display:grid; flex:1 1 160px; gap:3px; }
+.vm-motion-notice strong { font-size:14px; }
+.vm-motion-notice small { font-size:12px; color:var(--pilot-muted,var(--muted,#686375)); }
+.vm-motion-notice > button { border:1px solid var(--vm-accent); color:var(--vm-surface); background:var(--vm-deep); border-radius:9px; padding:8px 12px; min-height:44px; font-size:13px; font-weight:750; }
+@media(max-width:480px) { .vm-motion-notice>button {width:100%} }

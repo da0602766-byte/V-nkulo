@@ -2,6 +2,7 @@
 
 import { animate } from "motion/mini";
 import { useLayoutEffect, type RefObject } from "react";
+import { motionPreference, resolveMotion, MOTION_EVENT, SYSTEM_MOTION } from "./motion-preference";
 
 // Motion mini uses the browser's compositor. Restrict the effect to a few visible
 // surfaces: never animate an entire tree, a map, a live editor or hidden Activity.
@@ -22,14 +23,16 @@ const EASE: [number, number, number, number] = [.18, .85, .22, 1];
 export function motionAllowed() {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof window.matchMedia !== "function") return false;
   const root = document.documentElement;
-  return !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
-    root.dataset.dataSaver !== "true" && root.dataset.network !== "slow" && document.visibilityState !== "hidden";
+  return document.visibilityState !== "hidden" && resolveMotion(
+    motionPreference(), window.matchMedia(SYSTEM_MOTION).matches,
+    root.dataset.dataSaver === "true", root.dataset.network === "slow",
+  );
 }
 
 /** A brief, one-shot card reveal. It never delays navigation or fetching. */
 export function animateInternalEntrance(root: HTMLElement): () => void {
   if (!motionAllowed() || !root.isConnected || !root.getClientRects().length) return () => {};
-  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const media = window.matchMedia(SYSTEM_MOTION);
   const restores: Array<() => void> = [];
   const elements: HTMLElement[] = [];
   const desktop = window.innerWidth >= 821;
@@ -67,9 +70,16 @@ export function animateInternalEntrance(root: HTMLElement): () => void {
     } catch { restore(); /* The UI stays available without animation. */ }
   }
   function cancel() { for (const stop of restores.splice(0)) stop(); }
-  const reduce = () => { if (media.matches) cancel(); };
+  const reduce = () => { if (!motionAllowed()) cancel(); };
   media.addEventListener?.("change", reduce);
-  return () => { media.removeEventListener?.("change", reduce); cancel(); };
+  window.addEventListener(MOTION_EVENT, reduce);
+  window.addEventListener("vinkulo:network-mode", reduce);
+  return () => {
+    media.removeEventListener?.("change", reduce);
+    window.removeEventListener(MOTION_EVENT, reduce);
+    window.removeEventListener("vinkulo:network-mode", reduce);
+    cancel();
+  };
 }
 
 export function useInternalEntrance(root: RefObject<HTMLElement | null>, key: string) {
@@ -83,7 +93,9 @@ export function useInternalEntrance(root: RefObject<HTMLElement | null>, key: st
       observer = undefined;
       window.clearTimeout(deadline);
     };
-    const frame = requestAnimationFrame(() => {
+    const start = () => {
+      stop();
+      disposeObserver();
       const surface = root.current;
       if (!surface || !motionAllowed()) return;
       stop = animateInternalEntrance(surface);
@@ -100,7 +112,18 @@ export function useInternalEntrance(root: RefObject<HTMLElement | null>, key: st
       });
       observer.observe(surface, { childList: true, subtree: true });
       deadline = window.setTimeout(disposeObserver, 8000);
-    });
-    return () => { cancelAnimationFrame(frame); cancelAnimationFrame(readyFrame); disposeObserver(); stop(); };
+    };
+    const frame = requestAnimationFrame(start);
+    // Enabling effects from the notice immediately previews them on the current
+    // workspace without remounting the module or reloading any data.
+    const preferenceChanged = () => {
+      cancelAnimationFrame(readyFrame);
+      readyFrame = requestAnimationFrame(start);
+    };
+    window.addEventListener(MOTION_EVENT, preferenceChanged);
+    return () => {
+      window.removeEventListener(MOTION_EVENT, preferenceChanged);
+      cancelAnimationFrame(frame); cancelAnimationFrame(readyFrame); disposeObserver(); stop();
+    };
   }, [root, key]);
 }

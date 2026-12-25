@@ -27,4 +27,4 @@
 .ministry-design-open:hover{background:var(--pilot-surface-2);border-color:var(--pilot-purple)}
 .secretary-ministry-tile-wrap button:focus-visible{outline:3px solid var(--pilot-purple);outline-offset:3px}
 @media(max-width:600px){.secretary-catalog .secretary-ministry-catalog{grid-template-columns:minmax(0,min(100%,360px));justify-content:center}.ministry-design-cover{height:170px}}
-@media(prefers-reduced-motion:reduce){.secretary-catalog .secretary-ministry-tile-wrap{transition:none}.secretary-catalog .secretary-ministry-tile-wrap:hover{transform:none}}
+@media(prefers-reduced-motion:reduce){.secretary-catalog .secretary-ministry-tile-wrap:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))){transition:none}.secretary-catalog .secretary-ministry-tile-wrap:hover:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))){transform:none}}
