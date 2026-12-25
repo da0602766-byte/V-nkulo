@@ -28,7 +28,7 @@ export default function PrivateChatDock({ initialTargetUserId, onClose, onReadin
     else (dockRef.current?.querySelector<HTMLButtonElement>('.private-chat-thread button[aria-label="Minimizar conversas"]') || minimizeRef.current)?.focus();
   }, [minimized]);
   if (typeof document === "undefined") return null;
-  return createPortal(<div className="pilot-message-popover-backdrop chat-dock-layer">
+  return createPortal(<div className="pilot-message-popover-backdrop chat-dock-layer" data-motion-experience="premium">
     <section ref={dockRef} className={`pilot-message-popover chat-dock ${minimized ? "is-minimized" : ""}`} role={minimized ? "region" : "dialog"} aria-modal={mobile ? "true" : "false"} aria-label="Conversas privadas" onKeyDown={event => {
       if (event.key === "Escape" && !minimized) { event.stopPropagation(); if(mobile)onClose();else setMinimized(true); }
     }}>

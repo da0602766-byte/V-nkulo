@@ -391,7 +391,7 @@ export default function PilotNotificationCenter({
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
           <path d="M10 21h4" />
         </svg>
-        {unread > 0 && <b>{unread > 9 ? "9+" : unread}</b>}
+        {unread > 0 && <b key={unread}>{unread > 9 ? "9+" : unread}</b>}
       </button>
       {open && createPortal(
         <>
@@ -401,7 +401,7 @@ export default function PilotNotificationCenter({
             aria-label="Fechar notificações"
             onClick={() => setOpen(false)}
           />
-          <section ref={panelRef} style={panelTheme} tabIndex={-1} className="pilot-notification-panel notification-redesign" role="dialog" aria-modal="true" aria-label="Notificações">
+          <section ref={panelRef} style={panelTheme} tabIndex={-1} className="pilot-notification-panel notification-redesign" data-motion-experience="premium" role="dialog" aria-modal="true" aria-label="Notificações">
             <header>
               <div className="notification-heading"><span className="notification-brand"><NotificationIcon id="system" /></span><div><h2>{configuring ? "Preferências" : "Notificações"}</h2><p>{configuring ? "Do seu jeito, no seu ritmo" : unread ? `${unread} ${unread === 1 ? "novidade para você" : "novidades para você"}` : "Você está em dia"}</p></div></div>
               <div className="notification-panel-actions">

@@ -6,14 +6,14 @@ import ts from 'typescript';
 import * as jsx from 'react/jsx-runtime';
 const read = path => readFileSync(new URL('../'+path, import.meta.url), 'utf8');
 const compile = path => ts.transpileModule(read(path), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
-function fixture({reduced=false,saver=false,slow=false,hidden=false}={}) {
+function fixture({reduced=false,saver=false,slow=false,hidden=false,width=390}={}) {
   const calls=[],listeners=new Map(), activeElement={}; const exports={};
   const media={matches:reduced,addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
   const doc={documentElement:{dataset:{dataSaver:String(saver),network:slow?'slow':'fast'}},visibilityState:hidden?'hidden':'visible',activeElement};
   function element(opts={}) {
     const values=new Map(); return {opts,animate(){},contains:e=>false,closest:()=>opts.form?{}:null,getBoundingClientRect:()=>({width:160,height:80,bottom:80,top:opts.offscreen?2000:10}),getClientRects:()=>[{}],style:{getPropertyValue:k=>values.get(k)||'',setProperty:(k,v)=>values.set(k,v),removeProperty:k=>values.delete(k)},values};
   }
-  const window={matchMedia:()=>media,innerHeight:800,getComputedStyle:el=>({transform:el.opts.transform||'none',opacity:'1',position:'static'})};
+  const window={matchMedia:()=>media,innerHeight:800,innerWidth:width,getComputedStyle:el=>({transform:el.opts.transform||'none',opacity:'1',position:'static'})};
   function animate(el,frames,options) {const record={el,frames,options,stopped:false};calls.push(record);return {then(fn){record.finish=fn;},cancel(){record.stopped=true;}};}
   vm.runInNewContext(compile('app/lib/internal-motion.ts'),{exports,document:doc,window,require:name=>name==='motion/mini'?{animate}:{useLayoutEffect(){}}});
   const root=elements=>({isConnected:true,getClientRects:()=>[{}],querySelectorAll:()=>elements,querySelector:()=>null});
@@ -43,4 +43,18 @@ test('lazy data gets a second reveal only after its skeleton disappears, with bo
 
 test('protected route redirects remain synchronous; skeletons mount only inside the authenticated workspace',()=>{
  for(const p of ['app/painel/loading.tsx','app/proprietario/loading.tsx'])assert.equal(existsSync(new URL('../'+p,import.meta.url)),false);
+});
+
+test('large desktop screens get a more visible reveal with up to eight cards and bounded stagger',()=>{
+ const f=fixture({width:1440});const surfaces=Array.from({length:18},()=>f.element());const stop=f.exports.animateInternalEntrance(f.root(surfaces));assert.equal(f.calls.length,8);assert.equal(f.calls[0].options.duration,.48);assert.equal(f.calls[0].frames.transform[0],'translateY(23px) scale(.92)');assert.ok(f.calls.at(-1).options.delay<.25);stop();
+ const reduced=fixture({width:1440,reduced:true});reduced.exports.animateInternalEntrance(reduced.root([reduced.element()]));assert.equal(reduced.calls.length,0);
+});
+test('desktop equivalents cover sidebar badges, portal panels, menus and keyboard feedback without changing mobile dock',()=>{
+ const css=read('app/internal-motion.css');const desktop=css.slice(css.indexOf('@media (min-width:821px)'),css.indexOf('@keyframes vm-rail-in'));
+ for(const selector of ['.pilot-sidebar-badge','.pilot-sidebar-toggle','.pilot-user-popover','.pilot-notification-panel','.chat-dock','.secretary-tabs','.event-card-expanded',':focus-within'])assert.ok(desktop.includes(selector),selector);
+ assert.doesNotMatch(read('app/lib/internal-motion.ts'),/central-nav > button\[aria-current\]/);assert.match(css,/@media \(max-width:820px\)/);assert.match(css,/\.pilot-mobile-badge/);
+ for(const p of ['app/components/PilotNotificationCenter.tsx','app/components/PrivateChatDock.tsx','app/components/visitors/PersonalVisitorApp.tsx'])assert.match(read(p),/data-motion-experience="premium"/);
+ assert.match(read('app/components/visitors/PersonalVisitorApp.tsx'),/useInternalEntrance\(motionRoot/);
+ assert.match(read('app/components/visitors/VisitorLoading.tsx'),/data-motion-skeleton/);
+ const dashboard=read('app/components/PilotDashboard.tsx');assert.match(dashboard,/agendaAlerts > 0 && <b key=\{agendaAlerts\} className="pilot-sidebar-badge"/);assert.match(dashboard,/unreadNotifications\.pedidos > 0 && <b key=\{unreadNotifications\.pedidos\} className="pilot-sidebar-badge"/);
 });

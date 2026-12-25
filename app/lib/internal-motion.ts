@@ -7,15 +7,16 @@ import { useLayoutEffect, type RefObject } from "react";
 // surfaces: never animate an entire tree, a map, a live editor or hidden Activity.
 const SURFACES = [
   ".workspace-orientation", ".workspace-heading", ".central-welcome", ".central-page-heading",
-  ".central-action-row", ".central-section", ".central-notice-list > article", ".central-nav > button[aria-current]",
+  ".central-action-row", ".central-section", ".central-notice-list > article", ".central-quick-grid > a",
+  ".central-stat-cards > div",
   ".people-directory-row", ".people-metrics > article", ".leadership-metrics > *",
-  ".event-card", ".secretary-card:not(form)", ".ministry-card", ".cgestao-card",
-  ".request-care-card", ".parking-overview > *", ".parking-space-cards > article", ".gestao-card:not(form)", ".network-metrics > article",
-  ".worship-post", ".vp-page-header", ".vp-header", ".vp-stat", ".vp-list-card",
+  ".event-card", ".secretary-card:not(form)", ".secretary-ministry-tile-wrap", ".secretary-schedule-card", ".ministry-card", ".cgestao-card",
+  ".request-care-card", ".request-metric", ".request-my-list > button", ".parking-overview > *", ".parking-space-cards > article", ".gestao-card:not(form)", ".network-metrics > article",
+  ".worship-post", ".day-thread-head", ".day-thread-stats-v5 > *", ".day-thread-timeline > li",
+  ".vp-page-header", ".vp-header", ".vp-stat", ".vp-list-card", ".vp-person-card", ".vp-personal-heading", ".vp-personal-choices > article",
   ".oc-page-head", ".oc-status-rail > *", ".oc-panel", "[data-motion-card]",
   "[data-motion-skeleton]",
 ].join(",");
-const LIMIT = 6;
 const EASE: [number, number, number, number] = [.18, .85, .22, 1];
 
 export function motionAllowed() {
@@ -31,10 +32,13 @@ export function animateInternalEntrance(root: HTMLElement): () => void {
   const media = window.matchMedia("(prefers-reduced-motion: reduce)");
   const restores: Array<() => void> = [];
   const elements: HTMLElement[] = [];
+  const desktop = window.innerWidth >= 821;
+  // More cards fit above the fold on a PC, but motion is still bounded.
+  const limit = desktop ? 8 : 6;
   const candidates = root.querySelectorAll<HTMLElement>(SURFACES);
   // DOM order is the reading order. Don't touch more than a bounded number of
   // candidates even in very large member directories.
-  for (let i = 0; i < Math.min(candidates.length, 24) && elements.length < LIMIT; i++) {
+  for (let i = 0; i < Math.min(candidates.length, desktop ? 32 : 24) && elements.length < limit; i++) {
     const el = candidates[i];
     if (elements.some(parent => parent.contains(el)) || el.contains(document.activeElement) || el.closest("[hidden], [inert], dialog, [role=dialog], form") || typeof el.animate !== "function") continue;
     const rect = el.getBoundingClientRect();
@@ -56,7 +60,7 @@ export function animateInternalEntrance(root: HTMLElement): () => void {
       }
     };
     try {
-      const control = animate(el, { opacity: [.66, 1], transform: ["translateY(18px) scale(.94)", "none"] }, { duration: .43, delay: index * .035, ease: EASE });
+      const control = animate(el, { opacity: [desktop ? .52 : .66, 1], transform: [desktop ? "translateY(23px) scale(.92)" : "translateY(18px) scale(.94)", "none"] }, { duration: desktop ? .48 : .43, delay: index * (desktop ? .033 : .035), ease: EASE });
       let stopped = false;
       control.then(() => { if (!stopped) { stopped = true; restore(); } });
       restores.push(() => { if (!stopped) { stopped = true; control.cancel(); restore(); } });

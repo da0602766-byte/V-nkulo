@@ -1384,6 +1384,8 @@ function PilotDashboardContent({
                   >
                     <span className="pilot-sidebar-icon" aria-hidden="true"><MenuIcon id={item.key as MenuIconId} /></span>
                     <span className="pilot-sidebar-label">{item.label}</span>
+                    {item.id === "eventos" && agendaAlerts > 0 && <b key={agendaAlerts} className="pilot-sidebar-badge" aria-hidden="true">{Math.min(agendaAlerts, 99)}</b>}
+                    {item.id === "solicitacoes" && unreadNotifications.pedidos > 0 && <b key={unreadNotifications.pedidos} className="pilot-sidebar-badge" aria-hidden="true">{Math.min(unreadNotifications.pedidos, 99)}</b>}
                   </button>
                 ))}
               </section>

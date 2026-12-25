@@ -135,6 +135,93 @@
 [data-motion-experience="premium"] dialog[open] { animation:vm-dialog-in .3s var(--vm-ease) backwards; }
 [data-motion-experience="premium"] :is(button,a):focus-visible { outline:2px solid var(--vm-accent); outline-offset:3px; }
 
+/* The selected tab stays inside its rail on every viewport. */
+[data-motion-experience="premium"] :is(.central-nav,.central-secondary-nav) > button[aria-current="page"] {
+  animation:vm-nav-select .38s var(--vm-ease) backwards;
+}
+
+/* The same motion vocabulary applies to mouse and keyboard. Desktop replaces
+   the mobile drawer with its own rail, header actions and anchored panels. */
+@media (min-width:821px) {
+  .pilot-dashboard[data-motion-experience="premium"] .pilot-sidebar nav button.active::after {
+    animation:vm-rail-in .36s var(--vm-ease) both;
+    box-shadow:0 0 8px color-mix(in srgb,var(--vm-accent) 43%,transparent);
+  }
+  .pilot-dashboard[data-motion-experience="premium"][data-sidebar-collapsed="false"] .pilot-sidebar nav button:has(>.pilot-sidebar-badge) {
+    padding-inline-end:34px!important;
+  }
+  .pilot-dashboard[data-motion-experience="premium"] .pilot-sidebar-badge {
+    position:absolute; inset:3px 3px auto auto; min-width:18px; height:18px;
+    display:grid; place-items:center; padding:0 4px; font-size:10px;
+    line-height:1; font-variant-numeric:tabular-nums; color:white;
+    background:var(--vm-deep); border-radius:8px; pointer-events:none;
+    box-shadow:0 2px 8px color-mix(in srgb,var(--vm-accent) 33%,transparent);
+    animation:vm-badge-arrive .42s var(--vm-snap) both;
+  }
+  .pilot-dashboard[data-motion-experience="premium"][data-sidebar-collapsed="true"] .pilot-sidebar-badge {
+    inset:0 0 auto auto;
+  }
+  .pilot-dashboard[data-motion-experience="premium"] .pilot-sidebar-toggle>span {
+    display:inline-block; transition:scale .25s var(--vm-snap);
+  }
+  .pilot-dashboard[data-motion-experience="premium"] .pilot-sidebar-toggle:active>span { scale:.78; }
+  [data-motion-experience="premium"] :is(.pilot-command-search-trigger,.pilot-notification-trigger,.pilot-message-shortcut,.pilot-user-trigger,.pilot-sidebar-toggle,.oc-search-trigger,.oc-icon-button,.oc-collapse,.vp-menu-toggle) {
+    transition:scale .2s var(--vm-snap), translate .22s var(--vm-ease), box-shadow .22s,border-color .22s,background-color .22s;
+  }
+  [data-motion-experience="premium"] :is(.pilot-command-search-trigger,.pilot-notification-trigger,.pilot-message-shortcut,.pilot-user-trigger,.pilot-sidebar-toggle,.oc-search-trigger,.oc-icon-button,.oc-collapse,.vp-menu-toggle):not(:disabled):active { scale:.94; }
+  [data-motion-experience="premium"] :is(.pilot-notification-trigger>b,.oc-nav button>b,.oc-notification-dot) {
+    animation:vm-badge-arrive .42s var(--vm-snap) both;
+    box-shadow:0 2px 8px color-mix(in srgb,var(--vm-accent) 30%,transparent);
+  }
+  [data-motion-experience="premium"] :is(.pilot-user-menu[open]>.pilot-user-popover,.pilot-command-search,.community-info-dialog,.request-workflow-backdrop>section[role="dialog"],.pilot-user-community-switcher[open]>nav,.vp-context-options[open]>div,.vp-list-picker[open]>div) {
+    transform-origin:top right;
+    animation:vm-panel-expand .42s var(--vm-ease) backwards;
+  }
+  [data-motion-experience="premium"] :is(.pilot-user-menu[open]>.pilot-user-trigger,.pilot-notification-trigger[aria-expanded="true"]) {
+    box-shadow:0 0 0 2px color-mix(in srgb,var(--vm-accent) 26%,transparent),0 5px 16px color-mix(in srgb,var(--vm-accent) 20%,transparent);
+  }
+  .pilot-notification-panel[data-motion-experience="premium"] {
+    transform-origin:top right; animation:vm-panel-expand .42s var(--vm-ease) backwards;
+  }
+  .chat-dock-layer[data-motion-experience="premium"] .chat-dock {
+    transform-origin:bottom right; animation:vm-dock-expand .42s var(--vm-ease) backwards;
+  }
+  [data-motion-experience="premium"] :is(.secretary-tabs,.request-category-tabs,.day-thread-layers) > button:is([aria-current="page"],[aria-pressed="true"],[aria-selected="true"]) {
+    animation:vm-nav-select .38s var(--vm-ease) backwards;
+  }
+  [data-motion-experience="premium"] .event-card-details[open]>.event-card-expanded {
+    animation:vm-detail-expand .36s var(--vm-ease) backwards;
+  }
+  [data-motion-experience="premium"] :is(.central-quick-grid>a,.central-primary-action,.central-welcome-link,.central-action-row,.ministry-design-open,.request-my-list>button,.secretary-card-actions>button,.day-thread-register,.vp-person-card-actions>button) {
+    transition:transform .24s var(--vm-ease),translate .24s var(--vm-ease),scale .22s var(--vm-snap),box-shadow .24s,border-color .24s,background-color .24s;
+  }
+  [data-motion-experience="premium"] :is(.ministry-design-open,.request-my-list>button,.secretary-card-actions>button,.day-thread-register,.vp-person-card-actions>button):not(:disabled):active { scale:.95; }
+  [data-motion-experience="premium"] :is(.secretary-ministry-tile-wrap,.secretary-schedule-card,.central-stat-cards>div,.request-metric,.event-card,.vp-person-card,.vp-list-card,.oc-panel) {
+    transition:border-color .24s, box-shadow .24s;
+  }
+  [data-motion-experience="premium"] :is(.secretary-ministry-tile-wrap,.secretary-schedule-card,.central-stat-cards>div,.request-metric,.event-card,.vp-person-card,.vp-list-card,.oc-panel):focus-within {
+    border-color:color-mix(in srgb,var(--vm-accent) 35%,var(--vm-line));
+    box-shadow:0 5px 20px color-mix(in srgb,var(--vm-accent) 13%,transparent);
+  }
+  @media (hover:hover) and (pointer:fine) {
+    [data-motion-experience="premium"] :is(.pilot-command-search-trigger,.pilot-notification-trigger,.pilot-message-shortcut,.pilot-user-trigger,.oc-search-trigger,.oc-icon-button,.oc-collapse,.vp-menu-toggle):not(:disabled):hover {
+      translate:0 -2px;
+      box-shadow:0 4px 16px color-mix(in srgb,var(--vm-accent) 24%,transparent);
+    }
+    [data-motion-experience="premium"] :is(.ministry-design-open,.request-my-list>button,.secretary-card-actions>button,.day-thread-register,.vp-person-card-actions>button):not(:disabled):hover {
+      translate:0 -3px; box-shadow:0 5px 18px color-mix(in srgb,var(--vm-accent) 23%,transparent);
+    }
+    [data-motion-experience="premium"] :is(.secretary-ministry-tile-wrap,.secretary-schedule-card,.central-stat-cards>div,.request-metric,.event-card,.vp-person-card,.vp-list-card,.oc-panel):hover {
+      border-color:color-mix(in srgb,var(--vm-accent) 35%,var(--vm-line));
+      box-shadow:0 6px 22px color-mix(in srgb,var(--vm-accent) 15%,transparent);
+    }
+  }
+}
+@keyframes vm-rail-in { from { opacity:0; transform:scaleY(.25); } to { opacity:1; transform:scaleY(1); } }
+@keyframes vm-panel-expand { from { opacity:.45; translate:0 12px; scale:.93; } to { opacity:1; translate:0 0; scale:1; } }
+@keyframes vm-dock-expand { from { opacity:.45; translate:0 24px; scale:.94; } to { opacity:1; translate:0 0; scale:1; } }
+@keyframes vm-detail-expand { from { opacity:.5; translate:0 -8px; scale:.985; } to { opacity:1; translate:0 0; scale:1; } }
+
 /* Skeletons use a single compositor-driven shimmer over the decorative blocks. */
 .internal-skeleton {
   --sk-line:var(--pilot-line,var(--line,#e3ddeb));
@@ -175,9 +262,9 @@
 /* No motion for device preferences, bandwidth-saver or weak connection. Keep
    the selected item and all controls available without visual delay. */
 @media (prefers-reduced-motion:reduce) {
-  [data-motion-experience="premium"] *, [data-motion-experience="premium"] *::before, [data-motion-experience="premium"] *::after, .internal-skeleton-visual::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
+  [data-motion-experience="premium"], [data-motion-experience="premium"] *, [data-motion-experience="premium"] *::before, [data-motion-experience="premium"] *::after, .internal-skeleton-visual::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
 }
-html[data-data-saver="true"] [data-motion-experience="premium"] *, html[data-data-saver="true"] [data-motion-experience="premium"] *::before, html[data-data-saver="true"] [data-motion-experience="premium"] *::after,
-html[data-network="slow"] [data-motion-experience="premium"] *, html[data-network="slow"] [data-motion-experience="premium"] *::before, html[data-network="slow"] [data-motion-experience="premium"] *::after,
+html[data-data-saver="true"] [data-motion-experience="premium"], html[data-data-saver="true"] [data-motion-experience="premium"] *, html[data-data-saver="true"] [data-motion-experience="premium"] *::before, html[data-data-saver="true"] [data-motion-experience="premium"] *::after,
+html[data-network="slow"] [data-motion-experience="premium"], html[data-network="slow"] [data-motion-experience="premium"] *, html[data-network="slow"] [data-motion-experience="premium"] *::before, html[data-network="slow"] [data-motion-experience="premium"] *::after,
 html:is([data-data-saver="true"],[data-network="slow"]) .internal-skeleton-visual::after { animation:none!important; transition:none!important; }
-@media print { [data-motion-experience="premium"] *, .internal-skeleton-visual::after { animation:none!important; transition:none!important; } }
+@media print { [data-motion-experience="premium"], [data-motion-experience="premium"] *, .internal-skeleton-visual::after { animation:none!important; transition:none!important; } }
