@@ -656,7 +656,10 @@ public class MainActivity extends Activity {
 
     private void openGoogleAuthorization(String authorizationUrl) {
         Uri target = Uri.parse(authorizationUrl == null ? "" : authorizationUrl);
-        if (!"https".equalsIgnoreCase(target.getScheme()) || !GOOGLE_AUTH_HOST.equalsIgnoreCase(target.getHost())) {
+        if (!"https".equalsIgnoreCase(target.getScheme()) || !GOOGLE_AUTH_HOST.equalsIgnoreCase(target.getHost())
+                || target.getUserInfo() != null || (target.getPort() != -1 && target.getPort() != 443)
+                || !"/o/oauth2/v2/auth".equals(target.getPath())
+                || !(APP_URL + "/api/auth/google/callback").equals(target.getQueryParameter("redirect_uri"))) {
             Toast.makeText(this, "O endereço de autorização do Google não é válido.", Toast.LENGTH_LONG).show();
             return;
         }
