@@ -13,7 +13,7 @@ try {
   const releaseResponse = await downloads.request.get(base + '/downloads/android-release.json');
   assert.equal(releaseResponse.status(), 200);
   const release = (await releaseResponse.json()).homologation;
-  assert.equal(release.versionName, '1.24.1');
+  assert.equal(release.versionName, '1.24.2');
   const apk = await downloads.request.get(base + '/downloads/' + release.file);
   assert.equal(apk.status(), 200);
   const bytes = await apk.body();
@@ -21,7 +21,7 @@ try {
   assert.equal(createHash('sha256').update(bytes).digest('hex'), release.sha256);
   results.push('APK download matches the signed release artifact size and SHA-256');
   await downloads.close();
-  for (const version of ['1.23.0', '1.24.1']) {
+  for (const version of ['1.23.0', '1.24.1', '1.24.2']) {
     const context = await browser.newContext({viewport: {width: 390, height: 844}});
     await context.addInitScript(version => { window.VinkuloAndroid = {version}; }, version);
     const page = await context.newPage();
@@ -49,9 +49,9 @@ try {
     assert.ok(await page.locator('link[rel="icon"]').evaluateAll(icons => icons.some(icon => icon.href.endsWith('/icons/vinkulo-favicon-32-v3.png'))));
     assert.ok((await page.locator('link[rel="apple-touch-icon"]').getAttribute('href')).endsWith('/icons/vinkulo-apple-180-v3.png'));
     const notice = page.getByRole('complementary', { name: 'Atualização do aplicativo Android' });
-    if (version === '1.23.0') {
+    if (version !== '1.24.2') {
       await notice.waitFor();
-      assert.equal(await notice.getByRole('link', {name: 'Baixar atualização'}).getAttribute('href'), '/downloads/VINKULO_ANDROID_1.24.1_HOMOLOGACAO.apk');
+      assert.equal(await notice.getByRole('link', {name: 'Baixar atualização'}).getAttribute('href'), '/downloads/VINKULO_ANDROID_1.24.2_HOMOLOGACAO.apk');
       for (const width of [390, 768, 1864]) {
         await page.setViewportSize({width, height: 1000});
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -64,7 +64,7 @@ try {
       await notice.waitFor({state:'detached'});
     } else {
       assert.equal(await notice.count(), 0);
-      results.push('Android 1.24 does not request another icon update');
+      results.push('Android 1.24.2 does not request another update');
     }
     assert.deepEqual(errors, []);
     results.push('Manifest and browser icons are correct for Android ' + version);

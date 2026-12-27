@@ -1,11 +1,12 @@
-1.24.1: correção do acesso após a mudança de URL
+VÍNKULO — Android 1.24.2 para homologação
 
-Abra https://vinkulo.da0602766.chatgpt.site no navegador e baixe o APK 1.24.1.
-Instale por cima da versão atual, sem desinstalar, para preservar os dados locais.
-O aplicativo usa agora o novo endereço. Pode ser necessário entrar novamente.
-Atalhos instalados pelo navegador no domínio antigo devem ser recriados pelo novo site.
+Esta versão abre https://vinkulo.tech e solicita autorização do Google no navegador externo.
+Instale a atualização sobre a versão atual, sem desinstalar. Entre novamente se necessário.
+As contas e os arquivos do domínio anterior não são transferidos automaticamente.
+Antes de mudar de domínio, preserve as cópias locais e confira os rascunhos pendentes.
+Para o PWA, instale o atalho pelo domínio novo e mantenha os dados anteriores até conferir a migração.
 
-VÍNKULO — ATUALIZAÇÃO ANDROID
+VÍNKULO — HISTÓRICO DE ATUALIZAÇÕES ANDROID
 
 1.24.0: ícone V no Android e na instalação PWA
 O APK usa o mesmo V colorido e transparente da plataforma, sem quadrado

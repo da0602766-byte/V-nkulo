@@ -178,13 +178,15 @@ export default function StoragePrivacyWorkspace() {
     setBusy(true);
     try {
       const response = await fetch("/api/storage/preferences", { method: "DELETE" });
-      const result = await response.json() as { error?: string };
+      const result = await response.json() as { error?: string; remoteRevoked?: boolean };
       if (!response.ok) throw new Error(result.error || "Não foi possível desconectar.");
       await load();
       setGoogleToast({
         variant: "success",
         title: "Google Drive desconectado",
-        detail: "O destino dos seus arquivos voltou para este aparelho.",
+        detail: result.remoteRevoked === false
+          ? "Acesso local removido. O Google não confirmou a revogação. Confira as conexões na sua Conta Google."
+          : "O destino dos seus arquivos voltou para este aparelho.",
       });
     } catch (error) {
       setGoogleToast({

@@ -95,7 +95,7 @@ export async function PATCH(request: Request) {
 export async function DELETE() {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sessão necessária." }, { status: 401 });
-  await disconnectGoogleDrive(user.id);
+  const remoteRevoked = await disconnectGoogleDrive(user.id);
   await getD1().prepare(
     `INSERT INTO storage_preferences
       (usuario_id, provider, auto_load_recent, auto_download_files, consented_at, updated_at)
@@ -103,6 +103,6 @@ export async function DELETE() {
      ON CONFLICT(usuario_id) DO UPDATE SET provider = 'LOCAL',
        auto_download_files = 0, updated_at = CURRENT_TIMESTAMP`,
   ).bind(user.id).run();
-  await auditAccess("GOOGLE_DRIVE_DISCONNECTED", user.id).catch(() => {});
-  return Response.json({ disconnected: true });
+  await auditAccess("GOOGLE_DRIVE_DISCONNECTED", user.id, { remoteRevoked }).catch(() => {});
+  return Response.json({ disconnected: true, remoteRevoked });
 }

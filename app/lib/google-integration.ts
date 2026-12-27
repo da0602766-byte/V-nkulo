@@ -216,20 +216,23 @@ export async function getGoogleConnection(userId: number) {
 
 export async function disconnectGoogleDrive(userId: number) {
   const connection = await getGoogleConnection(userId);
+  let remoteRevoked = !connection?.refresh_token_ciphertext;
   if (connection?.refresh_token_ciphertext && connection.refresh_token_iv) {
     const token = await decryptSecret(connection.refresh_token_ciphertext, connection.refresh_token_iv).catch(() => null);
-    if (token) await fetch("https://oauth2.googleapis.com/revoke", {
+    if (token) remoteRevoked = await fetch("https://oauth2.googleapis.com/revoke", {
       signal: AbortSignal.timeout(12_000),
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ token }),
-    }).catch(() => null);
+    }).then(response => response.ok).catch(() => false);
   }
-  await getD1().prepare(
+  const result = await getD1().prepare(
     `UPDATE google_connections SET refresh_token_ciphertext = NULL, refresh_token_iv = NULL,
       drive_enabled = 0, revoked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
      WHERE usuario_id = ? AND refresh_token_ciphertext IS ?`,
   ).bind(userId, connection?.refresh_token_ciphertext ?? null).run();
+  if (connection && !result.meta.changes) throw new Error("A conexão Google mudou. Atualize a página.");
+  return remoteRevoked;
 }
 
 export class DriveReconnectRequired extends Error {}

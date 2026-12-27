@@ -59,7 +59,8 @@ export async function syncFileToDrive(file: File, notify = true) {
   const form = new FormData();
   form.set("file", file);
   const response = await fetch("/api/storage/copies", { method: "PUT", body: form });
-  const result = await response.json() as { error?: string; reconnect?: boolean; alreadySaved?: boolean; id: string; hash: string };
+  if (response.status === 413) throw new Error("O servidor recusou o tamanho do arquivo. Use um arquivo de até 20 MB.");
+  const result = await response.json().catch(() => { throw new Error("O Drive não confirmou o envio. Confira a conexão e tente novamente."); }) as { error?: string; reconnect?: boolean; alreadySaved?: boolean; id: string; hash: string };
   if (!response.ok) throw Object.assign(new Error(result.error || "Não foi possível salvar no Drive."), { reconnect: result.reconnect });
   if (notify) window.dispatchEvent(new Event("vinkulo:files-changed"));
   return result;
