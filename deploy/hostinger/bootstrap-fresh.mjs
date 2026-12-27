@@ -82,7 +82,7 @@ export async function initializeFresh({root,name,email,cpf,password,domain,migra
 
 async function hidden(prompt){
   if(!process.stdin.isTTY)throw new Error('Interactive private terminal required');
-  process.stdout.write(prompt);process.stdin.setRawMode(true);process.stdin.resume();
+  process.stdout.write(prompt);process.stdin.setRawMode(true);
   return new Promise((resolve,reject)=>{
     let answer='';
     function cleanup(){process.stdin.off('data',read);process.stdin.setRawMode(false);process.stdin.pause();process.stdout.write('\n');}
@@ -95,6 +95,7 @@ async function hidden(prompt){
       }
     }
     process.stdin.on('data',read);
+    process.stdin.resume();
   });
 }
 async function cli(){
@@ -108,11 +109,38 @@ async function cli(){
     email=(await rl.question('E-mail do proprietário: ')).trim().toLowerCase();
     domain=(await rl.question('Domínio definitivo (sem https://): ')).trim().toLowerCase();
   }finally{rl.close();}
-  const cpf=(await hidden('CPF do proprietário (oculto): ')).replace(/\D/g,'');
-  const password=await hidden('Nova senha forte (oculta): ');
-  if(password!==await hidden('Confirme a senha (oculta): '))throw new Error('Password mismatch');
+  let cpf;
+  for(;;){
+    cpf=(await hidden('CPF do proprietário (oculto): ')).replace(/\D/g,'');
+    if(validCpf(cpf))break;
+    console.error('CPF inválido. Digite os 11 números do seu CPF novamente.');
+  }
+  let password;
+  for(;;){
+    password=await hidden('Nova senha forte (oculta; 12 ou mais caracteres, letras e número): ');
+    if(password.length<12||password.length>256||!/[A-Za-z]/.test(password)||!/\d/.test(password)){
+      console.error('Senha não atende aos requisitos. Tente outra senha.');
+      continue;
+    }
+    if(password===await hidden('Confirme a senha (oculta): '))break;
+    console.error('As senhas não coincidem. Digite a senha e a confirmação novamente.');
+  }
   const result=await initializeFresh({root:process.argv[3],name,email,cpf,password,domain,runtimeUid:process.getuid?.()===0?1000:null});
   console.log(JSON.stringify(result));
   console.log('Banco novo e configuração privada criados. Não foi aberto acesso público. Não envie os arquivos privados.');
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)cli().catch(()=>{console.error('Inicialização não concluída. Confira os dados digitados e se o destino é novo; não execute limpeza automática.');process.exitCode=1;});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)cli().catch(error=>{
+  // Only fixed, non-sensitive messages may be emitted in a terminal capture.
+  const messages=new Map([
+    ['Nome inválido','Nome inválido.'],
+    ['E-mail inválido','E-mail inválido.'],
+    ['CPF inválido','CPF inválido.'],
+    ['Senha precisa de 12 caracteres, letras e número','Senha fora dos requisitos.'],
+    ['Domínio inválido','Domínio inválido.'],
+    ['Cancelled','Instalação cancelada.'],
+    ['Use --fresh in a private interactive terminal','Use um console interativo privado.']
+  ]);
+  const codes={EEXIST:'O destino ou um arquivo de configuração já existe.',EACCES:'Permissão insuficiente na pasta de persistência.',EPERM:'Operação não permitida na pasta de persistência.',ENOENT:'Pasta ou arquivo necessário não encontrado.',ENOSPC:'Espaço em disco insuficiente.'};
+  console.error('Inicialização não concluída: '+(messages.get(error?.message)||codes[error?.code]||'Falha na inicialização ou verificação do banco. Não execute limpeza automática.'));
+  process.exitCode=1;
+});
