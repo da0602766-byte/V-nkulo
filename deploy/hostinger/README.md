@@ -23,8 +23,16 @@ O Sites e a branch main não precisam ser alterados para esta preparação.
    hash de esquema, índices, gatilhos e restrições. Integridade local não
    comprova completude: comparar independentemente com a origem. Não rodar
    em uma base ativa/WAL. Não registra valores pessoais.
-4. A restauração de R2 depende do formato real do inventário; não foi
-   implementado importador de formato presumido. A camada FileR2 espera
+4. A restauração de R2 depende do formato real do inventário. O importador
+   offline `import-r2.mjs` valida um manifesto normalizado com formato
+   `vinkulo-r2-export-v1`, `objectCount` e `objects` (cada item: `key`, `file`,
+   `size`, `sha256`, `httpMetadata`, `customMetadata`). A normalização da
+   exportação real deve ser feita somente após identificar seu formato.
+   O operador fornece a contagem esperada e o hash SHA-256 do manifesto
+   obtidos de origem confiável. O importador recusa sobrescrita, valida
+   bytes e metadados, deixa marcador de não aprovação e não acessa serviços
+   ativos. Uso: `node deploy/hostinger/import-r2.mjs MANIFESTO SHA256 CONTAGEM DIRETORIO_NOVO`.
+   A camada FileR2 espera
    um catálogo SQLite privado existente com tabela:
    `objects(object_key TEXT PRIMARY KEY, object_id TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, http_metadata TEXT NOT NULL, custom_metadata TEXT NOT NULL)`.
    Objetos são arquivos com identificadores UUID, metadados JSON e
