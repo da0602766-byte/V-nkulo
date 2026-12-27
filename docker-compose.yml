@@ -1,0 +1,37 @@
+# Production candidate. Do not deploy until data restoration and cutover are approved.
+name: vinkulo-producao
+services:
+  app:
+    image: vinkulo:hostinger-producao
+    build:
+      context: https://github.com/da0602766-byte/V-nkulo.git#hostinger-producao
+      dockerfile: Dockerfile
+    pull_policy: build
+    env_file:
+      - /srv/vinkulo-migracao/persistencia/producao.env
+    environment:
+      VINKULO_DATA_DIR: /data
+      NODE_ENV: production
+    ports:
+      - "127.0.0.1:4175:4175"
+    volumes:
+      - type: bind
+        source: /srv/vinkulo-migracao/persistencia/producao
+        target: /data
+        bind:
+          create_host_path: false
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "on-failure:3"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4175/__health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
