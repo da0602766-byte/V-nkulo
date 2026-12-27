@@ -1,0 +1,57 @@
+// Production-runtime candidate. Never creates a database, catalog or key.
+// Activation is explicitly blocked pending verified migration and cutover.
+import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { openExistingDatabase,SqliteD1 } from './sqlite-d1.mjs';
+import { FileR2 } from './file-r2.mjs';
+import { makeAssets } from './static-assets.mjs';
+import { createAppServer } from './http-server.mjs';
+
+const required=['AUTH_SECRET','GOOGLE_CREDENTIALS_SECRET','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','SYSTEM_OWNER_EMAIL','SYSTEM_OWNER_LOCKED_BEFORE','VAPID_PRIVATE_KEY','VAPID_PUBLIC_KEY','VAPID_SUBJECT'];
+async function main(){
+  const root=process.env.VINKULO_DATA_DIR;
+  if(!root||!root.startsWith('/'))throw new Error('Data directory required');
+  const approval=JSON.parse(await readFile(join(root,'production-approved.json'),'utf8'));
+  if(approval.format!=='vinkulo-hostinger-v1'||approval.approved!==true||!/^[a-f0-9]{64}$/.test(approval.schemaHash??'')||!/^[a-f0-9]{64}$/.test(approval.sourceSnapshotSha256??''))throw new Error('Migration approval missing');
+  for(const key of required)if(!process.env[key])throw new Error('Missing original configuration');
+  if(!process.env.VINKULO_PUBLIC_ORIGIN||!process.env.VINKULO_PROXY_KEY)throw new Error('Missing proxy configuration');
+  const dataPath=join(root,'db.sqlite'),catalogPath=join(root,'r2.sqlite'),objects=join(root,'objects');
+  if(!(await stat(objects)).isDirectory())throw new Error('Missing objects');
+  const db=openExistingDatabase(dataPath);
+  const schema=db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name").all();
+  const schemaHash=createHash('sha256').update(JSON.stringify(schema)).digest('hex');
+  if(schemaHash!==approval.schemaHash)throw new Error('Schema approval mismatch');
+  if(db.prepare('PRAGMA foreign_key_check').all().length)throw new Error('Foreign key check failed');
+  if(!['usuarios','comunidades','usuario_comunidades','configuracoes'].every(n=>schema.some(x=>x.type==='table'&&x.name===n)))throw new Error('Required tables absent');
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL');
+  const bucket=FileR2.open(catalogPath,objects);
+  bucket.catalog.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL');
+  const worker=(await import('../../dist/server/index.js')).default;
+  const sharp=(await import('sharp')).default;
+  const assets=await makeAssets(fileURLToPath(new URL('../../dist/client/',import.meta.url)));
+  const ims={input(stream){return{transform({width}){return{output({format,quality}){return{async response(){
+    const types={'image/webp':'webp','image/avif':'avif','image/jpeg':'jpeg'};
+    if(!types[format])throw new Error('Unsupported image format');
+    const input=Buffer.from(await new Response(stream).arrayBuffer());
+    let transformer=sharp(input,{limitInputPixels:40_000_000});
+    if(width)transformer=transformer.resize({width,withoutEnlargement:true});
+    const result=await transformer.toFormat(types[format],{quality}).toBuffer();
+    return new Response(result,{headers:{'Content-Type':format}});
+  }}}}}}}};
+  const env={...Object.fromEntries(required.map(k=>[k,process.env[k]])),DB:new SqliteD1(db),BUCKET:bucket,ASSETS:{fetch:async(req)=>(await assets(req))??new Response('',{status:404})},IMAGES:ims};
+  const {server,scheduled,background}=createAppServer({worker,env,publicOrigin:process.env.VINKULO_PUBLIC_ORIGIN,proxyKey:process.env.VINKULO_PROXY_KEY,assets});
+  let running=false;
+  const timer=setInterval(async()=>{if(running)return;running=true;try{await scheduled();}finally{running=false;}},5*60*1000);
+  timer.unref();
+  server.listen(4175,'0.0.0.0',()=>console.log('Vínkulo production runtime listening inside container'));
+  let stopping=false;
+  async function stop(){
+    if(stopping)return;stopping=true;clearInterval(timer);
+    server.close(async()=>{await Promise.allSettled([...background]);bucket.catalog.close();db.close();process.exit(0);});
+    setTimeout(()=>process.exit(1),30000).unref();
+  }
+  process.on('SIGTERM',stop);process.on('SIGINT',stop);
+}
+main().catch(()=>{console.error('Production startup blocked: verified migration, database, object catalog, original secrets and proxy configuration are required.');process.exitCode=1;});
