@@ -1,0 +1,23 @@
+# Private validation only. Do not import real production data here.
+# The independent service does not replace vinkulo-preview or vinkulo-teste.
+name: vinkulo-homologacao-github
+services:
+  app:
+    image: vinkulo:hostinger-homologacao
+    build:
+      context: https://github.com/da0602766-byte/V-nkulo.git#hostinger-homologacao
+      dockerfile: Dockerfile
+    pull_policy: build
+    ports:
+      - "127.0.0.1:4174:4173"
+    volumes:
+      - homologacao-state:/app/.wrangler/state
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+volumes:
+  homologacao-state:
