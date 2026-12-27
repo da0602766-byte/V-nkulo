@@ -1,5 +1,5 @@
 // Production-runtime candidate. Never creates a database, catalog or key.
-// Activation is explicitly blocked pending verified migration and cutover.
+// Activation requires a verified migration or an explicit fresh installation.
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,8 +14,11 @@ async function main(){
   const root=process.env.VINKULO_DATA_DIR;
   if(!root||!root.startsWith('/'))throw new Error('Data directory required');
   const approval=JSON.parse(await readFile(join(root,'production-approved.json'),'utf8'));
-  if(approval.format!=='vinkulo-hostinger-v1'||approval.approved!==true||!/^[a-f0-9]{64}$/.test(approval.schemaHash??'')||!/^[a-f0-9]{64}$/.test(approval.sourceSnapshotSha256??''))throw new Error('Migration approval missing');
-  for(const key of required)if(!process.env[key])throw new Error('Missing original configuration');
+  const fresh=approval.format==='vinkulo-hostinger-fresh-v1';
+  if(approval.approved!==true||!/^[a-f0-9]{64}$/.test(approval.schemaHash??'')||(!fresh&&(approval.format!=='vinkulo-hostinger-v1'||!/^[a-f0-9]{64}$/.test(approval.sourceSnapshotSha256??''))))throw new Error('Installation approval missing');
+  const keys=fresh?required.filter(k=>!['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET'].includes(k)):required;
+  for(const key of keys)if(!process.env[key])throw new Error('Missing configuration');
+  if(Boolean(process.env.GOOGLE_CLIENT_ID)!==Boolean(process.env.GOOGLE_CLIENT_SECRET))throw new Error('Incomplete Google integration configuration');
   if(!process.env.VINKULO_PUBLIC_ORIGIN||!process.env.VINKULO_PROXY_KEY)throw new Error('Missing proxy configuration');
   const dataPath=join(root,'db.sqlite'),catalogPath=join(root,'r2.sqlite'),objects=join(root,'objects');
   if(!(await stat(objects)).isDirectory())throw new Error('Missing objects');
@@ -25,6 +28,10 @@ async function main(){
   if(schemaHash!==approval.schemaHash)throw new Error('Schema approval mismatch');
   if(db.prepare('PRAGMA foreign_key_check').all().length)throw new Error('Foreign key check failed');
   if(!['usuarios','comunidades','usuario_comunidades','configuracoes'].every(n=>schema.some(x=>x.type==='table'&&x.name===n)))throw new Error('Required tables absent');
+  if(fresh){
+    const owner=db.prepare('SELECT u.email,u.ativo,u.criado_em,u.senha_hash,u.senha_salt,i.cpf_hash FROM usuarios u JOIN identidades_cpf i ON i.usuario_id=u.id WHERE u.id=?').get(approval.ownerId);
+    if(!owner||!owner.ativo||owner.email.toLowerCase()!==process.env.SYSTEM_OWNER_EMAIL.toLowerCase()||owner.criado_em!==approval.createdAt||Date.parse(owner.criado_em)>Date.parse(process.env.SYSTEM_OWNER_LOCKED_BEFORE)||!owner.senha_hash||!owner.senha_salt||!owner.cpf_hash)throw new Error('Invalid fresh owner installation');
+  }
   db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL');
   const bucket=FileR2.open(catalogPath,objects);
   bucket.catalog.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL');
@@ -40,7 +47,7 @@ async function main(){
     const result=await transformer.toFormat(types[format],{quality}).toBuffer();
     return new Response(result,{headers:{'Content-Type':format}});
   }}}}}}}};
-  const env={...Object.fromEntries(required.map(k=>[k,process.env[k]])),DB:new SqliteD1(db),BUCKET:bucket,ASSETS:{fetch:async(req)=>(await assets(req))??new Response('',{status:404})},IMAGES:ims};
+  const env={...Object.fromEntries(required.filter(k=>process.env[k]).map(k=>[k,process.env[k]])),DB:new SqliteD1(db),BUCKET:bucket,ASSETS:{fetch:async(req)=>(await assets(req))??new Response('',{status:404})},IMAGES:ims};
   const {server,scheduled,background}=createAppServer({worker,env,publicOrigin:process.env.VINKULO_PUBLIC_ORIGIN,proxyKey:process.env.VINKULO_PROXY_KEY,assets});
   let running=false;
   const timer=setInterval(async()=>{if(running)return;running=true;try{await scheduled();}finally{running=false;}},5*60*1000);
@@ -54,4 +61,4 @@ async function main(){
   }
   process.on('SIGTERM',stop);process.on('SIGINT',stop);
 }
-main().catch(()=>{console.error('Production startup blocked: verified migration, database, object catalog, original secrets and proxy configuration are required.');process.exitCode=1;});
+main().catch(()=>{console.error('Production startup blocked: verified installation, database, object catalog, secrets and proxy configuration are required.');process.exitCode=1;});
