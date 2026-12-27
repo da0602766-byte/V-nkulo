@@ -95,3 +95,16 @@ de teste na VPS; não declarar o candidato pronto. Em caso de falha não
 promover nem apontar DNS. Backups e rollback precisam abranger dados,
 não apenas código: nunca restaurar uma base anterior após novas gravações
 sem reconciliar as mudanças.
+
+## Instalação independente e limpa (alternativa à migração integral)
+
+Esta opção não restaura dados, credenciais nem objetos do ChatGPT Sites. A instância original permanece intacta. O proprietário é recriado com o mesmo e-mail/CPF informado privadamente pelo responsável e uma nova senha. As chaves são novas; integrações externas precisam ser reconfiguradas. Não há importação de usuários, comunidades ou sessões antigas.
+
+Na VPS, depois de confirmar que a pasta de persistência existe e que o destino `producao` é novo:
+
+```sh
+docker build -t vinkulo:hostinger-producao-candidato "https://github.com/da0602766-byte/V-nkulo.git#hostinger-producao"
+docker run --rm -it --network none --user 0:0 -v /srv/vinkulo-migracao/persistencia:/bootstrap --entrypoint node vinkulo:hostinger-producao-candidato deploy/hostinger/bootstrap-fresh.mjs --fresh /bootstrap
+```
+
+O provisionador solicita confirmação explícita, nome, e-mail, domínio e, de forma oculta, CPF e senha. Não repita o procedimento sobre um destino existente. Não apague diretórios em caso de erro. Não compartilhe `producao.env`, o arquivo de configuração do proxy, banco de dados ou outros arquivos privados. A instalação aplica migrations, remove exclusivamente as amostras presentes no banco recém-criado, verifica a integridade e insere o proprietário. Os parâmetros do proxy são gerados localmente; somente após validação da aplicação deve ser configurada a publicação HTTPS, com DNS do domínio escolhido. O Compose permanece restrito ao loopback para permitir validação segura antes de exposição pública. Após iniciar a aplicação, use atualizações manuais do Docker Manager mantendo o volume persistente; nunca execute o provisionador novamente durante um deploy.
