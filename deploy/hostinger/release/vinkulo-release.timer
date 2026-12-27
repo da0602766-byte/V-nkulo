@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for explicitly approved Vinkulo releases
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+AccuracySec=30s
+Unit=vinkulo-release.service
+
+[Install]
+WantedBy=timers.target
