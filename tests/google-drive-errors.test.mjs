@@ -8,7 +8,7 @@ async function load(path, dependencies={}, globals={}) {
   const exports={};
   const source=await readFile(new URL('../'+path,import.meta.url),'utf8');
   runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
-    {exports,Response,AbortSignal,TextEncoder,Uint8Array,crypto,require:key=>{assert.ok(key in dependencies,'Unexpected import '+key);return dependencies[key];},...globals});
+    {exports,URL,Response,AbortSignal,TextEncoder,Uint8Array,crypto,require:key=>{assert.ok(key in dependencies,'Unexpected import '+key);return dependencies[key];},...globals});
   return exports;
 }
 const errors=await load('app/lib/google-drive-errors.ts');
@@ -37,7 +37,7 @@ test('non-JSON Google responses remain safe and retryable',async()=>{
 test('both folder creation and multipart uploads preserve Google quota errors',async()=>{
   let full=true;const calls=[];
   const google=await load('app/lib/google-integration.ts',{
-    '../../db':{},'../../db/runtime-env':{},'./google-drive-errors':errors,
+    'jose':{createRemoteJWKSet:()=>({})},'../../db':{},'../../db/runtime-env':{},'./google-drive-errors':errors,
   },{fetch:async(url,init)=>{
     calls.push({url,init});
     if(full)return Response.json({error:{errors:[{reason:'storageQuotaExceeded'}]}},{status:403});

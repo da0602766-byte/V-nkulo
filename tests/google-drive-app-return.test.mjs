@@ -88,7 +88,7 @@ const flush=()=>new Promise(resolve=>setTimeout(resolve,10));
 test('native start uses app session and bridge; secret is absent from external URL',async()=>{
   const f=await clientFixture();await f.client.authorizeGoogle('/api/auth/google/start?purpose=drive&returnTo=%2Fpainel');
   const start=new URL(f.requests[0].url);assert.equal(start.searchParams.get('format'),'json');assert.equal(start.searchParams.get('channel'),'android');
-  const pairing=start.searchParams.get('pairing');assert.equal(pairing.length,64);assert.equal(f.opened.length,1);assert.ok(!f.opened[0].includes(pairing));assert.equal(f.navigations.length,0);
+  assert.equal(start.searchParams.has('pairing'),false);assert.equal(f.requests[0].init.method,'POST');const pairing=JSON.parse(f.requests[0].init.body).pairing;assert.equal(pairing.length,64);assert.equal(f.opened.length,1);assert.ok(!f.opened[0].includes(pairing));assert.equal(f.navigations.length,0);
 });
 test('native visitor request retains its scoped API and authorization metadata',async()=>{
   const f=await clientFixture();await f.client.authorizeGoogle('/api/pilot/visitantes/pessoal?usuario=7&comunidade=2',{action:'authorize'});
@@ -119,9 +119,10 @@ test('handoff completion rejects a different app session without consuming autho
   let consumed=0;let userId=8;
   const loadedModule=await load('app/api/auth/google/native/complete/route.ts',{
     '../../../../../lib/local-auth':{getSessionUser:async()=>({id:userId}),createSession:async()=>{throw Error('Drive cannot create login');}},
-    '../../../../../lib/google-native-handoff':{validGooglePairingSecret:()=>true,googlePairingHash:async()=> 'hash',readGoogleNativeHandoff:async()=>({purpose:'drive',completed_at:'done',completed_user_id:7,expires_at:new Date(Date.now()+60000).toISOString(),return_to:'/painel'}),consumeGoogleNativeHandoff:async()=>consumed++},
+    '../../../../../lib/google-native-handoff':{validGooglePairingSecret:()=>true,googlePairingHash:async()=> 'hash',readGoogleNativeHandoff:async()=>({purpose:'drive',completed_at:'done',completed_user_id:7,expires_at:new Date(Date.now()+60000).toISOString(),return_to:'/painel'}),consumeGoogleNativeHandoff:async()=>++consumed===1},
   });
   const request=()=>new Request('https://app.test/api/auth/google/native/complete',{method:'POST',body:JSON.stringify({pairing:'secret'})});
   assert.equal((await loadedModule.POST(request())).status,401);assert.equal(consumed,0);userId=7;
   assert.equal((await loadedModule.POST(request())).status,200);assert.equal(consumed,1);
+  assert.equal((await loadedModule.POST(request())).status,410);
 });

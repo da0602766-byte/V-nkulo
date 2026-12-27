@@ -31,8 +31,8 @@ export async function authorizeGoogle(endpoint: string, body?: Record<string, un
       if (body) body = { ...body, channel: "android", pairing: pending.pairing };
       else {
         url.searchParams.set("channel", "android");
-        url.searchParams.set("pairing", pending.pairing);
         url.searchParams.set("format", "json");
+        body = { pairing: pending.pairing };
       }
     }
     const response = await fetch(url.href, {

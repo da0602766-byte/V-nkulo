@@ -13,7 +13,7 @@ export function safeRelativeReturnPath(value: unknown, fallback = "/") {
   try {
     const url = new URL(candidate, "https://app.local");
     if (
-      url.origin !== "https://app.local" ||
+      url.origin !== "https://app.local" || url.pathname.startsWith("//") ||
       RESERVED_PATHS.has(url.pathname) ||
       url.pathname.startsWith("/api/")
     ) {

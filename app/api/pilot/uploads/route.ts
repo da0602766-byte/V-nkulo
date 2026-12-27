@@ -171,10 +171,7 @@ export async function POST(request: Request) {
     resourceId > 0
       ? resourceId
       : context?.comunidadeId;
-  if (personal) {
-    const accessToken = await getDriveAccessToken(user.id);
-    folderId = (await ensurePersonalDriveStorage(user.id, accessToken)).mediaFolderId;
-  } else {
+  if (!personal) {
     if (!targetCommunityId) {
       return Response.json({ error: "Selecione uma comunidade para guardar esta imagem." }, { status: 409 });
     }
@@ -193,6 +190,7 @@ export async function POST(request: Request) {
   }
   try {
     const accessToken = await getDriveAccessToken(driveOwnerId);
+    if (personal) folderId = (await ensurePersonalDriveStorage(user.id, accessToken)).mediaFolderId;
     const stored = await uploadDriveFile(accessToken, {
       name: `${purpose}-${crypto.randomUUID()}.${extension}`,
       type: file.type,
@@ -204,7 +202,9 @@ export async function POST(request: Request) {
         communityId: String(targetCommunityId || 0),
       },
     });
-    const scope = personal && purpose === "profile-photo" ? "profile" : "public";
+    const scope = isPlatformAsset ? "platform" : personal ? "profile"
+      : purpose === "member-registration-photo" ? `registration-${targetCommunityId}-${user.id}`
+      : `community-${targetCommunityId}`;
     const reference = await makeStorageReference(scope, driveOwnerId, stored.id);
     return Response.json({
       url: `/api/storage/media/${reference}`,

@@ -109,6 +109,7 @@ git --git-dir="$gitdir" merge-base --is-ancestor "$sha" refs/heads/production-so
 candidate="vinkulo:release-${sha:0:16}"
 docker build --pull -t "$candidate" "$REPO#$sha"
 new_id=$(docker image inspect --format '{{.Id}}' "$candidate")
+docker image inspect "$old_id" >/dev/null 2>&1 || { echo 'ROLLBACK_IMAGE_MISSING'; exit 26; }
 migration_digest(){
   docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint node "$1" -e '
     const fs=require("node:fs"),crypto=require("node:crypto"),path=require("node:path");
@@ -146,9 +147,7 @@ docker run --rm --network none --read-only --user 1000:1000 --cap-drop ALL --sec
 stage_container=$(docker run -d --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --env-file "$ENV" -e VINKULO_DATA_DIR=/data -e NODE_ENV=production -v "$stage:/data" "$new_id")
 stage_ready=0
 for _ in $(seq 1 60); do
-  if docker exec "$stage_container" node -e '
-    const origin=new URL(process.env.VINKULO_PUBLIC_ORIGIN);
-    Promise.all([fetch("http://127.0.0.1:4175/__health"),fetch("http://127.0.0.1:4175/",{headers:{Host:origin.host,"X-Vinkulo-Proxy-Key":process.env.VINKULO_PROXY_KEY,"X-Vinkulo-Client-IP":"127.0.0.1"}})]).then(r=>process.exit(r.every(x=>x.ok)?0:1)).catch(()=>process.exit(1));' >/dev/null 2>&1; then stage_ready=1;break; fi
+  if docker exec "$stage_container" node deploy/hostinger/drive-health.mjs >/dev/null 2>&1; then stage_ready=1;break; fi
   sleep 2
 done
 [[ "$stage_ready" == 1 ]] || { echo 'STAGE_FAILED: candidato não passou no teste com cópia dos dados.'; exit 1; }
@@ -161,6 +160,7 @@ docker tag "$new_id" "$IMAGE"
 wait_health
 newcid=$("${compose[@]}" ps -q app)
 [[ "$(docker inspect --format '{{.Image}}' "$newcid")" == "$new_id" ]]
+docker exec "$newcid" node deploy/hostinger/drive-health.mjs
 printf '%s\n' "$tag SUCCESS $sha" > "$STATE/status"
 printf '%s\n' "$sha" > "$STATE/deployed-commit"
 switched=0

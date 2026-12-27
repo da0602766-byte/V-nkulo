@@ -58,7 +58,7 @@ export async function savePreparedFile(file: File, source?: string) {
 export async function syncFileToDrive(file: File, notify = true) {
   const form = new FormData();
   form.set("file", file);
-  const response = await fetch("/api/storage/copies", { method: "POST", body: form });
+  const response = await fetch("/api/storage/copies", { method: "PUT", body: form });
   const result = await response.json() as { error?: string; reconnect?: boolean; alreadySaved?: boolean; id: string; hash: string };
   if (!response.ok) throw Object.assign(new Error(result.error || "Não foi possível salvar no Drive."), { reconnect: result.reconnect });
   if (notify) window.dispatchEvent(new Event("vinkulo:files-changed"));

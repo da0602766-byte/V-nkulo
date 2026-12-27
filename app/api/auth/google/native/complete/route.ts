@@ -29,12 +29,12 @@ export async function POST(request: Request) {
     if (!user || Number(user.id) !== handoff.completed_user_id) {
       return json({ status: "failed", error: "A sessão do aplicativo mudou. Entre novamente." }, 401);
     }
-    await consumeGoogleNativeHandoff(pairingHash);
+    if (!await consumeGoogleNativeHandoff(pairingHash)) return json({ status: "expired" }, 410);
     return json({ status: "complete", returnTo: handoff.return_to });
   }
 
+  if (!await consumeGoogleNativeHandoff(pairingHash)) return json({ status: "expired" }, 410);
   const session = await createSession(handoff.completed_user_id);
-  await consumeGoogleNativeHandoff(pairingHash);
   return attachSessionCookie(json({ status: "complete", returnTo: handoff.return_to }), session);
 }
 

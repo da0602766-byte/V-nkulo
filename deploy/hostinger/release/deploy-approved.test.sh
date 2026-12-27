@@ -37,7 +37,9 @@ run)
  else echo identical; fi ;;
 tag)
  if [[ "$3" == vinkulo:hostinger-producao ]]; then echo "$2" > "$MOCK/current"; fi ;;
-exec|rm) : ;;
+exec)
+ if [[ "$*" == *drive-health.mjs* && "${FAIL_DRIVE:-0}" == 1 && "$2" == mock-container ]]; then exit 1; fi ;;
+rm) : ;;
 *) exit 99 ;;
 esac
 SH
@@ -76,6 +78,13 @@ grep -q 'SUCCESS' "$root/base/deploy-state/status"
 echo sha256:old > "$MOCK/current"
 set +e
 TAG=vinkulo-prod-20261227-010002 FAIL_UP=1 bash "$root/test.sh" --run
+rc=$?
+set -e
+[[ "$rc" != 0 ]]
+grep -q ROLLED_BACK "$root/base/deploy-state/status"
+[[ "$(cat "$MOCK/current")" == sha256:old ]]
+set +e
+TAG=vinkulo-prod-20261227-010003 FAIL_DRIVE=1 bash "$root/test.sh" --run
 rc=$?
 set -e
 [[ "$rc" != 0 ]]

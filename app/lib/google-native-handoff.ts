@@ -32,11 +32,7 @@ export async function prepareGoogleNativeHandoff(input: {
   await db.prepare(
     `INSERT INTO google_native_handoffs
       (pairing_hash, purpose, requested_user_id, return_to, expires_at)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(pairing_hash) DO UPDATE SET purpose = excluded.purpose,
-       requested_user_id = excluded.requested_user_id, return_to = excluded.return_to,
-       completed_user_id = NULL, error_message = NULL, expires_at = excluded.expires_at,
-       completed_at = NULL, created_at = CURRENT_TIMESTAMP`,
+     VALUES (?, ?, ?, ?, ?)`,
   ).bind(input.pairingHash, input.purpose, input.requestedUserId, input.returnTo, expiresAt).run();
 }
 
@@ -63,5 +59,6 @@ export async function failGoogleNativeHandoff(pairingHash: string, message: stri
 }
 
 export async function consumeGoogleNativeHandoff(pairingHash: string) {
-  await getD1().prepare("DELETE FROM google_native_handoffs WHERE pairing_hash = ?").bind(pairingHash).run();
+  const result = await getD1().prepare("DELETE FROM google_native_handoffs WHERE pairing_hash = ?").bind(pairingHash).run();
+  return result.meta.changes === 1;
 }

@@ -42,7 +42,7 @@ export async function GET(request: Request) {
   }
   try {
     const tokens = await exchangeGoogleCode(code, url.origin);
-    const identity = await verifyGoogleIdentity(tokens.id_token!);
+    const identity = await verifyGoogleIdentity(tokens.id_token!, state.nonce);
     let userId = state.userId;
     if (state.purpose === "login") {
       let row = await getD1().prepare(
@@ -76,6 +76,9 @@ export async function GET(request: Request) {
       }
     }
     await saveGoogleConnection(userId, identity, tokens, state.purpose === "drive");
+    if (state.purpose === "drive") {
+      await auditAccess("GOOGLE_DRIVE_CONNECTED", userId, { channel: nativeHandoff ? "android" : "web" }).catch(() => {});
+    }
     if (identity.picture) {
       await getD1().prepare(
         "UPDATE usuarios SET foto_perfil = CASE WHEN foto_perfil IS NULL OR foto_perfil = '' THEN ? ELSE foto_perfil END, atualizado_em = CURRENT_TIMESTAMP WHERE id = ?",
@@ -122,14 +125,18 @@ export async function GET(request: Request) {
     const session = await createSession(userId);
     return clearStateCookie(attachSessionCookie(mutableRedirect(new URL(state.returnTo || "/painel", url.origin)), session));
   } catch (error) {
+    const detail = error instanceof Error ? error.message : "";
+    const message = /^(Use a mesma Conta Google|Esta Conta Google|Conecte ao Drive|Sua sessão mudou|Autorize o acesso aos arquivos|Novas contas exigem|Este cadastro está inativo|O Google não forneceu autorização contínua)/.test(detail)
+      ? detail : "Não foi possível confirmar a autorização do Google. Tente conectar novamente.";
+    if (state.purpose === "drive") await auditAccess("GOOGLE_DRIVE_CONNECT_FAILED", state.userId, {}, null, "ERRO").catch(() => {});
     if (nativeHandoff) {
-      await failGoogleNativeHandoff(state.pairingHash!, (error as Error).message);
-      return clearStateCookie(nativeReturn(url.origin, (error as Error).message));
+      await failGoogleNativeHandoff(state.pairingHash!, message);
+      return clearStateCookie(nativeReturn(url.origin, message));
     }
     return redirectWithError(
       url.origin,
       state.personalVisitors ? "/painel/visitantes?lista=pessoal" : state.visitorStorage ? "/painel/visitantes?section=armazenamento" : state.visitorSheets ? "/painel/visitantes?sheetSetup=error" : state.purpose === "drive" ? "/painel?view=conta" : "/login",
-      (error as Error).message,
+      message,
     );
   }
 }
@@ -142,7 +149,7 @@ function nativeReturn(origin: string, message = "") {
 
 function readCookie(header: string | null, name: string) {
   const item = String(header || "").split(";").map((value) => value.trim()).find((value) => value.startsWith(`${name}=`));
-  return item ? decodeURIComponent(item.slice(name.length + 1)) : "";
+  return item ? item.slice(name.length + 1) : "";
 }
 
 function clearStateCookie(response: Response) {

@@ -112,17 +112,18 @@ async function migrateMedia(
   let migrated = 0;
   const handled = new Map<string, string>();
   for (const candidate of candidates.slice(0, 40)) {
-    let replacement = handled.get(candidate.url);
+    const cacheKey = candidate.table + ":" + candidate.url;
+    let replacement = handled.get(cacheKey);
     if (!replacement) {
       replacement = await migrateLegacyAsset(candidate.url, {
         bucket,
         accessToken,
         folderId: mediaFolderId,
         driveOwnerId,
-        properties: { purpose: "legacy-migration", communityId: String(communityId) },
+        properties: { purpose: candidate.table === "cadastros_membros_temporarios" ? "registration-migration" : "legacy-migration", communityId: String(communityId) },
       });
       if (!replacement) continue;
-      handled.set(candidate.url, replacement);
+      handled.set(cacheKey, replacement);
     }
     if (!["publicacoes_piloto", "programacoes_editoriais", "ministerios_comunidade", "cadastros_membros_temporarios", "usuarios"].includes(candidate.table)) continue;
     if (!["imagem_url", "imagem_thumbnail_url", "banner_url", "foto_url", "foto_perfil"].includes(candidate.column)) continue;
@@ -346,7 +347,10 @@ async function migrateLegacyAsset(value: string, target: MigrationTarget) {
     parentId: target.folderId,
     properties: target.properties,
   });
-  return `/api/storage/media/${await makeStorageReference("public", target.driveOwnerId, stored.id)}`;
+  const community = target.properties.communityId;
+  const scope = !community ? "platform" : target.properties.purpose === "registration-migration"
+    ? `registration-${community}-0` : `community-${community}`;
+  return `/api/storage/media/${await makeStorageReference(scope, target.driveOwnerId, stored.id)}`;
 }
 
 function legacyAssetsInText(content: string) {

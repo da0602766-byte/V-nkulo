@@ -31,3 +31,6 @@ coverage
 npm-debug.log*
 production-approved.json
 **/production-approved.json
+**/client_secret*.json
+**/*.env
+**/*.env.*

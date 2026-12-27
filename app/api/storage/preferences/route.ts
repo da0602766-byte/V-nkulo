@@ -1,3 +1,4 @@
+import { auditAccess } from "../../../lib/access-security";
 import { getD1 } from "../../../../db";
 import { getSessionUser } from "../../../lib/local-auth";
 import {
@@ -102,5 +103,6 @@ export async function DELETE() {
      ON CONFLICT(usuario_id) DO UPDATE SET provider = 'LOCAL',
        auto_download_files = 0, updated_at = CURRENT_TIMESTAMP`,
   ).bind(user.id).run();
+  await auditAccess("GOOGLE_DRIVE_DISCONNECTED", user.id).catch(() => {});
   return Response.json({ disconnected: true });
 }

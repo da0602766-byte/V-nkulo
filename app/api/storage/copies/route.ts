@@ -5,6 +5,12 @@ import { copyFileToDrive } from "../../../lib/drive-file-copy";
 import { MAX_COPY_BYTES, safeFileName } from "../../../lib/file-copy";
 
 const noStore = { "Cache-Control": "no-store" };
+// PUT avoids vinext treating multipart POST as a Server Action (1 MiB).
+// POST remains available for older clients.
+export async function PUT(request: Request) {
+  return POST(request);
+}
+
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user?.ativo) return Response.json({ error: "Entre na sua conta para salvar no Drive." }, { status: 401 });
@@ -47,6 +53,8 @@ export async function GET(request: Request) {
     const files = rows.results.slice(0, 50);
     return Response.json({ files, connected: true, next: rows.results.length > 50 ? files.at(-1)?.hash : null }, { headers: noStore });
   } catch (error) {
-    return Response.json({ error: (error as Error).message || "Não foi possível carregar seus arquivos." }, { status: 503, headers: noStore });
+    const reconnect = error instanceof DriveReconnectRequired;
+    return Response.json({ error: reconnect ? error.message : "Não foi possível carregar seus arquivos.", reconnect },
+      { status: reconnect ? 409 : 503, headers: noStore });
   }
 }

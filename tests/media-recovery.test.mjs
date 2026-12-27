@@ -61,6 +61,7 @@ test("diagnóstico separa responsável pelo Drive, sessão ausente e falha trans
   class DriveReconnectRequired extends Error {}
   let user = { id: 12 }, failure = new DriveReconnectRequired("Reconnect"), downloads = 0;
   const route = await load("app/api/storage/media/[token]/route.ts", {
+    "../../../../lib/drive-media-access": { authorizeDriveMedia: async () => { if (!user) return null; if (failure) throw failure; return "token"; } },
     "../../../../lib/google-integration": {
       DriveReconnectRequired,
       readStorageReference: async () => ({ ownerId: 12, scope: "profile", fileId: "file" }),
@@ -74,7 +75,8 @@ test("diagnóstico separa responsável pelo Drive, sessão ausente e falha trans
   user = { id: 20 };
   assert.equal((await check()).headers.get("X-Vinkulo-Media-Error"), "DRIVE_OWNER_RECONNECT");
   user = null;
-  assert.equal((await check()).headers.get("X-Vinkulo-Media-Error"), "DRIVE_OWNER_RECONNECT");
+  assert.equal((await check()).status, 404);
+  user = { id: 12 };
   failure = new Error("network timeout");
   const transient = await check();
   assert.equal(transient.status, 503);
@@ -90,6 +92,7 @@ test("onboarding usa consentimento persistido, não reaparece após escolha loca
     "../../../../db": { getD1: () => ({ prepare: sql => ({ bind: () => ({ first: async () => sql.includes("FROM storage_preferences") ? preference : null }) }) }) },
     "../../../lib/local-auth": { getSessionUser: async () => ({ id: 12 }) },
     "../../../lib/tenant": { getActiveTenantContext: async () => ({ context: { comunidadeId: 1 } }) },
+    "../../../lib/access-security": {},
     "../../../lib/google-integration": { getGoogleConnection: async () => null, googleIntegrationAvailable: () => true },
   });
   assert.equal((await (await route.GET()).json()).needsOnboarding, true);

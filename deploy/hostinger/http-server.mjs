@@ -12,11 +12,11 @@ function same(a,b){
   return x.length===y.length&&timingSafeEqual(x,y);
 }
 function fail(res,status){if(!res.headersSent){res.writeHead(status,{'Cache-Control':'no-store','Content-Type':'text/plain; charset=utf-8'});res.end('Solicitação indisponível.');}else res.destroy();}
-async function readBody(req){
+async function readBody(req,limit){
   let size=0;const chunks=[];
   for await(const chunk of req){
     size+=chunk.length;
-    if(size>MAX_BODY)throw Object.assign(new Error('limit'),{status:413});
+    if(size>limit)throw Object.assign(new Error('limit'),{status:413});
     chunks.push(chunk);
   }
   return Buffer.concat(chunks,size);
@@ -43,8 +43,9 @@ export function createAppServer({worker,env,publicOrigin,proxyKey,assets}) {
       headers.set('cf-connecting-ip',clientIp);
       headers.set('x-forwarded-proto','https');
       const length=Number(req.headers['content-length']??0);
-      if(!Number.isFinite(length)||length>MAX_BODY)return fail(res,413);
-      const body=['GET','HEAD'].includes(req.method)?undefined:await readBody(req);
+      const limit=url.pathname==='/api/storage/copies' ? 20*1024*1024+65536 : MAX_BODY;
+      if(!Number.isFinite(length)||length>limit)return fail(res,413);
+      const body=['GET','HEAD'].includes(req.method)?undefined:await readBody(req,limit);
       if(body!==undefined)headers.set('content-length',String(body.length));
       const request=new Request(url,{method:req.method,headers,...(body===undefined?{}:{body})});
       let response;

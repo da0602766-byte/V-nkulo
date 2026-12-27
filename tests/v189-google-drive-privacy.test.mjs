@@ -20,7 +20,9 @@ test("Conta Google preserva OAuth para contas existentes sem abrir cadastro púb
   assert.match(callback, /function mutableRedirect/);
   assert.doesNotMatch(callback, /Response\.redirect/);
   assert.match(integration, /accounts\.google\.com\/o\/oauth2\/v2\/auth/);
-  assert.match(integration, /oauth2\.googleapis\.com\/tokeninfo/);
+  assert.match(integration, /jwtVerify\(idToken, googleKeys/);
+  assert.match(integration, /body\.nonce !== nonce/);
+  assert.doesNotMatch(integration, /tokeninfo\?id_token/);
   assert.match(integration, /email_verified/);
   assert.match(integration, /AES-GCM/);
 });

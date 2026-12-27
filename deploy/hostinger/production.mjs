@@ -3,7 +3,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash } from 'node:crypto';
+import { approvedSchema } from './approved-schema.mjs';
 import { openExistingDatabase,SqliteD1 } from './sqlite-d1.mjs';
 import { FileR2 } from './file-r2.mjs';
 import { makeAssets } from './static-assets.mjs';
@@ -24,8 +24,7 @@ async function main(){
   if(!(await stat(objects)).isDirectory())throw new Error('Missing objects');
   const db=openExistingDatabase(dataPath);
   const schema=db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name").all();
-  const schemaHash=createHash('sha256').update(JSON.stringify(schema)).digest('hex');
-  if(schemaHash!==approval.schemaHash)throw new Error('Schema approval mismatch');
+  if(!approvedSchema(schema,approval.schemaHash))throw new Error('Schema approval mismatch');
   if(db.prepare('PRAGMA foreign_key_check').all().length)throw new Error('Foreign key check failed');
   if(!['usuarios','comunidades','usuario_comunidades','configuracoes'].every(n=>schema.some(x=>x.type==='table'&&x.name===n)))throw new Error('Required tables absent');
   if(fresh){

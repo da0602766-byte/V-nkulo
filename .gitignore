@@ -50,3 +50,8 @@ next-env.d.ts
 /outputs/
 /work/
 /.task-tools/
+
+# OAuth credentials and private Hostinger files
+client_secret*.json
+*.env
+*.env.private

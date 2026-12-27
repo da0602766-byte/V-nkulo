@@ -1,10 +1,11 @@
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import { getD1 } from "../../db";
 import { getRuntimeEnv } from "../../db/runtime-env";
 import { googleDriveWriteError } from "./google-drive-errors";
 
 const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
-const GOOGLE_TOKEN_INFO_ENDPOINT = "https://oauth2.googleapis.com/tokeninfo";
+const googleKeys = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
@@ -54,7 +55,8 @@ export async function createGoogleAuthorization(
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", [...BASE_SCOPES, ...(state.purpose === "drive" ? [DRIVE_SCOPE] : []), ...(state.visitorSheets ? ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive.metadata.readonly"] : [])].join(" "));
   url.searchParams.set("state", signedState);
-  url.searchParams.set("include_granted_scopes", "true");
+  url.searchParams.set("nonce", nonce);
+  if (state.visitorSheets) url.searchParams.set("include_granted_scopes", "true");
   if (state.purpose === "drive") {
     url.searchParams.set("prompt", "consent");
     url.searchParams.set("access_type", "offline");
@@ -63,13 +65,17 @@ export async function createGoogleAuthorization(
 }
 
 export async function readGoogleState(value: string): Promise<OAuthState | null> {
+  if (value.length > 8192 || value.split(".").length !== 2) return null;
   const [encoded, signature] = value.split(".");
   if (!encoded || !signature) return null;
   const expected = await hmac(encoded);
   if (!safeEqual(signature, expected)) return null;
   try {
     const parsed = JSON.parse(new TextDecoder().decode(fromBase64Url(encoded))) as OAuthState;
-    if (!parsed.nonce || !parsed.purpose || parsed.expiresAt <= Date.now()) return null;
+    if (!parsed.nonce || !["login", "drive"].includes(parsed.purpose) ||
+        !Number.isFinite(parsed.expiresAt) || parsed.expiresAt <= Date.now() ||
+        !parsed.returnTo.startsWith("/") || parsed.returnTo.startsWith("//") ||
+        new URL(parsed.returnTo, "https://app.local").origin !== "https://app.local") return null;
     return parsed;
   } catch {
     return null;
@@ -80,6 +86,7 @@ export async function exchangeGoogleCode(code: string, origin: string) {
   assertSecureOrigin(origin);
   const env = requireGoogleConfig();
   const response = await fetch(GOOGLE_TOKEN_ENDPOINT, {
+    signal: AbortSignal.timeout(20_000),
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
     body: new URLSearchParams({
@@ -98,30 +105,21 @@ export async function exchangeGoogleCode(code: string, origin: string) {
     error_description?: string;
   };
   if (!response.ok || !body.id_token) {
-    throw new Error(body.error_description || "O Google não confirmou a autorização.");
+    throw new Error("O Google não confirmou a autorização. Tente novamente.");
   }
   return body;
 }
 
-export async function verifyGoogleIdentity(idToken: string): Promise<GoogleIdentity> {
+export async function verifyGoogleIdentity(idToken: string, nonce: string): Promise<GoogleIdentity> {
   const env = requireGoogleConfig();
-  const response = await fetch(`${GOOGLE_TOKEN_INFO_ENDPOINT}?id_token=${encodeURIComponent(idToken)}`, {
-    headers: { Accept: "application/json" },
+  const { payload: body } = await jwtVerify(idToken, googleKeys, {
+    algorithms: ["RS256"],
+    issuer: ["accounts.google.com", "https://accounts.google.com"],
+    audience: env.clientId,
+    requiredClaims: ["exp", "iat", "sub", "nonce"],
   });
-  const body = await response.json() as Record<string, unknown>;
-  const issuer = String(body.iss || "");
-  const audience = String(body.aud || "");
-  const expiresAt = Number(body.exp || 0) * 1000;
-  const verified = body.email_verified === true || body.email_verified === "true";
-  if (
-    !response.ok ||
-    audience !== env.clientId ||
-    !["accounts.google.com", "https://accounts.google.com"].includes(issuer) ||
-    expiresAt <= Date.now() ||
-    !verified ||
-    !body.sub ||
-    !body.email
-  ) {
+  if (!nonce || body.nonce !== nonce || (body.azp && body.azp !== env.clientId) ||
+      body.email_verified !== true || !body.sub || typeof body.email !== "string" || !body.email) {
     throw new Error("A identidade retornada pelo Google não pôde ser validada.");
   }
   return {
@@ -140,9 +138,9 @@ export async function saveGoogleConnection(
   driveEnabled: boolean,
 ) {
   const existing = await getD1()
-    .prepare("SELECT refresh_token_ciphertext, refresh_token_iv, drive_enabled, scopes FROM google_connections WHERE usuario_id = ? LIMIT 1")
+    .prepare("SELECT google_sub, refresh_token_ciphertext, refresh_token_iv, drive_enabled, scopes FROM google_connections WHERE usuario_id = ? LIMIT 1")
     .bind(userId)
-    .first<{ refresh_token_ciphertext: string | null; refresh_token_iv: string | null; drive_enabled: number; scopes: string }>();
+    .first<{ google_sub: string; refresh_token_ciphertext: string | null; refresh_token_iv: string | null; drive_enabled: number; scopes: string }>();
   // google_sub tem índice único. Sem esta checagem o INSERT abaixo estoura a
   // restrição e devolve o erro cru do banco para a tela do usuário, porque o
   // ON CONFLICT só cobre usuario_id.
@@ -153,7 +151,19 @@ export async function saveGoogleConnection(
   if (linkedElsewhere) {
     throw new Error("Esta Conta Google já está vinculada a outro cadastro do Vínkulo.");
   }
-  const encrypted = tokens.refresh_token
+  if (existing && existing.google_sub !== identity.sub) {
+    throw new Error("Use a mesma Conta Google vinculada a este cadastro.");
+  }
+  // Login must never overwrite a Drive grant or undo a concurrent disconnect.
+  if (!driveEnabled && existing) {
+    await getD1().prepare("UPDATE google_connections SET google_email = ? WHERE usuario_id = ? AND google_sub = ?")
+      .bind(identity.email, userId, identity.sub).run();
+    return;
+  }
+  if (driveEnabled && !tokens.scope?.split(/\s+/).includes(DRIVE_SCOPE)) {
+    throw new DriveReconnectRequired("Autorize o acesso aos arquivos do Vínkulo no Google Drive e tente novamente.");
+  }
+  const encrypted = driveEnabled && tokens.refresh_token
     ? await encryptSecret(tokens.refresh_token)
     : existing?.refresh_token_ciphertext && existing.refresh_token_iv
       ? { ciphertext: existing.refresh_token_ciphertext, iv: existing.refresh_token_iv }
@@ -161,7 +171,7 @@ export async function saveGoogleConnection(
   if (driveEnabled && !encrypted) {
     throw new Error("O Google não forneceu autorização contínua para o Drive. Tente conectar novamente.");
   }
-  await getD1().prepare(
+  const saved = await getD1().prepare(
     `INSERT INTO google_connections
       (usuario_id, google_sub, google_email, refresh_token_ciphertext, refresh_token_iv,
        scopes, drive_enabled, connected_at, revoked_at, updated_at)
@@ -174,7 +184,8 @@ export async function saveGoogleConnection(
        scopes = excluded.scopes,
        drive_enabled = excluded.drive_enabled,
        revoked_at = NULL,
-       updated_at = CURRENT_TIMESTAMP`,
+       updated_at = CURRENT_TIMESTAMP
+     WHERE google_connections.google_sub = excluded.google_sub AND excluded.drive_enabled = 1`,
   ).bind(
     userId,
     identity.sub,
@@ -182,8 +193,9 @@ export async function saveGoogleConnection(
     encrypted?.ciphertext || null,
     encrypted?.iv || null,
     tokens.scope || existing?.scopes || BASE_SCOPES.join(" "),
-    driveEnabled || existing?.drive_enabled ? 1 : 0,
+    driveEnabled ? 1 : 0,
   ).run();
+  if (!saved.meta.changes) throw new Error("A conexão Google mudou. Atualize a página e tente novamente.");
 }
 
 export async function getGoogleConnection(userId: number) {
@@ -205,8 +217,9 @@ export async function getGoogleConnection(userId: number) {
 export async function disconnectGoogleDrive(userId: number) {
   const connection = await getGoogleConnection(userId);
   if (connection?.refresh_token_ciphertext && connection.refresh_token_iv) {
-    const token = await decryptSecret(connection.refresh_token_ciphertext, connection.refresh_token_iv);
-    await fetch("https://oauth2.googleapis.com/revoke", {
+    const token = await decryptSecret(connection.refresh_token_ciphertext, connection.refresh_token_iv).catch(() => null);
+    if (token) await fetch("https://oauth2.googleapis.com/revoke", {
+      signal: AbortSignal.timeout(12_000),
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ token }),
@@ -215,8 +228,8 @@ export async function disconnectGoogleDrive(userId: number) {
   await getD1().prepare(
     `UPDATE google_connections SET refresh_token_ciphertext = NULL, refresh_token_iv = NULL,
       drive_enabled = 0, revoked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-     WHERE usuario_id = ?`,
-  ).bind(userId).run();
+     WHERE usuario_id = ? AND refresh_token_ciphertext IS ?`,
+  ).bind(userId, connection?.refresh_token_ciphertext ?? null).run();
 }
 
 export class DriveReconnectRequired extends Error {}
@@ -233,7 +246,8 @@ export async function getDriveAccessToken(userId: number) {
     throw new DriveReconnectRequired("Conecte seu Google Drive antes de continuar.");
   }
   const env = requireGoogleConfig();
-  const refreshToken = await decryptSecret(connection.refresh_token_ciphertext, connection.refresh_token_iv);
+  const refreshToken = await decryptSecret(connection.refresh_token_ciphertext, connection.refresh_token_iv).catch(() => null);
+  if (!refreshToken) throw new DriveReconnectRequired("Não foi possível recuperar a autorização. Reconecte seu Google Drive.");
   const response = await fetch(GOOGLE_TOKEN_ENDPOINT, {
     signal: AbortSignal.timeout(20000),
     method: "POST",
@@ -259,11 +273,15 @@ export async function getDriveAccessToken(userId: number) {
         `UPDATE google_connections
          SET refresh_token_ciphertext = NULL, refresh_token_iv = NULL,
              drive_enabled = 0, revoked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-         WHERE usuario_id = ?`,
-      ).bind(userId).run();
+         WHERE usuario_id = ? AND refresh_token_ciphertext = ?`,
+      ).bind(userId, connection.refresh_token_ciphertext).run();
       throw new DriveReconnectRequired("A autorização do Google Drive expirou ou foi revogada. Conecte o Drive novamente para continuar.");
     }
-    throw new Error(body.error_description || "A autorização do Google Drive expirou.");
+    throw new Error("O Google Drive está temporariamente indisponível. Tente novamente em instantes.");
+  }
+  const current = await getGoogleConnection(userId);
+  if (!current?.drive_enabled || current.revoked_at || current.refresh_token_ciphertext !== connection.refresh_token_ciphertext) {
+    throw new DriveReconnectRequired("A conexão com o Google Drive mudou. Atualize a página.");
   }
   return body.access_token;
 }
@@ -334,6 +352,7 @@ export async function uploadDriveFile(
 
 export async function readDriveFile(accessToken: string, fileId: string) {
   const response = await fetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`, {
+    signal: AbortSignal.timeout(90_000),
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!response.ok) throw new Error("O arquivo não está mais disponível no Google Drive.");
@@ -385,6 +404,7 @@ export async function makeStorageReference(scope: string, ownerId: number, fileI
 }
 
 export async function readStorageReference(token: string) {
+  if (token.length > 2048 || token.split(".").length !== 2) return null;
   const [encoded, signature] = token.split(".");
   if (!encoded || !signature) return null;
   let payload = "";
@@ -392,7 +412,7 @@ export async function readStorageReference(token: string) {
   if (!safeEqual(signature, await hmac(payload))) return null;
   const [scope, owner, fileId] = payload.split(":");
   const ownerId = Number(owner);
-  return scope && Number.isInteger(ownerId) && ownerId > 0 && fileId
+  return scope && Number.isSafeInteger(ownerId) && ownerId > 0 && /^[\w-]+$/.test(fileId) && payload.split(":").length === 3
     ? { scope, ownerId, fileId }
     : null;
 }

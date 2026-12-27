@@ -7,7 +7,21 @@ import {
   validGooglePairingSecret,
 } from "../../../../lib/google-native-handoff";
 
+export async function POST(request: Request) {
+  const url = new URL(request.url);
+  if (request.headers.get("origin") !== url.origin || url.searchParams.get("channel") !== "android" ||
+      !request.headers.get("content-type")?.startsWith("application/json")) {
+    return new Response(null, { status: 403 });
+  }
+  const body = await request.json().catch(() => null);
+  return start(request, String(body?.pairing || ""));
+}
+
 export async function GET(request: Request) {
+  return start(request, "");
+}
+
+async function start(request: Request, pairingSecret: string) {
   const url = new URL(request.url);
   const purpose = url.searchParams.get("purpose") === "drive" ? "drive" : "login";
   const user = await getSessionUser();
@@ -22,7 +36,6 @@ export async function GET(request: Request) {
     purpose === "drive" ? "/painel?view=conta" : "/painel",
   );
   const androidChannel = url.searchParams.get("channel") === "android";
-  const pairingSecret = String(url.searchParams.get("pairing") || "");
   if (androidChannel && !validGooglePairingSecret(pairingSecret)) {
     return Response.json({ error: "Não foi possível preparar o retorno ao aplicativo." }, { status: 400 });
   }
@@ -57,8 +70,8 @@ export async function GET(request: Request) {
         "Cache-Control": "no-store",
       },
     });
-  } catch (error) {
-    const message = (error as Error).message;
+  } catch {
+    const message = "Não foi possível iniciar a conexão com o Google. Confira a configuração do Vínkulo e tente novamente.";
     if (androidChannel && url.searchParams.get("format") === "json") {
       return Response.json(
         { error: message },

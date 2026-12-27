@@ -204,6 +204,7 @@ function withSecurityHeaders(response: Response, pathname: string) {
     "max-age=31536000; includeSubDomains",
   );
   if (
+    pathname.startsWith("/api/auth/google/") || pathname.startsWith("/api/storage/") ||
     pathname.startsWith("/convite/") ||
     pathname.startsWith("/escala/") ||
     pathname.startsWith("/redefinir-senha") || pathname.startsWith("/contratacao/") || pathname.startsWith("/cadastro-membro/")
@@ -246,6 +247,7 @@ function validateApiRequest(request: Request, url: URL) {
   }
   const contentLength = Number(request.headers.get("content-length") || 0);
   const maximumBodyBytes =
+    url.pathname === "/api/storage/copies" ? 20 * 1024 * 1024 + 65536 :
     url.pathname === '/api/pilot/visitantes/armazenamento' ? 5 * 1024 * 1024 :
     /^\/api\/proprietario\/modulos\/[a-f0-9-]{36}\/imagens$/.test(url.pathname)
       ? 8 * 1024 * 1024
