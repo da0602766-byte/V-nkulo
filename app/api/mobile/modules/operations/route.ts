@@ -1,1 +1,6 @@
-export { writeModule as POST } from '../../../../lib/mobile-modules';
+import { writeModule } from '../../../../lib/mobile-modules';
+import { pauseOfflineSync } from '../../../../lib/android-offline-policy';
+
+export async function POST(request: Request) {
+  return pauseOfflineSync() ?? writeModule(request);
+}

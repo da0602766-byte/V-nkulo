@@ -8,21 +8,24 @@
  --paper:var(--pilot-surface);--edge:var(--pilot-line);--soft:var(--pilot-surface-2);
  --ink:var(--pilot-text);--accent:var(--pilot-purple);--hint:var(--pilot-muted);
  color:var(--ink);background:var(--paper);font:inherit;padding:0;inset:0;margin:auto;
- width:min(66rem,96vw);height:min(51rem,94dvh);max-width:100vw;max-height:100dvh;
- border:1px solid var(--edge);border-radius:1.35rem;box-shadow:0 20px 90px #14133133;overflow:hidden
+ width:100%;height:calc(var(--mq-viewport-height, 100dvh) * .95);
+ max-width:100%;max-height:var(--mq-viewport-height, 100dvh);
+ position:fixed;inset:auto 0 var(--mq-viewport-bottom, 0px);margin:0;
+ border:1px solid var(--edge);border-radius:1.4rem 1.4rem 0 0;
+ box-shadow:0 20px 90px #14133133;overflow:hidden;container-type:size
 }
 .mq-dialog::backdrop{background:#10102885;backdrop-filter:blur(5px)}
 .ministry-project .mq-dialog :is(form,.mq-frame){display:flex;flex-direction:column;height:100%;min-height:0;margin:0;padding:0;gap:0}
-.ministry-project .mq-dialog :is(header,footer,nav){position:static;display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:var(--paper);border:0;padding:1rem 1.4rem;flex:none}
+.ministry-project .mq-dialog :is(header,footer,nav){position:static;display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:var(--paper);border:0;padding:.65rem .85rem;flex:none}
 .ministry-project .mq-dialog :is(h2,h3,p){margin:0;color:inherit;overflow-wrap:anywhere}
 .ministry-project .mq-dialog h2{font-size:1.32rem;letter-spacing:-.035em}
 .ministry-project .mq-dialog small{font-size:.84rem;color:var(--hint);line-height:1.45}
 .ministry-project .mq-dialog .mq-frame>nav{padding-block:0;gap:.15rem;border-bottom:1px solid var(--edge)}
 .ministry-project .mq-dialog .mq-frame>nav button{flex:1;border:0;border-radius:0;border-bottom:3px solid transparent;background:none}
 .ministry-project .mq-dialog .mq-frame>nav button[aria-current]{color:var(--accent);border-color:currentColor}
-.ministry-project .mq-dialog .mq-content{display:grid;grid-template-columns:minmax(0,1fr) 18rem;flex:1;min-height:0}
-.ministry-project .mq-dialog .mq-content>aside{position:static;display:block;width:auto;padding:1.35rem;background:var(--soft);border-left:1px solid var(--edge);overflow:auto}
-.ministry-project .mq-dialog .mq-pane{overflow:auto;overscroll-behavior:contain;min-width:0;padding:1.3rem;scroll-padding:1rem}
+.ministry-project .mq-dialog .mq-content{display:grid;grid-template-columns:minmax(0,1fr);flex:1;min-height:0}
+.ministry-project .mq-dialog .mq-content>aside{position:static;display:none;width:auto;padding:1.35rem;background:var(--soft);border-left:1px solid var(--edge);overflow:auto}
+.ministry-project .mq-dialog .mq-pane{overflow:auto;overscroll-behavior:contain;min-width:0;padding:.85rem;scroll-padding-block:.85rem}
 .ministry-project .mq-dialog :is(.mq-stack,.ministry-wizard-fields,.mq-recap,.secretary-fold-content,.secretary-team-assignment-groups,.secretary-team-duty,.secretary-team-picker){display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem;min-width:0}
 .ministry-project .mq-dialog .mq-pair>label{flex:1 1 14rem}
 .ministry-project .mq-dialog label{display:grid;gap:.35rem;font-size:.92rem;font-weight:600;min-width:0;overflow-wrap:anywhere}
@@ -117,9 +120,37 @@
 .ministry-project .mq-dialog .mq-recap-note { white-space: pre-wrap; }
 .ministry-project .mq-dialog .mq-recap-pending { color: var(--hint); }
 .ministry-project .mq-dialog .mq-recap-thread { margin: 0; padding-inline-start: 1.1rem; }
-.ministry-project .mq-dialog .mq-frame>footer{border-top:1px solid var(--edge);display:grid;grid-template-columns:minmax(0,1fr);padding-bottom:max(1rem,env(safe-area-inset-bottom))}
-.ministry-project .mq-dialog footer>div{display:flex;gap:.4rem;justify-content:flex-end}
-.ministry-project .mq-dialog footer button{min-height:48px}
+.ministry-project .mq-dialog .mq-frame>footer{border-top:1px solid var(--edge);display:grid;grid-template-columns:minmax(0,1fr);padding-bottom:max(.65rem,env(safe-area-inset-bottom))}
+.ministry-project .mq-dialog footer>div{display:flex;flex-wrap:wrap;gap:.4rem;justify-content:flex-end}
+.ministry-project .mq-dialog footer button{min-height:44px;padding:.5rem .6rem}
+.ministry-project .mq-dialog footer .mq-main{flex:1 1 8rem}
+.ministry-project .mq-dialog .mq-checklist{gap:.55rem}
+.ministry-project .mq-dialog .mq-responsibility{
+ display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:.4rem;align-items:center;
+ width:min(100%,40rem);box-sizing:border-box;padding:.45rem;
+ background:var(--soft);border-radius:.8rem
+}
+.ministry-project .mq-dialog .mq-responsibility :is(input,select){
+ grid-column:1;min-height:44px;padding-block:.45rem
+}
+.ministry-project .mq-dialog .mq-responsibility .mq-remove-responsibility{
+ grid-column:2;grid-row:1 / 3;display:grid;place-items:center;padding:0;
+ inline-size:44px;block-size:44px;color:var(--hint)
+}
+.ministry-project .mq-dialog .mq-remove-responsibility:hover{color:light-dark(#9c2534,#ffb6c2)}
+.ministry-project .mq-dialog .mq-add-responsibility{justify-self:start;color:var(--accent)}
+.ministry-project .mq-dialog .mq-add-responsibility span{font-size:1.2em;vertical-align:middle}
+@container (min-width: 620px){
+ .ministry-project .mq-dialog .mq-responsibility{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 44px}
+ .ministry-project .mq-dialog .mq-responsibility select{grid-column:2}
+ .ministry-project .mq-dialog .mq-responsibility .mq-remove-responsibility{grid-column:3;grid-row:1}
+}
+@container (max-height: 365px){
+ .ministry-project .mq-dialog .mq-frame{height:auto;min-height:100%}
+ .ministry-project .mq-dialog form{overflow:auto;overscroll-behavior:contain}
+ .ministry-project .mq-dialog .mq-content{flex:none}
+ .ministry-project .mq-dialog .mq-pane{overflow:visible}
+}
 .ministry-project .mq-dialog .mq-question{position:absolute;inset:0;display:grid;align-items:center;padding:1rem;overflow:auto;background:var(--soft)}
 .ministry-project .mq-dialog .mq-question section{margin:auto;padding:1rem;background:var(--paper);border-radius:1rem;max-width:26rem;overflow-wrap:anywhere}
 .ministry-project .mq-dialog .mq-question :is(button,p){margin:.55rem .3rem .55rem 0}
@@ -131,23 +162,26 @@
 .ministry-project .mq-dialog :is([hidden],.mq-stack:has(option[value=PUBLICADA]:checked) .mq-release){display:none!important}
 .ministry-project .mq-dialog button:disabled{opacity:.55;cursor:default}
 .ministry-project .mq-dialog :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-@media(max-width:900px){
- .ministry-project .mq-dialog .mq-content{grid-template-columns:minmax(0,1fr)}
- .ministry-project .mq-dialog .mq-content>aside{display:none}
- .ministry-project .mq-dialog .mq-mobile-review{display:block!important}
- .ministry-project .mq-dialog{width:100%;height:95dvh;max-height:95dvh;margin:auto 0 0;border-radius:1.4rem 1.4rem 0 0}
- .ministry-project .mq-dialog :is(.mq-pane,.mq-frame>header,.mq-frame>footer){padding:.85rem}
- .ministry-project .mq-dialog .mq-frame>footer{padding-bottom:max(.8rem,env(safe-area-inset-bottom))}
- .ministry-project .mq-dialog .mq-frame>nav{padding-inline:.6rem}
- .ministry-project .mq-dialog :is(.mq-frame>nav,footer) button{padding:.5rem .4rem}
- .ministry-project .mq-dialog footer .mq-main{flex:1}
- .ministry-project .mq-dialog .secretary-checklist-draft{display:flex;flex-wrap:wrap}
- .ministry-project .mq-dialog .mq-question{align-items:end}
- .ministry-project .mq-tools select,.ministry-project .mq-launch button{flex:1 1 auto}
+.ministry-project .mq-dialog .mq-question{align-items:end}
+.ministry-project .mq-tools select,.ministry-project .mq-launch button{flex:1 1 auto}
+@media(min-width:901px){
+ .ministry-project .mq-dialog{
+  width:min(66rem,96vw);height:min(51rem,calc(var(--mq-viewport-height, 100dvh) * .94));
+  inset:0 0 var(--mq-viewport-bottom, 0px);margin:auto;border-radius:1.35rem
+ }
+ .ministry-project .mq-dialog .mq-content{grid-template-columns:minmax(0,1fr) 18rem}
+ .ministry-project .mq-dialog .mq-content>aside{display:block}
+ .ministry-project .mq-dialog .mq-mobile-review{display:none}
+ .ministry-project .mq-dialog :is(.mq-pane,.mq-frame>header,.mq-frame>footer){padding-inline:1.35rem}
+ .ministry-project .mq-dialog footer .mq-main{flex:0 1 auto}
+ .ministry-project .mq-dialog .mq-question{align-items:center}
+ .ministry-project .mq-tools select{flex:0 1 13rem}
+ .ministry-project .mq-launch button{flex:0 1 auto}
 }
 @media(prefers-reduced-motion:no-preference){
  .mq-dialog[open],.mq-dialog [data-phase]:not([hidden]),.ministry-project>.secretary-schedules{animation:mq-in .21s ease-out}
+ .ministry-project .mq-dialog :is(.mq-responsibility,.mq-question section){animation:mq-in .16s ease-out}
+ .ministry-project .mq-dialog :is(button,input,select){transition:border-color .16s ease,background-color .16s ease,color .16s ease}
  .ministry-project :is(.mq-dialog,.mq-launch) button:active{transform:scale(.98)}
  @keyframes mq-in{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
 }
-@media(min-width:901px){.mq-dialog .mq-mobile-review{display:none}}

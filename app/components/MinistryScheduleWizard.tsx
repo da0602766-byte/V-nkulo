@@ -60,10 +60,43 @@ export default function MinistryScheduleWizard({open,sections,teams,participants
     const original=document.body.style.overflow;
     document.body.style.overflow="hidden";
     d.showModal();
-    const id=requestAnimationFrame(()=>{read();heading.current?.focus()});
+    const id=requestAnimationFrame(()=>{read();heading.current?.focus({preventScroll:true})});
+    const viewport = window.visualViewport;
+    let viewportFrame = 0;
+    const fitViewport = () => {
+      cancelAnimationFrame(viewportFrame);
+      viewportFrame = requestAnimationFrame(() => {
+        if (!viewport || viewport.scale !== 1) {
+          d.style.removeProperty("--mq-viewport-height");
+          d.style.removeProperty("--mq-viewport-bottom");
+          return;
+        }
+        d.style.setProperty("--mq-viewport-height", `${viewport.height}px`);
+        const bottom = document.documentElement.clientHeight - viewport.height - viewport.offsetTop;
+        d.style.setProperty("--mq-viewport-bottom", `${Math.max(0, bottom)}px`);
+        const field = document.activeElement;
+        if (!pane.current || !(field instanceof HTMLElement) || !pane.current.contains(field)) return;
+        const bounds = field.getBoundingClientRect();
+        const paneBounds = pane.current.getBoundingClientRect();
+        if (bounds.top < paneBounds.top || bounds.bottom > Math.min(paneBounds.bottom, viewport.offsetTop + viewport.height)) {
+          field.scrollIntoView({ block: "nearest" });
+        }
+      });
+    };
+    fitViewport();
+    viewport?.addEventListener("resize", fitViewport);
+    viewport?.addEventListener("scroll", fitViewport);
     const guard=(e:BeforeUnloadEvent)=>{if(dirty.current || pending.current)e.preventDefault()};
     window.addEventListener("beforeunload",guard);
-    return ()=>{cancelAnimationFrame(id);window.removeEventListener("beforeunload",guard);d.close();document.body.style.overflow=original};
+    return () => {
+      cancelAnimationFrame(id);
+      cancelAnimationFrame(viewportFrame);
+      viewport?.removeEventListener("resize", fitViewport);
+      viewport?.removeEventListener("scroll", fitViewport);
+      window.removeEventListener("beforeunload", guard);
+      d.close();
+      document.body.style.overflow = original;
+    };
   },[open]);
   useEffect(()=>{
     if(ask) dialog.current?.querySelector<HTMLButtonElement>(".mq-question button")?.focus();

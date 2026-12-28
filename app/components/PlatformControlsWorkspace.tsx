@@ -6,6 +6,7 @@ import CommunityLifecycleWorkspace from "./CommunityLifecycleWorkspace";
 import LoginCustomizationWorkspace from "./LoginCustomizationWorkspace";
 import NetworkFeatureControl from "./NetworkFeatureControl";
 import AndroidOfflineControl from "./AndroidOfflineControl";
+import { ANDROID_OFFLINE_AVAILABLE } from "../lib/android-offline-availability";
 import PlatformBrandingWorkspace from "./PlatformBrandingWorkspace";
 import CommunityCreationConfigWorkspace from "./CommunityCreationConfigWorkspace";
 
@@ -44,7 +45,7 @@ export default function PlatformControlsWorkspace({
       </header>
 
       <nav className="platform-control-tabs" aria-label="Áreas de controle">
-        {TABS.map((item) => (
+        {TABS.filter((item) => ANDROID_OFFLINE_AVAILABLE || item.id !== "android").map((item) => (
           <button
             key={item.id}
             type="button"
@@ -148,7 +149,7 @@ export default function PlatformControlsWorkspace({
           </section>
         </div>
       )}
-      {tab === "android" && <AndroidOfflineControl />}
+      {ANDROID_OFFLINE_AVAILABLE && tab === "android" && <AndroidOfflineControl />}
       {tab === "security" && (
         <div className="platform-control-stack">
           {currentCommunityId > 0 ? (

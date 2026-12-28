@@ -1,3 +1,4 @@
+import { ANDROID_OFFLINE_AVAILABLE } from '../app/lib/android-offline-availability.ts';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
@@ -82,8 +83,21 @@ test('mobile write: built worker checks real membership at preparation and every
   const login=await worker.fetch(await cpfLoginRequest(env,new Request('http://localhost/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'writer@example.test',senha:'Teste123!'})})),env,ctx);
   assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').match(/__Host-adote_session=[^;]+/)[0];
   const call=(path,body,token='',auth=cookie)=>worker.fetch(new Request('http://localhost/api/mobile/'+path,{method:'POST',headers:{origin:'http://localhost','content-type':'application/json','x-vinkulo-client':'android-write-1','x-vinkulo-challenge':'b'.repeat(64),cookie:auth,authorization:'Bearer '+token},body:JSON.stringify(body)}),env,ctx);
-  const prep=await call('write-bootstrap',{deviceId:f.deviceId});assert.equal(prep.status,200,await prep.clone().text());const grant=await prep.json();
+  const prep=await call('write-bootstrap',{deviceId:f.deviceId});
   const body={deviceId:f.deviceId,operationId:randomUUID(),visitor:f.visitor};
+  if (!ANDROID_OFFLINE_AVAILABLE) {
+    assert.equal(prep.status,403);
+    assert.equal((await prep.json()).code,'OFFLINE_DISABLED');
+    const before=f.db.prepare("SELECT count(*) AS count FROM visitantes").get().count;
+    for (let attempt=0;attempt<2;attempt++) {
+      const pending=await call('visitors',body);
+      assert.equal(pending.status,503);
+      assert.equal((await pending.json()).code,'OFFLINE_PAUSED');
+    }
+    assert.equal(f.db.prepare("SELECT count(*) AS count FROM visitantes").get().count,before);
+    return;
+  }
+  assert.equal(prep.status,200,await prep.clone().text());const grant=await prep.json();
   assert.equal((await call('visitors',body,grant.token,'')).status,401);
   assert.equal((await call('visitors',body,grant.token)).status,200);
   f.db.prepare("UPDATE usuario_comunidades SET papel='MEMBRO' WHERE usuario_id=?").run(f.id);

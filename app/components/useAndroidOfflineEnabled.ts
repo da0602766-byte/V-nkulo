@@ -1,9 +1,11 @@
 "use client";
 import { useSyncExternalStore } from "react";
+import { ANDROID_OFFLINE_AVAILABLE } from "../lib/android-offline-availability";
 
 type OfflinePolicyState = { enabled: boolean | null; status: "checking" | "confirmed" | "unavailable" };
 const initial: OfflinePolicyState = { enabled: null, status: "checking" };
-let state = initial;
+const paused: OfflinePolicyState = { enabled: false, status: "confirmed" };
+let state = ANDROID_OFFLINE_AVAILABLE ? initial : paused;
 const listeners = new Set<() => void>();
 let controller: AbortController | null = null;
 let generation = 0;
@@ -39,6 +41,7 @@ function visibility() {
   ++generation; controller?.abort();
 }
 function subscribe(listener: () => void) {
+  if (!ANDROID_OFFLINE_AVAILABLE) return () => {};
   listeners.add(listener);
   if (listeners.size === 1) {
     const timer = window.setInterval(check, 30000);
@@ -58,6 +61,6 @@ function subscribe(listener: () => void) {
   };
 }
 const snapshot = () => state;
-const serverSnapshot = () => initial;
+const serverSnapshot = () => ANDROID_OFFLINE_AVAILABLE ? initial : paused;
 export function useAndroidOfflinePolicy() { return { ...useSyncExternalStore(subscribe, snapshot, serverSnapshot), refresh: check }; }
 export function useAndroidOfflineEnabled() { return useAndroidOfflinePolicy().enabled === true; }

@@ -1,3 +1,4 @@
+import { ANDROID_OFFLINE_AVAILABLE } from '../app/lib/android-offline-availability.ts';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
@@ -101,7 +102,22 @@ test('modules: built Worker rechecks real permissions, plan and unauthenticated 
   const login=await worker.fetch(await cpfLoginRequest(env,new Request('http://localhost/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'module@example.test',senha:'Teste123!'})})),env,ctx);
   assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').match(/__Host-adote_session=[^;]+/)[0];
   const call=(path,body,token='',auth=cookie)=>worker.fetch(new Request('http://localhost/api/mobile/modules/'+path,{method:'POST',headers:{origin:'http://localhost','content-type':'application/json','x-vinkulo-client':'android-modules-1','x-vinkulo-challenge':'b'.repeat(64),cookie:auth,authorization:'Bearer '+token},body:JSON.stringify(body)}),env,ctx);
-  const body={module:'notes',deviceId:f.deviceId};assert.equal((await call('prepare',body,'','')).status,401);
+  const body={module:'notes',deviceId:f.deviceId};
+  if (!ANDROID_OFFLINE_AVAILABLE) {
+    assert.equal((await call('prepare',body)).status,403);
+    const before=f.db.prepare('SELECT count(*) AS count FROM mobile_module_receipts').get().count;
+    for (const path of ['/api/mobile/modules/operations', '/api/mobile/visitors']) {
+      const response = await worker.fetch(new Request('http://localhost'+path, {
+        method:'POST', headers:{cookie}, body:JSON.stringify({operationId:randomUUID()}),
+      }),env,ctx);
+      assert.equal(response.status,503);
+      assert.equal(response.headers.get('retry-after'),'3600');
+      assert.equal((await response.json()).code,'OFFLINE_PAUSED');
+    }
+    assert.equal(f.db.prepare('SELECT count(*) AS count FROM mobile_module_receipts').get().count,before);
+    return;
+  }
+  assert.equal((await call('prepare',body,'','')).status,401);
   const prep=await call('prepare',body);assert.equal(prep.status,200,await prep.clone().text());const grant=await prep.json();
   const operation={...body,operationId:randomUUID(),payload:note};assert.equal((await call('operations',operation,grant.token)).status,200);
   const requests={module:'requests',deviceId:f.deviceId};assert.equal((await call('prepare',requests)).status,200);

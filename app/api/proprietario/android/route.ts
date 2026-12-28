@@ -1,4 +1,5 @@
 import { getD1 } from "../../../../db";
+import { ANDROID_OFFLINE_AVAILABLE } from "../../../lib/android-offline-availability";
 import { getSessionUser } from "../../../lib/local-auth";
 import { ANDROID_OFFLINE_KEY, getAndroidOfflinePolicy } from "../../../lib/android-offline-policy";
 
@@ -25,6 +26,11 @@ export async function PATCH(request: Request) {
   try { payload = await request.json(); } catch { return Response.json({ error: "Solicitação inválida." }, { status: 400 }); }
   if (!payload || typeof payload !== "object" || !("offlineEnabled" in payload) || typeof payload.offlineEnabled !== "boolean") {
     return Response.json({ error: "Escolha ativar ou desativar o modo offline." }, { status: 400 });
+  }
+  if (!ANDROID_OFFLINE_AVAILABLE) {
+    return Response.json({ error: "O modo offline está temporariamente indisponível." }, {
+      status: 409, headers: { "Cache-Control": "no-store" },
+    });
   }
   const offlineEnabled = payload.offlineEnabled;
   const db = getD1();

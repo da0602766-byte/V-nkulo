@@ -2377,7 +2377,7 @@ export default function SecretaryMinisterialWorkspace({
                       </div></div>,
                       <div className="mq-stack" key="revisao">
                       <details className="secretary-fold-section" open data-keep-open-on-outside><summary><span>✓</span><div>Checklist · {checklistDraft.length}</div><i aria-hidden="true">⌄</i></summary>
-                      <div className="secretary-fold-content secretary-checklist-builder">
+                      <div className="secretary-fold-content mq-checklist">
                         <ChecklistTemplates ministryId={selectedMinistry.id} draft={checklistDraft} onApply={items => {setChecklistDraft(items.map(item => ({...item,voluntarioId:scheduleCandidates.some(person => String(person.id) === item.voluntarioId) ? item.voluntarioId : ""})));}} />
                         <div className="secretary-checklist-tools">
                           <p>Comece do zero ou reaproveite as tarefas da escala mais recente.</p>
@@ -2396,10 +2396,10 @@ export default function SecretaryMinisterialWorkspace({
                             }}
                           >Usar checklist anterior</button>
                         </div>
-                        {checklistDraft.map((item) => (
-                          <div className="secretary-checklist-draft" key={item.id}>
-                            <input aria-label="Tarefa" value={item.tarefa} onChange={(event) => setChecklistDraft((current) => current.map((draft) => draft.id === item.id ? { ...draft, tarefa: event.target.value } : draft))} placeholder="Ex.: Testar microfones" maxLength={180} />
-                            <select aria-label="Responsável" value={item.voluntarioId} onChange={(event) => setChecklistDraft((current) => current.map((draft) => draft.id === item.id ? { ...draft, voluntarioId: event.target.value } : draft))}>
+                        {checklistDraft.map((item, index) => (
+                          <div className="mq-responsibility" key={item.id}>
+                            <input id={`mq-task-${item.id}`} aria-label={`Tarefa ${index + 1}`} value={item.tarefa} onChange={(event) => setChecklistDraft((current) => current.map((draft) => draft.id === item.id ? { ...draft, tarefa: event.target.value } : draft))} placeholder="Ex.: Testar microfones" maxLength={180} />
+                            <select aria-label={`Responsável pela tarefa ${index + 1}`} value={item.voluntarioId} onChange={(event) => setChecklistDraft((current) => current.map((draft) => draft.id === item.id ? { ...draft, voluntarioId: event.target.value } : draft))}>
                               <option value="">Equipe</option>
                               {item.voluntarioId && !selectedIds.has(Number(item.voluntarioId)) && <option value={item.voluntarioId}>Reatribuir tarefa</option>}
                               {scheduleCandidates.filter(p=>selectedIds.has(p.id))
@@ -2411,10 +2411,32 @@ export default function SecretaryMinisterialWorkspace({
                                 )
                                 .map((volunteer) => <option key={volunteer.id} value={volunteer.id}>{volunteer.nome}</option>)}
                             </select>
-                            <button type="button" aria-label="Remover responsabilidade" onClick={() => setChecklistDraft((current) => current.filter((draft) => draft.id !== item.id))}>×</button>
+                            <button
+                              type="button"
+                              className="mq-remove-responsibility"
+                              aria-label={`Remover responsabilidade ${index + 1}`}
+                              onClick={() => {
+                                const adjacent = checklistDraft[index + 1] ?? checklistDraft[index - 1];
+                                document.getElementById(adjacent ? `mq-task-${adjacent.id}` : "mq-add-responsibility")?.focus();
+                                setChecklistDraft((current) => current.filter((draft) => draft.id !== item.id));
+                              }}
+                            >
+                              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M4 7h16m-2 0-1 13H7L6 7m3 0V4h6v3m-5 4v5m4-5v5" />
+                              </svg>
+                            </button>
                           </div>
                         ))}
-                        <button type="button" onClick={() => setChecklistDraft((current) => [...current, { id: crypto.randomUUID(), tarefa: "", voluntarioId: "" }])}>+ Adicionar responsabilidade</button>
+                        <button
+                          id="mq-add-responsibility"
+                          type="button"
+                          className="mq-add-responsibility"
+                          onClick={() => {
+                            const id = crypto.randomUUID();
+                            setChecklistDraft((current) => [...current, { id, tarefa: "", voluntarioId: "" }]);
+                            requestAnimationFrame(() => document.getElementById(`mq-task-${id}`)?.focus());
+                          }}
+                        ><span aria-hidden="true">+</span> Adicionar responsabilidade</button>
                       </div></details>
                       <details data-keep-open-on-outside><summary>Repertório e materiais</summary>
                       <div className="secretary-fold-content">

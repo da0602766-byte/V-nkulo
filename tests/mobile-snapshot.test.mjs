@@ -1,3 +1,4 @@
+import { ANDROID_OFFLINE_AVAILABLE } from '../app/lib/android-offline-availability.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
@@ -169,6 +170,14 @@ test('mobile read: real authentication and revoked membership are enforced in bu
   const login=await worker.fetch(await cpfLoginRequest(env,new Request('http://localhost/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'mobile-read@example.test',senha:'Teste123!'})})),env,ctx);
   assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').match(/__Host-adote_session=[^;]+/)[0];
   const call=auth=>worker.fetch(new Request('http://localhost/api/mobile/snapshot',{headers:{...Object.fromEntries(request().headers),origin:'http://localhost',cookie:auth}}),env,ctx);
+  if (!ANDROID_OFFLINE_AVAILABLE) {
+    const response = await call(cookie);
+    assert.equal(response.status,403);
+    assert.equal((await response.json()).code,'OFFLINE_DISABLED');
+    const online = await worker.fetch(new Request('http://localhost/painel', {headers:{cookie}}),env,ctx);
+    assert.equal(online.status,200);
+    return;
+  }
   assert.equal((await call('')).status,401);assert.equal((await call(cookie)).status,200);
   const ownCall=auth=>worker.fetch(new Request('http://localhost/api/mobile/snapshot',{headers:{...Object.fromEntries(request({'x-vinkulo-client':'android-read-3','x-vinkulo-requests':'own'}).headers),origin:'http://localhost',cookie:auth}}),env,ctx);
   const mine=addOwnRequest(f);addOwnRequest(f,{user:f.other});

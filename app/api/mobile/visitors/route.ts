@@ -1,2 +1,6 @@
 import { createMobileVisitor } from '../../../lib/mobile-write';
-export const POST = createMobileVisitor;
+import { pauseOfflineSync } from '../../../lib/android-offline-policy';
+
+export async function POST(request: Request) {
+  return pauseOfflineSync() ?? createMobileVisitor(request);
+}

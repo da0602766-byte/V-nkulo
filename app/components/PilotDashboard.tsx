@@ -32,6 +32,7 @@ import { incomingChatArrivals, type ChatArrivalConversation } from "../lib/chat-
 import ThemeControl from "./ThemeControl";
 import MotionPreferenceControl, { MotionActivationNotice } from "./MotionPreferenceControl";
 import OfflineModeEntry from "./OfflineModeEntry";
+import { ANDROID_OFFLINE_AVAILABLE } from "../lib/android-offline-availability";
 import WorkspaceErrorBoundary from "./WorkspaceErrorBoundary";
 import WorkspaceDeck from "./WorkspaceDeck";
 import InternalSkeleton from "./InternalSkeleton";
@@ -1516,12 +1517,12 @@ function PilotDashboardContent({
           {visibleView === "pessoas" && (
             <PeopleWorkspace communityName={active.comunidadeNome} />
           )}
-          {visibleView === "conta" && <><OfflineModeEntry /><AccountProfileWorkspace /></>}
+          {visibleView === "conta" && <>{ANDROID_OFFLINE_AVAILABLE && <OfflineModeEntry />}<AccountProfileWorkspace /></>}
           {visibleView === "configuracoes" && (
             <section className="community-central-workspace settings-redesign">
               <header className="settings-heading"><div><h1>Configurações</h1><p>Escolha um assunto. As alterações valem para {active.comunidadeNome}.</p></div><a href="/painel?view=conta">Meu perfil e conta →</a></header>
               <CommunityAdminWorkspace
-                deviceSlot={<OfflineModeEntry />}
+                deviceSlot={ANDROID_OFFLINE_AVAILABLE ? <OfflineModeEntry /> : null}
                 contentSlot={active.permissions.includes("community.theme.manage") ? <CommunityHighlight key={`highlight:${active.comunidadeId}`} communityId={active.comunidadeId} editor /> : null}
                 hideManagementHub
                 accessSlot={

@@ -127,14 +127,12 @@
 .worship-feed .community-comment p { font-size: 13px; }
 .worship-feed .community-post-links { padding: 0 0 10px; }
 .worship-feed .feed-responsive-image.worship-photo { position: relative; width: 100%; height: auto; max-height: none; border: 0; border-radius: 10px; background: var(--w-bg); overflow: hidden; margin: 0; padding: 0; }
-.worship-photo > img { position: relative !important; display: block !important; width: 100% !important; height: auto !important; max-height: 620px; aspect-ratio: var(--photo-ratio); object-fit: contain !important; border-radius: 0; }
 .worship-photo-pending { width: 100%; aspect-ratio: var(--photo-ratio); max-height: 620px; background: var(--w-soft); }
 .worship-photo .feed-image-placeholder { position: absolute; inset: 0; background: var(--w-soft); }
 .worship-photo.is-loaded .feed-image-placeholder { display: none; }
 .worship-photo .feed-image-attachment-actions :is(button, a) { min-height: 36px; display: inline-flex; align-items: center; border: 0; background: transparent; padding: 5px 8px; font-size: 11px; color: var(--w-muted); }
 .worship-photo .feed-image-attachment-summary { min-height: 130px; padding: 20px; }
 .pilot-dashboard[data-ui-version="v2"] .worship-feed .feed-responsive-image.worship-photo { padding: 0 !important; border: 0 !important; border-radius: 10px !important; max-height: none !important; background: var(--w-bg) !important; }
-.pilot-dashboard[data-ui-version="v2"] .worship-feed .worship-photo > img { width: 100% !important; height: auto !important; max-height: 620px !important; object-fit: contain !important; border-radius: 0 !important; }
 .worship-empty { padding: 36px 22px; border: 1px dashed var(--w-line); border-radius: 14px; text-align: center; color: var(--w-muted); }
 .worship-empty > svg { width: 32px; height: 32px; margin: 0 auto 14px; color: var(--w-violet); }
 .worship-empty h3 { font-size: 17px; color: var(--w-ink); margin-bottom: 8px; }
