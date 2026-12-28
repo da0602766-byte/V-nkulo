@@ -17992,18 +17992,6 @@ html[data-data-saver="true"] .pilot-dashboard :is(.pilot-topbar,.pilot-sidebar,.
 }
 
 @media (max-width: 820px) {
-  .pilot-dashboard[data-ui-version="v2"] {
-    background:
-      radial-gradient(circle at 100% 0%, rgba(184, 117, 255, .30), transparent 21rem),
-      linear-gradient(165deg, #f8f5ff 0%, #f0e9fa 100%) !important;
-  }
-
-  html[data-theme="dark"] .pilot-dashboard[data-ui-version="v2"] {
-    background:
-      radial-gradient(circle at 100% 0%, rgba(152, 75, 232, .34), transparent 22rem),
-      linear-gradient(165deg, #130c21 0%, #211333 100%) !important;
-  }
-
   .pilot-dashboard[data-ui-version="v2"] .pilot-mobile-nav {
     right: max(10px, env(safe-area-inset-right)) !important;
     bottom: max(8px, env(safe-area-inset-bottom)) !important;

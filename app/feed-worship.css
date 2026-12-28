@@ -17,7 +17,7 @@
 .pilot-dashboard[data-ui-version="v2"][data-feed-design="worship"] .pilot-dashboard-layout { background: var(--w-bg) !important; }
 .pilot-dashboard[data-ui-version="v2"][data-feed-design="worship"] .pilot-workspace {
   padding: 28px clamp(18px, 2.5vw, 40px) 60px !important;
-  background: var(--w-bg) !important; min-width: 0;
+  min-width: 0;
 }
 .pilot-dashboard[data-feed-design="worship"] .pilot-workspace::before { display: none !important; }
 .pilot-dashboard[data-ui-version="v2"][data-feed-design="worship"] .pilot-topbar {

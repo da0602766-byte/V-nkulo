@@ -39,6 +39,18 @@ html[data-theme] .pilot-dashboard[data-ui-version="v2"][data-community-palette] 
 html[data-theme] .social-public-community[data-ui-version="v2"][data-community-palette] :is(.vinkulo-header,.public-mobile-nav) {
   background: var(--community-surface) !important; color: var(--community-text) !important; border-color: var(--community-line) !important;
 }
+
+html[data-theme] .pilot-dashboard[data-ui-version="v2"][data-community-palette] .pilot-dashboard-layout > .pilot-workspace:where(:not(.has-community-wallpaper)) {
+  background:
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--community-primary) 12%, var(--community-bg)),
+      color-mix(in srgb, var(--community-accent) 6%, var(--community-bg)) 46%,
+      var(--community-bg)
+    ) center top / 100% clamp(25rem, 72vh, 45rem) no-repeat,
+    var(--community-bg) !important;
+}
+
 html[data-theme] .pilot-dashboard[data-ui-version="v2"][data-community-palette] .pilot-mobile-nav > button,
 html[data-theme] .social-public-community[data-ui-version="v2"][data-community-palette] .public-mobile-nav > a { color: var(--community-muted) !important; }
 html[data-theme] .pilot-dashboard[data-ui-version="v2"][data-community-palette] .pilot-mobile-nav > button.active,
