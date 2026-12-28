@@ -15,6 +15,7 @@ public final class ModuleSyncWorker extends Worker {
     }
     static void cancel(Context c,String module){WorkManager.getInstance(c).cancelUniqueWork("vinkulo-modules-"+module);}
     @NonNull @Override public Result doWork(){
+        if (!BuildConfig.OFFLINE_AVAILABLE) return Result.retry();
         String module=getInputData().getString("module");if(!ModuleAccess.valid(module))return Result.failure();
         try(ModuleAccess access=new ModuleAccess(getApplicationContext(),module)){return drain(access,this::isStopped,(b,c,t)->VisitorHttp.module(false,b,c,t,""));}catch(Exception ignored){return Result.retry();}
     }

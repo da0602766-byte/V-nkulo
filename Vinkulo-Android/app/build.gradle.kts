@@ -13,8 +13,9 @@ android {
         applicationId = "com.vinkulo.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.24.2"
+        versionCode = 30
+        versionName = "1.24.3"
+        buildConfigField("boolean", "OFFLINE_AVAILABLE", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions {
             annotationProcessorOptions {
@@ -34,6 +35,12 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Keep the retained workflow testable without enabling it in the APK.
+            if (providers.gradleProperty("exerciseOffline").orNull == "true") {
+                buildConfigField("boolean", "OFFLINE_AVAILABLE", "true")
+            }
+        }
         release {
             signingConfig = signingConfigs.findByName("production")
             isMinifyEnabled = true

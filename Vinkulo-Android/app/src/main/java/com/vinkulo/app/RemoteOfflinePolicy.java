@@ -34,11 +34,15 @@ final class RemoteOfflinePolicy {
         return network && (androidValidated || serverReachable);
     }
     boolean enabled() {
-        return fresh(preferences.getBoolean("enabled", false), preferences.getLong("confirmed", 0), System.currentTimeMillis());
+        return BuildConfig.OFFLINE_AVAILABLE && fresh(preferences.getBoolean("enabled", false), preferences.getLong("confirmed", 0), System.currentTimeMillis());
     }
     boolean checking() { return checking; }
     boolean reachable() { return reachableAt > 0 && SystemClock.elapsedRealtime() - reachableAt < 60_000; }
     void networkChanged() { reachableAt = 0; lastAttempt = 0; networkGeneration++; }
+    void retry() {
+        lastAttempt = 0;
+        check();
+    }
     void check() {
         if (closed || checking || (lastAttempt > 0 && SystemClock.elapsedRealtime() - lastAttempt < 10_000)) return;
         checking = true; lastAttempt = SystemClock.elapsedRealtime();

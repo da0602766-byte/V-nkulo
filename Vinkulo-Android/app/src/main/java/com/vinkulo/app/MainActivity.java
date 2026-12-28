@@ -83,7 +83,6 @@ public class MainActivity extends Activity {
     private int reconnectLoadGeneration;
     private RemoteOfflinePolicy remotePolicy;
     private View connectionNotice;
-    private boolean noticeDisconnected;
     private boolean onlineLoadFailed;
     private Network policyNetwork;
     private boolean foreground;
@@ -132,10 +131,12 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
         installNativeBridge();
-        installOfflineBridge();
-        installVisitorBridge();
-        installModuleBridge();
-        installPendingBridge();
+        if (BuildConfig.OFFLINE_AVAILABLE) {
+            installOfflineBridge();
+            installVisitorBridge();
+            installModuleBridge();
+            installPendingBridge();
+        }
         webView.setDownloadListener((url, userAgent, disposition, mimeType, length) ->
                 downloadDocument(url, userAgent, disposition, mimeType));
         webView.setWebViewClient(new WebViewClient() {
@@ -146,16 +147,18 @@ public class MainActivity extends Activity {
                     view.post(() -> {
                         if (webView == null) return;
                         if (hasNetwork()) { hideConnectionNotice(); loadOnlineAfterReconnect("/painel"); }
-                        else showConnectionNotice(true);
+                        else showConnectionNotice();
                     });
                     return;
                 }
                 if (NativePolicy.trusted(url) && !localDocumentLoading) {
+                    onlineLoadFailed = false;
                     // Some older WebViews remain at a blank partial load after
                     // connectivity returns without reporting onReceivedError.
                     view.postDelayed(() -> {
                         if (webView != view || generation != mainFrameLoadGeneration
                                 || localDocumentLoading || view.getProgress() == 100) return;
+                        onlineLoadFailed = true;
                         if (hasValidatedInternet()) view.loadUrl(OfflinePolicy.CONNECTION_ERROR);
                         else showOfflineEntry();
                     }, 20_000);
@@ -419,6 +422,7 @@ public class MainActivity extends Activity {
         webView.postDelayed(() -> {
             if (webView == null || generation != reconnectLoadGeneration
                     || !target.equals(webView.getUrl()) || webView.getProgress() == 100) return;
+            onlineLoadFailed = true;
             if (hasValidatedInternet()) webView.loadUrl(OfflinePolicy.CONNECTION_ERROR);
             else showOfflineEntry();
         }, 20_000);
@@ -507,7 +511,7 @@ public class MainActivity extends Activity {
                 });
         String script = "if(window===window.top){VinkuloNative.onmessage=function(e){try{window.dispatchEvent(new CustomEvent('vinkulo:fcm-token',{detail:JSON.parse(e.data)}));}catch(ignore){}};window.VinkuloAndroid=Object.freeze({version:'" + BuildConfig.VERSION_NAME + "',"
                 + "requestPushToken:function(){VinkuloNative.postMessage(JSON.stringify({action:'push-token'}));},"
-                + "offlineModeVersion:1,setPushBinding:function(token,bindingId){VinkuloNative.postMessage(JSON.stringify({action:'push-bind',token:token,bindingId:bindingId}));},"
+                + "offlineModeVersion:" + (BuildConfig.OFFLINE_AVAILABLE ? 1 : 0) + ",setPushBinding:function(token,bindingId){VinkuloNative.postMessage(JSON.stringify({action:'push-bind',token:token,bindingId:bindingId}));},"
                 + "clearPushBinding:function(){VinkuloNative.postMessage(JSON.stringify({action:'push-clear'}));},"
                 + "shareToWhatsApp:function(text){VinkuloNative.postMessage(JSON.stringify({action:'share',text:text}));},"
                 + "openGoogleAuth:function(url){VinkuloNative.postMessage(JSON.stringify({action:'google',url:url}));},"
@@ -532,19 +536,19 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showConnectionNotice(boolean disconnected) {
-        if (webView == null) return;
-        if (connectionNotice != null && noticeDisconnected == disconnected) return;
-        hideConnectionNotice(); hideLegacyOfflineEntry();
-        noticeDisconnected = disconnected;
-        connectionNotice = new ConnectionNotice(this, disconnected, () -> {
-            if (hasNetwork()) {
-                remotePolicy.check();
-                // An explicit retry is always allowed, even if OS validation failed.
-                hideConnectionNotice(); onlineLoadFailed = false;
-                loadOnlineAfterReconnect(deferredNotificationPath == null ? "/painel" : deferredNotificationPath);
-                deferredNotificationPath = null;
-            } else Toast.makeText(this, "Conecte o Wi-Fi ou os dados móveis para tentar novamente.", Toast.LENGTH_SHORT).show();
+    private void showConnectionNotice() {
+        if (webView == null || connectionNotice != null) return;
+        hideLegacyOfflineEntry();
+        connectionNotice = new ConnectionNotice(this, () -> {
+            if (hasValidatedInternet()) {
+                reconcileInternetAccess();
+            } else if (hasNetwork()) {
+                // Retry the connection probe. Keep the WebView and any typed
+                // fields in place until the network is confirmed.
+                remotePolicy.retry();
+            } else {
+                Toast.makeText(this, "Confira o Wi-Fi ou os dados móveis e tente novamente.", Toast.LENGTH_SHORT).show();
+            }
         });
         webView.setVisibility(View.INVISIBLE);
         ((android.widget.FrameLayout) findViewById(R.id.app_root)).addView(connectionNotice,
@@ -553,7 +557,7 @@ public class MainActivity extends Activity {
 
     private void showOfflineEntry() {
         if (hasNetwork() && remotePolicy.checking()) return;
-        if (!remotePolicy.enabled()) { showConnectionNotice(true); return; }
+        if (!remotePolicy.enabled()) { showConnectionNotice(); return; }
         hideConnectionNotice();
         if (webView == null || legacyOfflineView != null || OfflinePolicy.localPage(webView.getUrl())) return;
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -771,7 +775,7 @@ public class MainActivity extends Activity {
                 String path = uri.getPath();
                 if (OfflinePolicy.localPage(uri.toString()) && !remotePolicy.enabled()) {
                     if (hasNetwork()) { hideConnectionNotice(); loadOnlineAfterReconnect("/painel"); }
-                    else showConnectionNotice(true);
+                    else showConnectionNotice();
                     return true;
                 }
                 if ((path == null || !path.startsWith("/mobile-app/")) && !hasNetwork()) {

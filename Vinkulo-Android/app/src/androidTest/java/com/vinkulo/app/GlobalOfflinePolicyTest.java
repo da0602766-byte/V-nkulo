@@ -15,6 +15,27 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class GlobalOfflinePolicyTest {
+    @Test public void releasePauseOverridesCachedPermission() throws Exception {
+        org.junit.Assume.assumeFalse(BuildConfig.OFFLINE_AVAILABLE);
+        Context context = ApplicationProvider.getApplicationContext();
+        UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        device.executeShellCommand("svc wifi disable");
+        device.executeShellCommand("svc data disable");
+        android.content.SharedPreferences preferences = context.getSharedPreferences("android-global-policy", Context.MODE_PRIVATE);
+        preferences.edit().putBoolean("enabled", true).putLong("confirmed", System.currentTimeMillis()).commit();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            assertTrue(device.wait(Until.hasObject(By.text("Você está sem internet")), 15000));
+            assertTrue(device.hasObject(By.text("Tentar novamente")));
+            scenario.onActivity(activity -> {
+                WebView view = activity.findViewById(R.id.webview);
+                assertFalse(OfflinePolicy.localPage(view.getUrl()));
+            });
+            assertTrue(preferences.getBoolean("enabled", false));
+        } finally {
+            preferences.edit().remove("enabled").remove("confirmed").commit();
+        }
+    }
+
     @Test public void disabledPolicyShowsNativeNoticeAndSurvivesRecreation() throws Exception {
         Context context = ApplicationProvider.getApplicationContext();
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
@@ -38,6 +59,7 @@ public class GlobalOfflinePolicyTest {
     }
 
     @Test public void disablingPolicyHidesAnAlreadyOpenLocalScreen() throws Exception {
+        org.junit.Assume.assumeTrue(BuildConfig.OFFLINE_AVAILABLE);
         Context context = ApplicationProvider.getApplicationContext();
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         device.executeShellCommand("svc wifi disable"); device.executeShellCommand("svc data disable");

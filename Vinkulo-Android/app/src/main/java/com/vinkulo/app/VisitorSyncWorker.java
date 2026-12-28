@@ -18,6 +18,8 @@ public final class VisitorSyncWorker extends Worker {
     }
     static void cancel(Context context){WorkManager.getInstance(context).cancelUniqueWork(NAME);}
     @NonNull @Override public Result doWork() {
+        // Leave queued records and leases untouched while the release is paused.
+        if (!BuildConfig.OFFLINE_AVAILABLE) return Result.retry();
         try(VisitorAccess access=new VisitorAccess(getApplicationContext())) {
             return drain(access,this::isStopped,(body,cookies,token)->VisitorHttp.post(false,body,cookies,token,""));
         }catch(Exception ignored){return Result.retry();}
