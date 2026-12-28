@@ -26,8 +26,13 @@ test('an icon update is offered without revoking the 1.23 offline policy',async(
  assert.equal(exports.needsAndroidIconUpdate('1.23.0'),true);assert.equal(exports.needsAndroidPolicyUpdate('1.23.0'),false);
  for(const version of ['1.24.0','1.24.1','2.0.0'])assert.equal(exports.needsAndroidIconUpdate(version),false);
  for(const version of [undefined,'invalid','1.7.1'])assert.equal(exports.needsAndroidIconUpdate(version),true);
- const install=await read('app/components/MobileAppInstall.tsx');assert.match(install,/VINKULO_ANDROID_1\.24\.2_HOMOLOGACAO\.apk/);
- for(const component of ['AndroidOfflineControl','FirebaseIntegrationForm','OfflineModeEntry']){
+ const release=JSON.parse(await read('public/downloads/android-release.json')).homologation;
+ assert.equal(exports.ANDROID_HOMOLOGATION_VERSION,release.versionName);
+ assert.equal(exports.ANDROID_HOMOLOGATION_APK,'/downloads/'+release.file);
+ for(const component of ['MobileAppInstall','FirebaseIntegrationForm']){
+  assert.match(await read(`app/components/${component}.tsx`),/href=\{ANDROID_HOMOLOGATION_APK\}/);
+ }
+ for(const component of ['AndroidOfflineControl','OfflineModeEntry']){
   const source=await read(`app/components/${component}.tsx`);
   assert.match(source,/VINKULO_ANDROID_1\.24\.2_HOMOLOGACAO\.apk/);
   assert.doesNotMatch(source,/VINKULO_ANDROID_1\.23\.0\.apk/);
@@ -38,4 +43,6 @@ test('URL migration requests an update through 1.24.1 and accepts the corrected 
  const exports={};runInNewContext(ts.transpileModule(await read('app/lib/android-version.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports});
  for(const version of [undefined,'invalid','1.23.0','1.24.0','1.24.1'])assert.equal(exports.needsAndroidUrlUpdate(version),true);
  for(const version of ['1.24.2','1.25.0','2.0.0'])assert.equal(exports.needsAndroidUrlUpdate(version),false);
+ for(const version of [undefined,'invalid','1.23.0','1.24.1','1.24.2'])assert.equal(exports.needsAndroidOfflinePauseUpdate(version),true);
+ for(const version of ['1.24.3','1.25.0','2.0.0'])assert.equal(exports.needsAndroidOfflinePauseUpdate(version),false);
 });
