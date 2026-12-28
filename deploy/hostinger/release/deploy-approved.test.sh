@@ -32,7 +32,9 @@ compose)
  if [[ " $* " == *" up -d "* && "${FAIL_UP:-0}" == 1 && "$(cat "$MOCK/current")" == sha256:new ]]; then exit 1; fi ;;
 run)
  if [[ " $* " == *" -d "* ]]; then echo stage-container;
- elif [[ " $* " == *" /data:ro "* ]]; then echo SNAPSHOT_INTEGRITY_OK;
+ elif [[ "$*" == *SNAPSHOT_INTEGRITY_OK* ]]; then
+  [[ " $* " == *" -v ${MOCK_DATA%/persistencia/producao}/deploy-state/stage."*":/data "* && "$*" == *'readOnly:true'* ]] || exit 98
+  echo SNAPSHOT_INTEGRITY_OK;
  elif [[ " $* " == *"sha256:new"* && "${MIGRATION_DIFF:-0}" == 1 ]]; then echo different;
  else echo identical; fi ;;
 tag)

@@ -140,7 +140,8 @@ stopped=0
 # Stage a copy, never mount the live database to a candidate before cutover.
 stage=$(mktemp -d "$STATE/stage.XXXXXX")
 tar -xpf "$backup/data.tar" -C "$stage"
-docker run --rm --network none --read-only --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges -v "$stage:/data:ro" --entrypoint node "$old_id" -e '
+# SQLite can create WAL/SHM files in this disposable copy when opening read-only.
+docker run --rm --network none --read-only --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges -v "$stage:/data" --entrypoint node "$old_id" -e '
   const {DatabaseSync}=require("node:sqlite");
   for(const path of ["/data/db.sqlite","/data/r2.sqlite"]){const d=new DatabaseSync(path,{readOnly:true});try{if(d.prepare("PRAGMA quick_check").get().quick_check!=="ok"||d.prepare("PRAGMA foreign_key_check").all().length)process.exit(1);}finally{d.close();}}
   console.log("SNAPSHOT_INTEGRITY_OK");'
