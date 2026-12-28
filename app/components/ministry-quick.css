@@ -48,30 +48,86 @@
 .ministry-project .mq-dialog .secretary-schedule-teams>div>section>label{display:flex;align-items:center;min-height:44px;cursor:pointer}
 .ministry-project .mq-dialog .secretary-schedule-teams>div>section>label small{margin-left:auto}
 .ministry-project .mq-dialog input[type=checkbox]{width:1.3rem;height:1.3rem;min-height:0;accent-color:var(--accent)}
-.ministry-project .mq-dialog .secretary-team-assignment-groups header{flex-wrap:wrap;padding:.4rem 0}
-.ministry-project .mq-dialog .secretary-team-assignment-groups header small{display:block}
-.ministry-project .mq-dialog .secretary-team-picker{gap:0}
-.ministry-project .mq-dialog .secretary-team-picker>label{
- display:grid;grid-template-columns:1.5rem 2.25rem minmax(0,1fr);align-items:center;gap:.18rem .65rem;
- padding:.75rem .4rem;border:0;border-radius:0;border-bottom:1px solid var(--edge);cursor:pointer;background:var(--paper)
+.ministry-project .mq-dialog .secretary-team-assignment-groups > section { gap: 0; background: transparent; }
+.ministry-project .mq-dialog .secretary-team-assignment-groups header {
+ flex-wrap: wrap; padding: .6rem .75rem; border: 1px solid var(--edge);
+ border-radius: .9rem .9rem 0 0; background: var(--soft);
 }
-.ministry-project .mq-dialog .secretary-team-picker>label:has(:checked){background:var(--soft)}
-.ministry-project .mq-dialog .secretary-team-picker>label>:is(input,.secretary-avatar){grid-row:1/4;grid-column:auto}
-.ministry-project .mq-dialog .secretary-team-picker>label>:is(strong,small,em){grid-column:3;grid-row:auto;white-space:normal;overflow-wrap:anywhere}
-.ministry-project .mq-dialog .secretary-team-picker em{font-size:.84rem;font-style:normal;color:var(--accent)}
-.ministry-project .mq-dialog .secretary-team-picker .unavailable em,.ministry-project .mq-dialog [role=alert]{color:light-dark(#9c2534,#ffb6c2)}
+.ministry-project .mq-dialog .secretary-team-assignment-groups header strong { font-size: 1rem; }
+.ministry-project .mq-dialog .secretary-team-assignment-groups header small { display: block; font-size: .85rem; }
+.ministry-project .mq-dialog .secretary-team-picker {
+ gap: 0; border: 1px solid var(--edge); border-top: 0; border-radius: 0 0 .9rem .9rem;
+}
+.ministry-project .mq-dialog .secretary-team-picker > .mq-member {
+ display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; align-items: center;
+ gap: .75rem; padding: .65rem .75rem; min-height: 44px; border: 0;
+ border-bottom: 1px solid var(--edge); border-radius: 0; background: transparent;
+}
+.ministry-project .mq-dialog .secretary-team-picker > .mq-member:last-child {
+ border-bottom: 0; border-radius: 0 0 .9rem .9rem;
+}
+.ministry-project .mq-dialog .secretary-team-picker > .mq-member:has(:checked) {
+ background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+ box-shadow: inset 3px 0 var(--accent);
+}
+.ministry-project .mq-dialog .mq-member:has(input:disabled) { cursor: default; }
+.ministry-project .mq-dialog .mq-member .secretary-avatar {
+ grid-row: auto; width: 2.4rem; height: 2.4rem; border-radius: 50%;
+ background: var(--soft); color: var(--ink); font-size: .85rem;
+}
+.ministry-project .mq-dialog .mq-member input { position: static; margin: 0; }
+.ministry-project .mq-dialog .mq-member-content { display: grid; justify-items: start; gap: .15rem; min-width: 0; }
+.ministry-project .mq-dialog .mq-member-content > strong { font-size: 1rem; line-height: 1.25; }
+.ministry-project .mq-dialog .mq-member-role { font-weight: 500; }
+.ministry-project .mq-dialog .mq-member-status {
+ padding: .15rem .45rem; border-radius: .4rem; background: var(--soft);
+ color: var(--hint); font-size: .82rem; line-height: 1.3;
+}
+.ministry-project .mq-dialog [data-availability="suggested"] .mq-member-status {
+ background: color-mix(in srgb, #2fa46d 18%, var(--paper)); color: var(--ink);
+}
+.ministry-project .mq-dialog [data-availability="unavailable"] .mq-member-status {
+ background: color-mix(in srgb, #d24764 16%, var(--paper)); color: var(--ink);
+}
+.ministry-project .mq-dialog .secretary-team-picker > .secretary-inline-empty { padding: .75rem; color: var(--hint); }
 .ministry-project .mq-dialog details{padding:.6rem .8rem;border:1px solid var(--edge);border-radius:.9rem;min-width:0}
 .ministry-project .mq-dialog summary{cursor:pointer;min-height:44px;padding:.65rem 0;font-weight:650}
-.ministry-project .mq-dialog .mq-recap{margin:.85rem 0;overflow-wrap:anywhere}
-.ministry-project .mq-dialog .mq-recap button{display:grid;gap:.35rem;text-align:left;line-height:1.45;font-weight:400}
-.ministry-project .mq-dialog .mq-recap button:disabled{opacity:1}
+.ministry-project .mq-dialog .mq-recap { margin: .65rem 0; overflow-wrap: anywhere; }
+.ministry-project .mq-dialog .mq-recap > section {
+ display: grid; gap: .4rem; padding: .75rem; border: 1px solid var(--edge);
+ border-radius: .85rem; background: var(--paper); font-size: .93rem; line-height: 1.4;
+}
+.ministry-project .mq-dialog .mq-recap-heading {
+ display: flex; align-items: center; justify-content: space-between; gap: .4rem;
+ border-bottom: 1px solid var(--edge);
+}
+.ministry-project .mq-dialog .mq-recap-heading h4 { margin: 0; padding-block: .5rem; font-size: .92rem; color: var(--hint); }
+.ministry-project .mq-dialog .mq-recap-heading button {
+ border: 0; padding: .25rem .45rem; background: transparent; color: var(--accent);
+}
+.ministry-project .mq-dialog .mq-recap :is(.mq-recap-dates,.mq-recap-teams,.mq-recap-people) {
+ display: grid; gap: .3rem; list-style: none; padding: 0; margin: 0;
+}
+.ministry-project .mq-dialog .mq-recap li { min-width: 0; }
+.ministry-project .mq-dialog .mq-recap :is(.mq-recap-dates,.mq-recap-teams,.mq-recap-people) > li {
+ display: grid; padding: .3rem 0; border-bottom: 1px solid var(--edge);
+}
+.ministry-project .mq-dialog .mq-recap-dates > li > span,
+.ministry-project .mq-dialog .mq-recap-note { color: var(--hint); }
+.ministry-project .mq-dialog .mq-recap-note { white-space: pre-wrap; }
+.ministry-project .mq-dialog .mq-recap-pending { color: var(--hint); }
+.ministry-project .mq-dialog .mq-recap-thread { margin: 0; padding-inline-start: 1.1rem; }
 .ministry-project .mq-dialog .mq-frame>footer{border-top:1px solid var(--edge);display:grid;grid-template-columns:minmax(0,1fr);padding-bottom:max(1rem,env(safe-area-inset-bottom))}
 .ministry-project .mq-dialog footer>div{display:flex;gap:.4rem;justify-content:flex-end}
 .ministry-project .mq-dialog footer button{min-height:48px}
 .ministry-project .mq-dialog .mq-question{position:absolute;inset:0;display:grid;align-items:center;padding:1rem;overflow:auto;background:var(--soft)}
 .ministry-project .mq-dialog .mq-question section{margin:auto;padding:1rem;background:var(--paper);border-radius:1rem;max-width:26rem;overflow-wrap:anywhere}
 .ministry-project .mq-dialog .mq-question :is(button,p){margin:.55rem .3rem .55rem 0}
-.ministry-project .mq-dialog .mq-alert{padding:.6rem 1rem;max-height:22dvh;overflow:auto}
+.ministry-project .mq-dialog .mq-alert {
+ flex: none; display: grid; gap: .2rem; padding: .6rem 1rem; max-height: 22dvh; overflow: auto;
+ border-top: 1px solid color-mix(in srgb, #d24764 35%, var(--edge));
+ background: color-mix(in srgb, #d24764 12%, var(--paper)); color: var(--ink);
+}
 .ministry-project .mq-dialog :is([hidden],.mq-stack:has(option[value=PUBLICADA]:checked) .mq-release){display:none!important}
 .ministry-project .mq-dialog button:disabled{opacity:.55;cursor:default}
 .ministry-project .mq-dialog :focus-visible{outline:3px solid var(--accent);outline-offset:2px}

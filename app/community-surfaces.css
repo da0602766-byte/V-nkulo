@@ -74,6 +74,28 @@ html[data-theme] .pilot-dashboard[data-ui-version="v2"] .feed-responsive-image .
   border-radius: 0 !important; margin: 0 !important;
 }
 .feed-photo-fit .feed-image-preview:focus-visible { outline: 3px solid var(--community-link, #12679b); outline-offset: -3px; }
+.worship-post .worship-photo.is-loaded .feed-image-preview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --photo-fade: color-mix(in srgb, var(--w-surface, #fff) 24%, transparent);
+  background: linear-gradient(to bottom, var(--photo-fade), transparent min(9%, 36px),
+    transparent max(91%, calc(100% - 36px)), var(--photo-fade));
+}
+@media (max-width: 767px) {
+  html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-post > .worship-photo.feed-photo-fit,
+  .worship-post > .worship-photo.feed-photo-fit {
+    width: auto !important;
+    max-width: none;
+    margin-inline: calc(-1 * var(--worship-post-gutter)) !important;
+  }
+  html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-post > .worship-photo.feed-photo-fit,
+  .worship-post > .worship-photo.feed-photo-fit,
+  .worship-post > .worship-photo.feed-photo-fit .feed-image-preview {
+    border-radius: 0 !important;
+  }
+}
 html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-photo-pending { max-height: min(420px, 52dvh); }
 html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-photo .feed-image-attachment-actions :is(button,a) { min-height: 44px; background: transparent !important; color: var(--community-link) !important; }
 .feed-image-lightbox[open] {

@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "./StableLink";
 import { Dialog } from "./visitors/Dialog";
+import "./care-note-quick.css";
 
 type ChecklistItem = { id: string; texto: string; concluido: boolean };
 type CareNote = {
@@ -26,10 +27,12 @@ export default function CareNotesBoard({
   compact = false,
   side = false,
   editorDialog = false,
+  mobileQuickAdd = false,
 }: {
   compact?: boolean;
   side?: boolean;
   editorDialog?: boolean;
+  mobileQuickAdd?: boolean;
 }) {
   const [notes, setNotes] = useState<CareNote[]>([]);
   const [events, setEvents] = useState<Option[]>([]);
@@ -37,6 +40,7 @@ export default function CareNotesBoard({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [quickEditor, setQuickEditor] = useState(false);
   const [editing, setEditing] = useState<CareNote | null>(null);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
@@ -95,7 +99,7 @@ export default function CareNotesBoard({
       const payload = await response.json() as { anotacao?: CareNote; error?: string };
       if (!response.ok || !payload.anotacao) throw new Error(payload.error || "Não foi possível salvar a anotação.");
       setNotes((current) => editing ? current.map(note => note.id === editing.id ? payload.anotacao! : note) : [payload.anotacao!, ...current]);
-      form.reset(); setComposerOpen(false); setEditing(null); setFeedback("Post-it salvo. Ele também aparece no Fio do dia.");
+      form.reset(); setComposerOpen(false); setEditing(null); setQuickEditor(false); setFeedback("Post-it salvo. Ele também aparece no Fio do dia.");
     } catch (caught) { setError((caught as Error).message); }
     finally { setSaving(false); }
   }
@@ -123,6 +127,14 @@ export default function CareNotesBoard({
     finally { setSaving(false); }
   }
 
+  const inDialog = editorDialog || quickEditor;
+  function closeEditor() {
+    if (saving) return;
+    setComposerOpen(false);
+    setEditing(null);
+    setQuickEditor(false);
+  }
+
   const composer = <form key={editing?.id || "new"} className="care-note-composer" onSubmit={createNote}>
         <label>Título<input name="titulo" defaultValue={editing?.titulo || ""} maxLength={100} required placeholder="Ex.: Ligar para a família Oliveira" /></label>
         <label>Cor<select name="cor" defaultValue={editing?.cor || "amarelo"}><option value="amarelo">Amarelo</option><option value="rosa">Rosa</option><option value="azul">Azul</option><option value="verde">Verde</option></select></label>
@@ -133,17 +145,24 @@ export default function CareNotesBoard({
         <label className="wide">Checklist <small>uma tarefa por linha</small><textarea name="checklist" defaultValue={editing?.checklist.map(item => item.texto).join("\n") || ""} rows={2} maxLength={1800} placeholder={"Enviar mensagem\nConfirmar presença\nRegistrar retorno"} /></label>
         </div></details>
         <label className="wide">Lembrete <small>opcional · horário deste aparelho</small><input type="datetime-local" name="lembreteEm" defaultValue={editing?.lembreteEm ? localReminder(editing.lembreteEm) : ""} /><small>Aviso privado na central. No dispositivo, ative as notificações nas configurações. Pode levar alguns minutos.</small></label>
-        {editorDialog && error && <p className="wide vp-error" role="alert">{error}</p>}
-        <footer><span>{editing ? "Editar anotação" : "Nova anotação privada"}</span><button type="button" className="care-note-cancel" disabled={saving} onClick={() => { setComposerOpen(false); setEditing(null); }}>Cancelar</button><button disabled={saving}>{saving ? "Salvando…" : editing ? "Salvar alterações" : "Criar post-it"}</button></footer>
+        {inDialog && error && <p className="wide vp-error" role="alert">{error}</p>}
+        <footer><span>{editing ? "Editar anotação" : "Nova anotação privada"}</span><button type="button" className="care-note-cancel" disabled={saving} onClick={closeEditor}>Cancelar</button><button disabled={saving}>{saving ? "Salvando…" : editing ? "Salvar alterações" : "Criar post-it"}</button></footer>
       </form>;
 
   return (
     <section className={`care-notes-board ${compact ? "is-compact" : ""} ${side ? "is-side" : ""}`} aria-labelledby={compact ? "care-notes-title-compact" : "care-notes-title"}>
       <header>
         <div><span aria-hidden="true">▰</span><div><p className="pilot-kicker">POST-ITS</p><h2 id={compact ? "care-notes-title-compact" : "care-notes-title"}>Minhas anotações de cuidado</h2><small>Privadas para você · vínculos opcionais</small></div></div>
-        <button type="button" onClick={() => { setEditing(null); setComposerOpen((open) => !open); }} aria-expanded={composerOpen}>{composerOpen ? "Fechar" : "＋ Novo post-it"}</button>
+        <button type="button" className={mobileQuickAdd ? "care-note-desktop-add" : undefined} onClick={() => { setEditing(null); setQuickEditor(false); setComposerOpen((open) => !open); }} aria-expanded={composerOpen}>{composerOpen ? "Fechar" : "＋ Novo post-it"}</button>
       </header>
-      {composerOpen && (editorDialog ? <Dialog title={editing ? "Editar anotação" : "Nova anotação"} onClose={() => { if (!saving) { setComposerOpen(false); setEditing(null); } }}>{composer}</Dialog> : composer)}
+      {mobileQuickAdd && <button type="button" className="care-note-quick-add" aria-label="Novo post-it privado" aria-haspopup="dialog" aria-expanded={composerOpen && quickEditor} onClick={() => {
+        setEditing(null); setError(""); setQuickEditor(true); setComposerOpen(true);
+      }}><PostItIcon /></button>}
+      {composerOpen && (inDialog ? <Dialog
+        title={quickEditor ? "Novo post-it" : editing ? "Editar anotação" : "Nova anotação"}
+        onClose={closeEditor} busy={saving} className={quickEditor ? "care-note-paper" : undefined}
+        leading={quickEditor ? <PostItIcon /> : undefined}
+      >{composer}</Dialog> : composer)}
       {(feedback || error) && <p className={`care-note-feedback ${error ? "is-error" : ""}`} role="status">{error || feedback}</p>}
       <div className="care-notes-grid" aria-busy={loading}>
         {visibleNotes.map((note) => {
@@ -161,6 +180,13 @@ export default function CareNotesBoard({
       {compact && notes.length > visibleNotes.length && <Link className="care-notes-more" href="/painel/visitantes?section=anotacoes">Ver todos os {notes.length} post-its em Visitantes →</Link>}
     </section>
   );
+}
+
+function PostItIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 3.5h14A1.5 1.5 0 0 1 20.5 5v9l-6.5 6.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5Z" />
+    <path d="M14 20.5v-5a1.5 1.5 0 0 1 1.5-1.5h5M8 8h8M8 11.5h5" />
+  </svg>;
 }
 
 function localReminder(value: string) { const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset()*60000).toISOString().slice(0,16); }

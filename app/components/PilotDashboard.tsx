@@ -1716,38 +1716,6 @@ function PilotDashboardContent({
             </header>
             {mobileMenu === "menu" ? (
               <div className="pilot-mobile-menu-content">
-                <div className="pilot-mobile-task-summary" aria-label="Pendências e mensagens">
-                  {active.communityAccess !== "FEED_ONLY" && (
-                    <button type="button" onClick={() => openView("mensagens")}>
-                      <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 15.25A3.75 3.75 0 0 1 16.25 19H8l-4.5 2 1.25-3.75A6 6 0 0 1 3 13V8.75A3.75 3.75 0 0 1 6.75 5h9.5A3.75 3.75 0 0 1 20 8.75v6.5Z"/><path d="M7.5 10h8.75M7.5 14h5.5"/></svg></span>
-                      <strong>Mensagens</strong>
-                      <b>{Math.min(unreadMessages, 99)}</b>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenu(null);
-                      window.dispatchEvent(new CustomEvent("vinkulo:open-notifications"));
-                    }}
-                  >
-                    <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span>
-                    <strong>Atualizações</strong>
-                    <b>{Math.min(unreadNotifications.total, 99)}</b>
-                  </button>
-                  <button
-                    type="button"
-                    className="pilot-mobile-device-notifications"
-                    onClick={() => {
-                      setMobileMenu(null);
-                      window.dispatchEvent(new CustomEvent("vinkulo:open-notifications"));
-                    }}
-                  >
-                    <span aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M10 5h4M10 18.5h4M18 8a4 4 0 0 1 3 3.8"/></svg></span>
-                    <strong>Avisos neste aparelho</strong>
-                    <b>Configurar</b>
-                  </button>
-                </div>
                 <div className="pilot-mobile-menu-grid">
                   {primaryMenu.map((item) => (
                     <button

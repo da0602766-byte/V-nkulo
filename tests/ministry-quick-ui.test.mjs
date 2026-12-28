@@ -25,7 +25,10 @@ test('o gestor completa a equipe e a terceira data recusada mantém só o restan
   set('iniciaEm',iniciaEm);set('terminaEm',terminaEm);
   fields().find(n=>n.type==='select' && text(n).includes('encontros semanais')).props.onChange({target:{value:'3'}});
   fields().find(n=>n.type==='button' && text(n)==='Completar equipe').props.onClick();
-  assert.deepEqual(Array.from(wizard().names),['Bruna · Vocal','Ana · Vocal']);
+  assert.deepEqual(Array.from(wizard().participants, ({id,name,role})=>({id,name,role})),[
+    {id:2,name:'Bruna',role:'Vocal'},
+    {id:1,name:'Ana',role:'Vocal'},
+  ]);
   assert.equal(fields().find(n=>n.props.name==='responsavelUsuarioId').props.value,'2');
   const body={titulo:'Louvor',iniciaEm,terminaEm,responsavelUsuarioId:'2',status:'PUBLICADA'};
   const request=wizard().onSubmit({preventDefault(){},nativeEvent:{submitter:{value:'publish'}},timeStamp:0,currentTarget:{values:body}});

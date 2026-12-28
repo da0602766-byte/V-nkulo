@@ -1,20 +1,20 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import FileSaveActions from "../FileSaveActions";
 import FeedIcon from "./FeedIcon";
 import "./feed-image-actions.css";
 
-export default function FeedImageActions({ source, overlay, canEnlarge, onView }: {
+export default function FeedImageActions({ source, open, triggerId, canEnlarge, onView, onClose }: {
   source: string;
-  overlay: boolean;
+  open: boolean;
+  triggerId: string;
   canEnlarge: boolean;
   onView: () => void;
+  onClose: () => void;
 }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -31,21 +31,13 @@ export default function FeedImageActions({ source, overlay, canEnlarge, onView }
 
   function close() {
     dialog.current?.close();
-    setOpen(false);
-    trigger.current?.focus({ preventScroll: true });
+    onClose();
+    document.getElementById(triggerId)?.focus({ preventScroll: true });
   }
 
-  return <>
-    <button ref={trigger} type="button"
-      className={`feed-image-options-trigger${overlay ? " is-overlay" : ""}`}
-      title="Opções da imagem" aria-label="Opções da imagem"
-      aria-haspopup="dialog" aria-expanded={open} aria-controls={id}
-      onClick={() => setOpen(true)}>
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
-      {!overlay && <span>Opções da imagem</span>}
-    </button>
-    <dialog ref={dialog} id={id} className="feed-image-options-dialog"
-      aria-labelledby={`${id}-title`} onCancel={close} onClose={() => setOpen(false)}
+  return open && (
+    <dialog ref={dialog} className="feed-image-options-dialog"
+      aria-labelledby={`${id}-title`} onCancel={event => { event.preventDefault(); close(); }}
       onClick={event => { if (event.target === event.currentTarget) close(); }}>
       <div className="feed-image-options-content">
         <header>
@@ -59,5 +51,5 @@ export default function FeedImageActions({ source, overlay, canEnlarge, onView }
         } />
       </div>
     </dialog>
-  </>;
+  );
 }

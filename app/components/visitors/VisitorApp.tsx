@@ -7,17 +7,16 @@ import VinkuloMark from "../VinkuloMark";
 import SafeImage from "../SafeImage";
 import {lazy,Suspense,useCallback,useEffect,useRef,useState} from 'react';
 import Link from '../StableLink';
-import VisitorLoading from './VisitorLoading';
+import Categories from './Categories';
+import CareNotesBoard from '../CareNotesBoard';
+import VisitorSharing from './VisitorSharing';
 import {useVisitorPreference} from './WorkspaceControls';
 import VisitorNotices from './VisitorNotices';
 import {Pessoas,Relacionamento,Aniversarios,Header,Icon,I,btnPri,btnSec,Confirm} from './Views';
 import {api,person,category,today,type Pessoa,type Categoria,type Named,type Raw,type PerfilConfig} from './data';
 import {PersonDetails,PersonForm,ContactForm} from './PersonForms';
-const Categories=lazy(()=>import('./Categories'));
-const CareNotesBoard=lazy(()=>import('../CareNotesBoard'));
 const VisitorSpreadsheetImport=lazy(()=>import('../VisitorSpreadsheetImport'));
 const VisitorSheetSettings=lazy(()=>import('../VisitorSheetSettings').then(m=>({default:m.VisitorSheetSettings})));
-const VisitorSharing=lazy(()=>import('./VisitorSharing'));
 const VisitorDriveSettings=lazy(()=>import('./VisitorDriveSettings'));
 import {visitorExportWorksheet,type VisitorCustomField} from '../../lib/visitor-spreadsheet';
 import './visitors-page.css';
@@ -95,17 +94,17 @@ export default function VisitorApp({communityName,userName,userPhotoUrl,userTitl
         </div>
       </footer>
     </aside>
-    <main ref={motionRoot} className="vp-main" aria-label="Gestão de visitantes" data-page-loading={section!=='listas'&&loading||undefined} aria-busy={(section!=='listas'&&loading)||busy}>
+    <main ref={motionRoot} className="vp-main" aria-label="Gestão de visitantes" aria-busy={(section!=='listas'&&loading)||busy}>
       {section!=='listas'&&<div className={`vp-context ${section==='pessoas'?'vp-context-people':''}`}>{menuToggle}<nav className="vp-personal-switch" aria-label="Lista atual"><strong>{currentListName}</strong><details className="vp-list-picker"><summary>Trocar <span aria-hidden="true">⌄</span></summary><div><button onClick={()=>navigate('listas')}>Compartilhadas comigo</button>{personalListLink&&<a href="/painel/visitantes?lista=pessoal">Minha lista pessoal</a>}</div></details></nav><details className="vp-context-options" onKeyDown={e=>{if(e.key==='Escape'){e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();}}}><summary aria-label="Mais opções da lista" title="Mais opções da lista"><Icon d={I.sliders}/><span>Mais opções</span></summary><div><button disabled={loading||refreshing||busy} onClick={()=>void load()}><span className={refreshing?'vp-spinning':''}><Icon d={I.refresh}/></span>{refreshing?'Atualizando…':'Atualizar'}</button><button className="vp-tool" title="Importar / Exportar" aria-label="Importar / Exportar" aria-pressed={section==='planilha'} onClick={()=>navigate('planilha')}><Icon d={I.sheet}/><span>Importar / Exportar</span></button><button className="vp-tool" title={driveState==='REVIEW'?'Armazenamento e acessos: migração aguardando ativação':'Armazenamento e acessos'} aria-label="Armazenamento e acessos" aria-pressed={section==='armazenamento'} onClick={()=>navigate('armazenamento')}><Icon d={I.shield}/>{driveState==='REVIEW'&&<i aria-label="Ativação pendente"/>}<span>Armazenamento e acessos</span></button><button onClick={()=>navigate('compartilhar')}><Icon d={I.users}/>Compartilhar lista</button></div></details>{data&&<VisitorNotices people={data.people} categories={data.categories} canViewFollowups={allowed('followups.view')} canViewNotes={allowed('dashboard.view')} onOpen={setOpened} onNote={id=>{navigate('anotacoes');const u=new URL(location.href);u.searchParams.set('anotacao',id);history.replaceState(null,'',u);}}/>}</div>}
       {error&&section!=='listas'&&<div role="alert" className="vp-error vp-page-error">{error}<button onClick={()=>void load()}>Tentar novamente</button></div>}
-      <Suspense fallback={<VisitorLoading/>}>{section==='listas'?<>{menuToggle}<VisitorListDirectory/></>:section==='compartilhar'?<><Header title="Compartilhar lista" sub="Acesso aos contatos para membros da comunidade"/><VisitorSharing onNavigate={navigate}/></>:section==='armazenamento'?<><Header title="Armazenamento e acessos" sub="Google Drive da comunidade e backup no dispositivo"/><VisitorDriveSettings onChanged={state=>{setDriveState(state);void load();}}/></>:loading?<VisitorLoading/>:data?<>
+      <Suspense fallback={null}>{section==='listas'?<>{menuToggle}<VisitorListDirectory/></>:section==='compartilhar'?<><Header title="Compartilhar lista" sub="Acesso aos contatos para membros da comunidade"/><VisitorSharing onNavigate={navigate}/></>:section==='armazenamento'?<><Header title="Armazenamento e acessos" sub="Google Drive da comunidade e backup no dispositivo"/><VisitorDriveSettings onChanged={state=>{setDriveState(state);void load();}}/></>:data?<>
         {section==='pessoas'&&<Pessoas menuToggle={menuToggle} key={selectedCategory} categoryFilter={selectedCategory} onCategoryChange={chooseCategory} pessoas={data.people} categorias={data.categories} perfil={profile} celulas={data.cells.map(c=>c.nome)} onOpen={setOpened} onNew={()=>setForm('new')} onShare={()=>navigate('compartilhar')} onBulk={bulk} notify={notify}/>}
         {section==='relacionamento'&&<Relacionamento pessoas={active} categorias={data.categories} onOpen={setOpened} notify={notify} onExport={ids=>void exportFile('csv',ids)}/>}
         {section==='aniversarios'&&<Aniversarios pessoas={active} onOpen={setOpened} notify={notify}/>}
         {section==='categorias'&&<Categories categories={data.categories} people={data.people} responsibles={data.responsibles} ministries={data.ministries} canManage={profile.podeEditarCategorias} onChanged={load}/>}
         {section==='anotacoes'&&allowed('dashboard.view')&&<><Header title="Anotações" sub="Lembretes e próximos cuidados, privados para você"/><div className="vp-scroll"><CareNotesBoard editorDialog/></div></>}
         {section==='planilha'&&<><Header title="Importar / Exportar" sub="Cadastros completos, com cada campo em sua própria coluna"/><div className="vp-scroll vp-integrations"><section><h2>Importar cadastros</h2><p>Escolha uma planilha Excel ou CSV. Revise as colunas, as categorias e as datas antes de salvar. Colunas sem equivalente podem se tornar novos campos.</p>{profile.podeCriarPessoa?<VisitorSpreadsheetImport categories={data.categories} cells={data.cells} canManageCategories={profile.podeEditarCategorias} onImported={async message=>{await load();notify(message);}}/>:<p className="vp-muted">Seu acesso permite consultar e exportar. A importação exige permissão de cadastro.</p>}</section><section><h2>Exportar fichas</h2><p>Inclui todas as fichas da comunidade, ativas e arquivadas, e os campos adicionais.</p><div className="vp-actions"><button className={btnPri} disabled={busy} onClick={()=>void exportFile('xlsx')}>↓ Exportar Excel</button><button className={btnSec} disabled={busy} onClick={()=>void exportFile('csv')}>Exportar CSV</button></div></section>{(!driveState||driveState==='LEGACY')&&<VisitorSheetSettings canManage={profile.podeEditarCategorias}/>}</div></>}
-      </>:<div className="vp-empty">Não foi possível carregar os cadastros. Use “Tentar novamente”.</div>}</Suspense>
+      </>:!loading&&<div className="vp-empty">Não foi possível carregar os cadastros. Use “Tentar novamente”.</div>}</Suspense>
     </main>
     {toast&&<div className="vp-toast" role="status">✓ {toast}</div>}
     {busy&&<div className="vp-saving" role="status"><span className="vp-spinner" aria-hidden="true"/>{operation}</div>}

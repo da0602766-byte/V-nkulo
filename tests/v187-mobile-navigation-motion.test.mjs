@@ -33,7 +33,7 @@ test("contadores móveis usam mensagens e notificações reais", () => {
   assert.match(dashboard, /onUnreadChange=\{setUnreadNotifications\}/);
   assert.match(dashboard, /const menuAlerts = unreadNotifications\.total \+ unreadMessages/);
   assert.match(dashboard, /className="pilot-mobile-badge"/);
-  assert.match(dashboard, /pilot-mobile-task-summary/);
+  assert.doesNotMatch(dashboard, /pilot-mobile-task-summary|pilot-mobile-device-notifications/);
   assert.match(notifications, /NotificationUnreadSummary/);
   assert.match(notifications, /vinkulo:open-notifications/);
 });

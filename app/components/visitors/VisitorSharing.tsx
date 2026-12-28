@@ -50,13 +50,12 @@ export default function VisitorSharing({onNavigate}:{onNavigate:(section:'pessoa
     }catch{setHistoryError('Não foi possível carregar as alterações anteriores. Tente novamente.');}finally{historyWorking.current=false;setHistoryBusy(false);}
   }
   const disabled=loading||busy||!!data?.locked,selected=data?.members.find(m=>String(m.id)===user),existing=data?.grants.find(g=>String(g.usuario_id)===user),same=existing?.papel===role;
-  return <div className="vp-scroll vp-sharing" data-vinkulo-content-loading={loading&&!data||undefined} aria-busy={loading||busy}>
+  return <div className="vp-scroll vp-sharing" aria-busy={loading||busy}>
     <div ref={feedback} tabIndex={-1} className="vp-sharing-feedback" hidden={!error&&!message&&!busy}>
       {busy&&<p role="status">Salvando acesso…</p>}
       {message&&<div className="vp-sharing-success" role="status"><Icon d={I.checkCircle}/><p>{message}</p><button type="button" aria-label="Fechar confirmação" onClick={()=>setMessage('')}><Icon d={I.x}/></button></div>}
       {error&&<div className="vp-sharing-error" role="alert"><p>{error}</p><button className={btnSec} disabled={busy||loading} onClick={refresh}>Atualizar lista</button></div>}
     </div>
-    {!data&&loading&&<p role="status">Carregando compartilhamento…</p>}
     {data&&<>
       <section className="vp-sharing-intro"><div><h2>{data.canManage?'Cuide dos contatos com sua equipe':'Seu acesso aos contatos'}</h2><p>{data.canManage?'Escolha um membro, defina o acesso e compartilhe. Ele receberá um aviso no painel.':data.canViewList?`A lista de ${data.communityName} está disponível para você.`:'Você ainda não tem acesso à lista desta comunidade.'}</p></div>
         <button className={btnSec} aria-expanded={help} aria-controls="vp-sharing-help" onClick={()=>setHelp(v=>!v)}><Icon d={I.info}/>{help?'Fechar ajuda':'Como funciona'}</button>

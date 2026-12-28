@@ -17612,58 +17612,6 @@ body {
   display: block;
   object-fit: cover;
 }
-.pilot-mobile-task-summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-  margin-bottom: 13px;
-}
-.pilot-mobile-task-summary > button {
-  min-width: 0;
-  min-height: 52px;
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--pilot-line);
-  border-radius: 14px;
-  background: var(--pilot-surface-2);
-  color: var(--pilot-text);
-  padding: 7px 10px;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.pilot-mobile-task-summary > button > span {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--pilot-purple) 11%, var(--pilot-surface));
-  color: var(--pilot-purple);
-}
-.pilot-mobile-task-summary svg {
-  width: 17px;
-  height: 17px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.pilot-mobile-task-summary strong { overflow: hidden; font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
-.pilot-mobile-task-summary b {
-  min-width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  background: var(--pilot-purple);
-  color: #fff;
-  font-family: var(--font-mono), monospace;
-  font-size: var(--fs-2xs);
-}
 .pilot-mobile-profile > button.pilot-profile-settings {
   min-height: 46px;
   border: 1px solid color-mix(in srgb, var(--pilot-purple) 42%, var(--pilot-line));
@@ -17837,7 +17785,6 @@ body {
 }
 
 @media (max-width: 430px) {
-  .pilot-mobile-task-summary { grid-template-columns: 1fr; }
   .pilot-dashboard[data-ui-version="v2"] .pilot-mobile-nav { right: 7px; left: 7px; padding-inline: 4px !important; }
   .pilot-dashboard[data-ui-version="v2"] .pilot-mobile-label { font-size: 9px !important; }
   .pilot-mobile-badge { right: 4px; }
@@ -18297,7 +18244,6 @@ html[data-pilot-theme="claro"] .pilot-dashboard[data-ui-version="v2"] :is(
   backdrop-filter: none !important;
 }
 html[data-pilot-theme="claro"] .pilot-dashboard[data-ui-version="v2"] :is(
-  .pilot-mobile-task-summary > button,
   .pilot-mobile-menu-grid > button,
   .pilot-mobile-action-grid > button,
   .pilot-mobile-profile dl > div,
@@ -18343,18 +18289,6 @@ html[data-pilot-theme="escuro"] .pilot-dashboard[data-ui-version="v2"] .cell-det
   }
 }
 
-.pilot-mobile-task-summary > .pilot-mobile-device-notifications {
-  grid-column: 1 / -1;
-}
-.pilot-mobile-task-summary > .pilot-mobile-device-notifications b {
-  min-width: 0;
-  padding-inline: 8px;
-  background: var(--pilot-surface);
-  color: var(--pilot-primary);
-  font-family: inherit;
-  font-size: 11px;
-  letter-spacing: 0;
-}
 
 .community-palette-grid > button {
   transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;

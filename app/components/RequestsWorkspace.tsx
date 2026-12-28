@@ -561,8 +561,8 @@ export default function RequestsWorkspace({ communityId }: { communityName: stri
     {(feedback || error) && <TransientFeedback className={`operations-feedback request-global-feedback ${error ? "error" : ""}`} role="status">{error || feedback}</TransientFeedback>}
     {entryNotice > 0 && centralLoaded && <TransientFeedback noticeKey={`requests-entry-${entryNotice}`} role="status" durationMs={8000}>
       {central.canOperate && metrics.open > 0
-        ? <span>Há {metrics.open} {metrics.open === 1 ? "pedido" : "pedidos"} para revisar. <button type="button" onClick={() => setMode("operations")}>Ver atendimento</button></span>
-        : <span>Precisa de oração ou acompanhamento? <button type="button" onClick={() => { setMode("member"); openCreate("ORACAO"); }}>Fazer um pedido</button></span>}
+        ? <div className="app-toast-message"><strong>{metrics.open} {metrics.open === 1 ? "pedido para revisar" : "pedidos para revisar"}</strong><button type="button" onClick={() => setMode("operations")}>Ver atendimento</button></div>
+        : <div className="app-toast-message"><strong>Precisa de oração ou acompanhamento?</strong><button type="button" onClick={() => { setMode("member"); openCreate("ORACAO"); }}>Fazer um pedido</button></div>}
     </TransientFeedback>}
 
     {mode === "member" ? <div className="request-member-view">

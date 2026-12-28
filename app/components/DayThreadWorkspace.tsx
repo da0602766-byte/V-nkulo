@@ -517,7 +517,7 @@ export default function DayThreadWorkspace({
             ));
           })()}
         </section>}
-        <CareNotesBoard compact />
+        <CareNotesBoard compact mobileQuickAdd />
       </aside>
       </div>
     </section>

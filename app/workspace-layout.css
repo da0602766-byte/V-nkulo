@@ -70,8 +70,6 @@ html body .pilot-dashboard[data-ui-version="v2"] .pilot-workspace { min-width: 0
   }
   html body .pilot-navigation-drawer>header { flex:none; }
   html body .pilot-navigation-drawer>.pilot-mobile-menu-content { flex:1; min-height:0; overflow-y:auto; align-content:start; overscroll-behavior:contain; }
-  html body .pilot-navigation-drawer .pilot-mobile-task-summary { grid-template-columns:minmax(0,1fr) !important; }
-  html body .pilot-navigation-drawer .pilot-mobile-task-summary>button { grid-column:auto !important; }
 }
 @keyframes navigation-drawer-in { from { transform:translateX(-100%); } to { transform:translateX(0); } }
 
@@ -342,5 +340,4 @@ html body .leadership-hero h1 { color:#f8f4ec !important; overflow-wrap:anywhere
   }
   html body .pilot-navigation-drawer .pilot-mobile-menu-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   html body .pilot-navigation-drawer .pilot-mobile-menu-grid>button { min-height:72px; }
-  html body .pilot-navigation-drawer .pilot-mobile-task-summary strong { white-space:normal; overflow:visible; }
 }

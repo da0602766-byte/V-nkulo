@@ -8,7 +8,7 @@ type Props = {
   open: boolean;
   sections: ReactNode[];
   teams: {nome:string; total:number; funcao:string; encontro:string}[];
-  names: string[];
+  participants: {id:number; name:string; role:string}[];
   fio: string[];
   people: number;
   tasks: number;
@@ -25,8 +25,11 @@ type Props = {
 const steps = ["Quando", "Equipe", "Revisão"];
 const titles = ["Quando será a escala?", "Quem vai servir?", "Confira antes de salvar"];
 const format = (v:string) => new Date(v).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
+const dayFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", year: "numeric" });
+const timeFormat = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const quantity = (value: number, singular: string, plural: string) => `${value} ${value === 1 ? singular : plural}`;
 
-export default function MinistryScheduleWizard({open,sections,teams,names,fio,people,tasks,materials,busy,error,problem,start,end,count,onClose,onSubmit}:Props) {
+export default function MinistryScheduleWizard({open,sections,teams,participants,fio,people,tasks,materials,busy,error,problem,start,end,count,onClose,onSubmit}:Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const pane = useRef<HTMLDivElement>(null);
@@ -108,16 +111,44 @@ export default function MinistryScheduleWizard({open,sections,teams,names,fio,pe
     pending.current=true;setAsk(null);setWarning("");
     try {await onSubmit(event)} finally {pending.current=false}
   }
-  const recap=<div className="mq-recap">
-    <button type="button" onClick={()=>go(0)}><small>Encontro · Editar</small><strong>{values.titulo || "Nova escala"}</strong>
-    {dates.map(d=><span key={d.iniciaEm}>{format(d.iniciaEm)} – {format(d.terminaEm)}</span>)}
-    <span>{values.local || "Local a definir"}</span>{values.notes && <span>{values.notes}</span>}</button>
-    <button type="button" disabled={step===0} onClick={()=>go(1)}><small>Equipe · {people} selecionados</small>
-    <strong>{values.lead || "Responsável a definir"}</strong>
-    {teams.map(t=><span key={t.nome}>{[t.nome,t.funcao,t.encontro].filter(Boolean).join(" · ")}</span>)}
-    {names.length>0 && <span>{names.join(", ")}</span>}</button>
-    <span>{tasks} tarefas · {materials} materiais</span>
-    {fio.length>0 && <span>Fio do Ministério · {fio.join(" · ")}</span>}
+  const peopleLabel = quantity(people, "integrante", "integrantes");
+  const recap = <div className="mq-recap">
+    <section>
+      <div className="mq-recap-heading"><h4>Encontro</h4><button type="button" onClick={() => go(0)} aria-label="Editar encontro">Editar</button></div>
+      <strong>{values.titulo?.trim() || "Nova escala"}</strong>
+      {dates.length ? <ul className="mq-recap-dates">{dates.map(date => {
+        const from = new Date(date.iniciaEm);
+        const to = new Date(date.terminaEm);
+        const day = dayFormat.format(from);
+        return <li key={date.iniciaEm}>
+          {day === dayFormat.format(to) ? <>
+            <time dateTime={date.iniciaEm}>{day}</time>
+            <span>{timeFormat.formatRange(from, to)}</span>
+          </> : <span><time dateTime={date.iniciaEm}>{format(date.iniciaEm)}</time> a <time dateTime={date.terminaEm}>{format(date.terminaEm)}</time></span>}
+        </li>;
+      })}</ul> : <small>Data e horário a definir</small>}
+      <small>{values.local?.trim() || "Local a definir"}</small>
+      {values.notes && <p className="mq-recap-note">{values.notes}</p>}
+    </section>
+    <section>
+      <div className="mq-recap-heading"><h4>Equipe</h4>{step > 0 && <button type="button" onClick={() => go(1)} aria-label="Editar equipe">Editar</button>}</div>
+      <strong>{peopleLabel}</strong>
+      <p className={!values.lead ? "mq-recap-pending" : undefined}>{values.lead ? `Responsável: ${values.lead}` : "Responsável a definir"}</p>
+      {teams.length > 0 && <ul className="mq-recap-teams">{teams.map(team => <li key={team.nome}>
+        <strong>{team.nome}</strong>
+        {(team.funcao || team.encontro) && <small>{[team.funcao, team.encontro].filter(Boolean).join(" · ")}</small>}
+      </li>)}</ul>}
+      {participants.length > 0 && <ul className="mq-recap-people">{participants.map(person => <li key={person.id}>
+        <strong>{person.name}</strong>{person.role && <small>{person.role}</small>}
+      </li>)}</ul>}
+    </section>
+    <section>
+      <div className="mq-recap-heading"><h4>Preparação</h4></div>
+      <p>{quantity(tasks, "tarefa", "tarefas")} · {quantity(materials, "material", "materiais")}</p>
+      {fio.length > 0 && <><strong>Fio do Ministério</strong><ul className="mq-recap-thread">
+        {fio.map((title, index) => <li key={`${index}-${title}`}>{title}</li>)}
+      </ul></>}
+    </section>
   </div>;
   return <dialog className="mq-dialog" aria-labelledby="mq-heading" ref={dialog} onCancel={e=>{e.preventDefault();close()}}>
     <form noValidate ref={form} onSubmit={save} onKeyDown={e=>{if(e.key==="Enter" && e.target instanceof HTMLInputElement)e.preventDefault()}}
@@ -134,9 +165,12 @@ export default function MinistryScheduleWizard({open,sections,teams,names,fio,pe
           </div>
           <aside aria-label="Resumo da escala"><h3>Resumo</h3>{recap}</aside>
         </div>
-        {(warning||error) && <div className="mq-alert" role="alert">{warning||error}</div>}
+        {(warning||error) && <div className="mq-alert" role="alert">
+          <strong>{warning ? "Revise a escala" : "Não foi possível salvar a escala"}</strong>
+          <p>{warning || error}</p>
+        </div>}
         <footer>
-          {step===1 && <small aria-live="polite">{people} selecionados · {values.lead||"Sem responsável"}</small>}
+          {step===1 && <small aria-live="polite">{peopleLabel} · {values.lead || "Responsável a definir"}</small>}
           <div><button type="button" onClick={()=>step?go(step-1):close()}>{step?"Voltar":"Sair"}</button>
           <button type="submit" name="intent" value="RASCUNHO" aria-label="Salvar rascunho">Rascunho</button>
           {step<2?<button key="go" type="button" className="mq-main" onClick={()=>{if(valid(false,false))go(step+1)}}>{step?"Revisar":"Escolher equipe"}</button>:

@@ -147,6 +147,7 @@ export default function CommunityHome({
   const [working, setWorking] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [postActionsId, setPostActionsId] = useState<number | null>(null);
+  const [imageActionsId, setImageActionsId] = useState<number | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerIntent, setComposerIntent] = useState<ComposerIntent>("text");
   const [composerOptionsOpen, setComposerOptionsOpen] = useState(false);
@@ -907,6 +908,7 @@ export default function CommunityHome({
                     <div className="community-post-header-actions">
                       <span>{post.categoria.replaceAll("_", " ")}</span>
                       <button
+                        id={`publicacao-acoes-${post.id}`}
                         type="button"
                         className="community-post-top-actions-trigger"
                         aria-label="Abrir ações da publicação"
@@ -965,6 +967,10 @@ export default function CommunityHome({
                             setPostActionsId(null);
                             window.dispatchEvent(new CustomEvent("vinkulo:open-feedback", { detail: { type: "DENUNCIA", entityType: "PUBLICACAO", entityId: post.id } }));
                           }}>Denunciar publicação</button>
+                          {post.imagem_url && <button type="button" aria-haspopup="dialog" onClick={() => {
+                            setPostActionsId(null);
+                            setImageActionsId(post.id);
+                          }}>Opções da imagem</button>}
                             </div>
                           </section>
                         </div>,
@@ -1117,6 +1123,9 @@ export default function CommunityHome({
                       alt={post.imagem_alt || post.titulo}
                       width={post.imagem_width}
                       height={post.imagem_height}
+                      optionsOpen={imageActionsId === post.id}
+                      optionsTriggerId={`publicacao-acoes-${post.id}`}
+                      onCloseOptions={() => setImageActionsId(null)}
                     />
                   ) : null}
                   <footer>

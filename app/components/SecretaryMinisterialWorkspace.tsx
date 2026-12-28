@@ -2241,7 +2241,9 @@ export default function SecretaryMinisterialWorkspace({
                     open={scheduleCreatorOpen}
                     key={selectedMinistry.id}
                     start={scheduleStartsAt} end={scheduleEndsAt} count={weeks}
-                    problem={selectionIssue} names={participants.map(c=>c.volunteer.nome+" · "+c.volunteer.funcao)} fio={fioTitles}
+                    problem={selectionIssue}
+                    participants={participants.map(({ volunteer }) => ({ id: volunteer.id, name: volunteer.nome, role: volunteer.funcao }))}
+                    fio={fioTitles}
                     teams={selectedTeamEntries.map(({ team, funcao }) => ({ nome: team.nome, total: team.membros.length, funcao, encontro: selectedTeams.filter(t => t.equipeId === team.id).map(t => [t.pontoEncontro, t.horarioEncontro].filter(Boolean).join(" · ")).join("") }))}
                     people={selectedAssignments.length}
                     tasks={checklistDraft.filter(item => item.tarefa.trim()).length}
@@ -2346,13 +2348,23 @@ export default function SecretaryMinisterialWorkspace({
                                     const selectedElsewhere = selectedAssignments.some((assignment) =>
                                       assignment.voluntarioId === item.id && assignment.equipeId !== (team?.id || null),
                                     );
+                                    const unavailable = capacityReached || conflict || selectedElsewhere;
+                                    const memberId = `mq-member-${team?.id ?? "livre"}-${item.id}`;
+                                    const remaining = Math.max(0, item.limite_escalas - item.escalas_ativas);
                                     return (
-                                      <label key={item.id} className={suggested ? "suggested" : conflict || capacityReached ? "unavailable" : ""}>
-                                        <input type="checkbox" disabled={!selectedHere && (capacityReached || conflict || selectedElsewhere)} checked={selectedHere} onChange={() => setSelectedAssignments((current) => selectedHere ? current.filter((assignment) => assignment.voluntarioId !== item.id) : [...current, { voluntarioId: item.id, equipeId: team?.id || null }])} />
-                                        <span className="secretary-avatar">{initials(item.nome)}</span>
-                                        <strong>{item.nome}</strong>
-                                        <small>{item.funcao} · {item.escalas_ativas} ativa(s) · {Math.max(0, item.limite_escalas - item.escalas_ativas)} restante(s)</small>
-                                        <em>{selectedElsewhere ? "Selecionado em outra equipe" : status}</em>
+                                      <label key={item.id} className="mq-member" data-availability={unavailable ? "unavailable" : suggested ? "suggested" : "neutral"}>
+                                        <span className="secretary-avatar" aria-hidden="true">{initials(item.nome)}</span>
+                                        <span className="mq-member-content">
+                                          <strong id={memberId}>{item.nome}</strong>
+                                          {item.funcao && <span className="mq-member-role">{item.funcao}</span>}
+                                          <small>{item.escalas_ativas} {item.escalas_ativas === 1 ? "escala ativa" : "escalas ativas"} · {remaining} {remaining === 1 ? "vaga restante" : "vagas restantes"}</small>
+                                          <span id={`${memberId}-status`} className="mq-member-status">{selectedElsewhere ? "Selecionado em outra equipe" : status}</span>
+                                        </span>
+                                        <input type="checkbox" aria-labelledby={memberId} aria-describedby={`${memberId}-status`}
+                                          disabled={!selectedHere && unavailable} checked={selectedHere}
+                                          onChange={() => setSelectedAssignments((current) => selectedHere
+                                            ? current.filter((assignment) => assignment.voluntarioId !== item.id)
+                                            : [...current, { voluntarioId: item.id, equipeId: team?.id || null }])} />
                                       </label>
                                     );
                                   })}
@@ -3049,6 +3061,10 @@ function LinkBuilder({ links, setLinks, libraryItems, selectedItemIds, onToggleI
     [libraryItems, selectedItemIds],
   );
 
+  function updateLink(id: string, changes: Partial<Pick<SecretaryLink, "tipo" | "titulo" | "url">>) {
+    setLinks((current) => current.map((link) => link.id === id ? { ...link, ...changes } : link));
+  }
+
   return (
     <div className="secretary-link-builder">
       <section className="ministry-library" aria-label="Biblioteca do ministério">
@@ -3107,7 +3123,37 @@ function LinkBuilder({ links, setLinks, libraryItems, selectedItemIds, onToggleI
           </ul>
         </section>
       )}
-      {links.map((item) => <div className="secretary-link-draft" key={item.id}><select value={item.tipo} onChange={(event) => setLinks((current) => current.map((link) => link.id === item.id ? { ...link, tipo: event.target.value as SecretaryLink["tipo"] } : link))}><option value="YOUTUBE">YouTube</option><option value="SPOTIFY">Spotify</option><option value="CIFRA_CLUB">Cifra Club</option><option value="GOOGLE_DRIVE">Google Drive</option><option value="PERSONALIZADO">Personalizado</option></select><input value={item.titulo} onChange={(event) => setLinks((current) => current.map((link) => link.id === item.id ? { ...link, titulo: event.target.value } : link))} placeholder="Título do recurso" maxLength={100} /><input value={item.url} onChange={(event) => setLinks((current) => current.map((link) => link.id === item.id ? { ...link, url: event.target.value } : link))} placeholder="https://…" type="url" /><div className="secretary-link-draft-actions"><button type="button" aria-label={`Adicionar outro link para ${item.titulo || "este recurso"}`} onClick={() => setLinks((current) => [...current, { id: crypto.randomUUID(), tipo: "YOUTUBE", titulo: item.titulo, url: "" }])}>＋ link</button><button type="button" aria-label="Remover link" onClick={() => setLinks((current) => current.filter((link) => link.id !== item.id))}>×</button></div></div>)}
+      {links.map((item) => (
+        <div className="secretary-link-draft" key={item.id}>
+          <div className="secretary-link-draft-fields">
+            <label>Plataforma
+              <select value={item.tipo} onChange={(event) => updateLink(item.id, { tipo: event.target.value as SecretaryLink["tipo"] })}>
+                <option value="YOUTUBE">YouTube</option>
+                <option value="SPOTIFY">Spotify</option>
+                <option value="CIFRA_CLUB">Cifra Club</option>
+                <option value="GOOGLE_DRIVE">Google Drive</option>
+                <option value="PERSONALIZADO">Personalizado</option>
+              </select>
+            </label>
+            <label>Título do recurso
+              <input value={item.titulo} onChange={(event) => updateLink(item.id, { titulo: event.target.value })} placeholder="Ex.: Letra e cifra" maxLength={100} />
+            </label>
+            <label>Endereço do link
+              <input value={item.url} onChange={(event) => updateLink(item.id, { url: event.target.value })} placeholder="https://…" type="url" />
+            </label>
+          </div>
+          <div className="secretary-link-draft-actions">
+            <button type="button" aria-label={`Adicionar outro link para ${item.titulo || "este recurso"}`}
+              onClick={() => setLinks((current) => [...current, { id: crypto.randomUUID(), tipo: "YOUTUBE", titulo: item.titulo, url: "" }])}>
+              <LibraryActionIcon name="add" /> Adicionar link
+            </button>
+            <button type="button" aria-label={`Remover link de ${item.titulo || "recurso sem título"}`}
+              onClick={() => setLinks((current) => current.filter((link) => link.id !== item.id))}>
+              <LibraryActionIcon name="remove" /> Remover
+            </button>
+          </div>
+        </div>
+      ))}
       <div className="secretary-link-actions"><button type="button" onClick={() => setLinks((current) => [...current, { id: crypto.randomUUID(), tipo: "YOUTUBE", titulo: "", url: "" }])}>+ Nova música ou recurso</button><div className="secretary-library-save"><input value={itemTitle} onChange={(event) => setItemTitle(event.target.value)} placeholder="Nome do item na biblioteca (ex.: Mil Graus)" maxLength={120} aria-label="Nome do item na biblioteca" /><button type="button" disabled={busy === "saving-reusable-links" || !links.some((item) => item.titulo.trim() && item.url.trim())} onClick={() => { onSaveCurrent(itemTitle); setItemTitle(""); }}>{busy === "saving-reusable-links" ? "Salvando…" : "Salvar na biblioteca"}</button></div></div>
     </div>
   );

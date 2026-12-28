@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { createFeedbackStore, type FeedbackEntry, type FeedbackTone } from "../lib/transient-feedback-store";
 import "../transient-feedback.css";
 import useFeedbackPosition from "./useFeedbackPosition";
-import VinkuloActionMark from "./VinkuloActionMark";
 
 const store = createFeedbackStore<ReactNode>();
 const empty: FeedbackEntry<ReactNode>[] = [];
@@ -61,9 +60,17 @@ function ToastCard({ entry, history = false }: { entry: FeedbackEntry<ReactNode>
     role={history ? undefined : entry.tone === "error" ? "alert" : "status"}
     onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(true); }} onPointerLeave={() => setHovered(false)}
     onFocusCapture={() => setFocused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
-    <span className="app-toast-symbol" aria-hidden="true"><VinkuloActionMark state={entry.tone === "info" ? "idle" : entry.tone} size={36} animate={!history} /></span>
+    <span className="app-toast-symbol" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        {entry.tone === "success" ? <path d="m5 12 4 4L19 6" /> : entry.tone === "error"
+          ? <path d="M12 8v4m0 4h.01M10.3 4.6 3 17a1.6 1.6 0 0 0 1.4 2.4h15.2A1.6 1.6 0 0 0 21 17L13.7 4.6a2 2 0 0 0-3.4 0Z" />
+          : <path d="M18 9a6 6 0 1 0-12 0c0 5-2 5.5-2 7h16c0-1.5-2-2-2-7M10 20h4" />}
+      </svg>
+    </span>
     <div className="app-toast-content" onClick={event => { if ((event.target as HTMLElement).closest("button,a")) store.acknowledge(entry.fingerprint); }}>{entry.content}</div>
-    <button type="button" className="app-toast-close" aria-label={history ? "Excluir aviso" : "Fechar aviso"} onClick={() => history ? store.acknowledge(entry.fingerprint) : setLeaving("close")}><span aria-hidden="true">×</span> {history ? "Excluir" : "Fechar"}</button>
+    <button type="button" className="app-toast-close" aria-label={history ? "Excluir aviso" : "Fechar aviso"} onClick={() => history ? store.acknowledge(entry.fingerprint) : setLeaving("close")}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
+    </button>
   </div>;
 }
 

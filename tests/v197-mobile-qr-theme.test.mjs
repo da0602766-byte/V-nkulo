@@ -70,13 +70,14 @@ test("PDF preserva personalização e usa download compatível com aplicativo", 
   assert.match(bridge, /navigator\.canShare\?\.\(\{ files: \[file\] \}\)/);
 });
 
-test("menu móvel permite ativar notificações do aparelho", async () => {
+test("central de notificações permite ativar avisos do aparelho", async () => {
   const [dashboard, notifications] = await Promise.all([
     read("app/components/PilotDashboard.tsx"),
     read("app/components/PilotNotificationCenter.tsx"),
   ]);
-  assert.match(dashboard, /Avisos neste aparelho/);
+  assert.doesNotMatch(dashboard, /Avisos neste aparelho/);
   assert.match(dashboard, /vinkulo:open-notifications/);
+  assert.match(notifications, /Notificações neste aparelho/);
   assert.match(notifications, /addEventListener\("vinkulo:open-notifications"/);
   assert.match(notifications, /showNotification\("Notificações ativadas"/);
 });

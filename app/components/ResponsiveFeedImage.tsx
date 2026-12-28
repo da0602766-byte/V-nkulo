@@ -13,6 +13,9 @@ type FeedImageProps = {
   width?: number;
   height?: number;
   presentation?: "attachment" | "photo";
+  optionsOpen: boolean;
+  optionsTriggerId: string;
+  onCloseOptions: () => void;
 };
 
 export default function ResponsiveFeedImage(props: FeedImageProps) {
@@ -27,6 +30,9 @@ function FeedImage({
   width,
   height,
   presentation = "attachment",
+  optionsOpen,
+  optionsTriggerId,
+  onCloseOptions,
 }: FeedImageProps) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -110,7 +116,7 @@ function FeedImage({
           </button>
         </>
       )}
-      <FeedImageActions source={src} overlay={showImage && !failed}
+      <FeedImageActions source={src} open={optionsOpen} triggerId={optionsTriggerId} onClose={onCloseOptions}
         canEnlarge={showImage && !failed}
         onView={() => {
           if (showImage && !failed) setLightboxOpen(true);

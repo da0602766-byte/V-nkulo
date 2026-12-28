@@ -41,10 +41,6 @@ dialog.v-action-dialog > footer > button,
   min-height: calc(44px * var(--vinkulo-ui-scale-inverse,1));
   min-width: calc(44px * var(--vinkulo-ui-scale-inverse,1));
 }
-.app-toast-card { position: relative; }
-.app-toast-card::before { content: ""; position: absolute; top: 0; left: 18px; right: 18px; height: 2px; background: var(--vinkulo-brand-gradient); border-radius: 0 0 8px 8px; opacity: .8; }
-.app-toast-viewport .app-toast-card:is(.is-info,.is-success,.is-error) .app-toast-symbol { flex: 0 0 calc(36px * var(--vinkulo-ui-scale-inverse,1)); height: calc(36px * var(--vinkulo-ui-scale-inverse,1)); background: transparent; border-radius: 0; }
-.app-toast-card.is-error::before { background: #ad2544; }
 .private-chat-tick .vinkulo-action-mark { margin-right: 3px; }
 .chat-status-symbol:has(> .vinkulo-action-mark) { width: auto; height: auto; flex: none; }
 .private-chat-bubble footer:has(.vinkulo-action-mark) { align-items: center; }
