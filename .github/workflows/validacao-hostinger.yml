@@ -1,0 +1,19 @@
+name: Validar candidato da Hostinger
+on:
+  push:
+    branches: [codex/vinkulo-validacao-linux-20261228]
+permissions:
+  contents: read
+jobs:
+  hostinger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b5b03f1298c13e960daeb2bce42f08af7cfdc437
+          persist-credentials: false
+      - name: Conferir o controlador de publicação com dependências simuladas
+        run: bash deploy/hostinger/release/deploy-approved.test.sh
+      - name: Compilar e testar a imagem de produção no Linux
+        run: docker build --tag vinkulo:validacao-hostinger .
