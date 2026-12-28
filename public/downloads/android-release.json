@@ -11,13 +11,13 @@
     "sha256": "901e1d4e73bdc990d7d5d500ef10a422636777155cb821b6980e0cd083da7e8e"
   },
   "homologation": {
-    "versionName": "1.24.2",
-    "versionCode": 29,
-    "file": "VINKULO_ANDROID_1.24.2_HOMOLOGACAO.apk",
-    "bytes": 732841,
-    "sha256": "5d91611824eaa705a0c8d6c384206b353786601fa48622834fa84ac37b7b6e18",
-    "sourceCommit": "d572020376e9a7e2e51e88f85aabeb124d350028",
-    "workflowRun": "https://github.com/da0602766-byte/V-nkulo/actions/runs/52176290828",
+    "versionName": "1.24.3",
+    "versionCode": 30,
+    "file": "VINKULO_ANDROID_1.24.3_HOMOLOGACAO.apk",
+    "bytes": 712681,
+    "sha256": "7e36ac0db85e12c9f57173c8f1fe610495f81c05cddd72697f03389d0bc16026",
+    "sourceCommit": "ea69194ccfcf2325f5a22fd85b2bd95691808298",
+    "workflowRun": "https://github.com/da0602766-byte/V-nkulo/actions/runs/52321888410",
     "physicalValidation": "pending"
   }
 }

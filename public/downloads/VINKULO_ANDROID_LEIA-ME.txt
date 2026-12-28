@@ -1,3 +1,10 @@
+VÍNKULO — Android 1.24.3 para homologação
+
+Instale por cima da versão atual para preservar os dados locais.
+O Vínkulo precisa de internet nesta versão. Quando a conexão cair, toque em
+"Tentar novamente" ou aguarde a reconexão. Rascunhos salvos e envios pendentes
+permanecem no aparelho durante a pausa. A validação em aparelho físico está pendente.
+
 VÍNKULO — Android 1.24.2 para homologação
 
 Esta versão abre https://vinkulo.tech e solicita autorização do Google no navegador externo.

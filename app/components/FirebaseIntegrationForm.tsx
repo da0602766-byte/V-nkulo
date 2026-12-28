@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ANDROID_HOMOLOGATION_APK, ANDROID_HOMOLOGATION_VERSION } from "../lib/android-version";
 type Status = { configured: boolean; projectId: string; clientEmail: string | null; checkedAt: string | null; myDevices: number };
 const endpoint = "/api/proprietario/integracoes/firebase";
 export default function FirebaseIntegrationForm() {
@@ -63,6 +64,6 @@ export default function FirebaseIntegrationForm() {
       <button className="oc-button" disabled={busy || !status.myDevices} onClick={() => void action("POST", { action: "test-device" })}>Enviar teste ao meu APK</button>
       <button className="oc-button" disabled={busy} onClick={() => setRemoving(value => !value)}>Desconectar Firebase</button></div>}
     {removing && <div role="alert"><p>A desconexão interrompe novos envios pelo Firebase. Ela não remove seu projeto nem revoga a chave no Google.</p><button className="oc-button" disabled={busy} onClick={() => void action("DELETE", { confirm: "REMOVER_FIREBASE" })}>Confirmar desconexão</button></div>}
-    <p>Após cadastrar a credencial, <a href="/downloads/VINKULO_ANDROID_1.24.2_HOMOLOGACAO.apk" download>baixe e instale o APK 1.24.2</a>, permita notificações e entre na sua conta. Abra esta configuração dentro do APK e use o botão de teste para confirmar o recebimento no aparelho.</p>
+    <p>Após cadastrar a credencial, <a href={ANDROID_HOMOLOGATION_APK} download>baixe e instale o APK {ANDROID_HOMOLOGATION_VERSION}</a>, permita notificações e entre na sua conta. Abra esta configuração dentro do APK e use o botão de teste para confirmar o recebimento no aparelho.</p>
   </section>;
 }
