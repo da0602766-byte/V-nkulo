@@ -50,8 +50,7 @@ html[data-theme] .social-public-community[data-ui-version="v2"][data-community-p
 html[data-theme] .pilot-dashboard[data-ui-version="v2"][data-community-palette] .pilot-sidebar nav button.active,
 html[data-theme] .pilot-dashboard[data-ui-version="v2"][data-community-palette] .worship-publish { background: var(--community-primary) !important; color: var(--community-on-primary) !important; }
 
-/* The frame follows the real photo: portraits stay complete without side bands.
-   Limit its width by both the column and viewport height, never crop text/art. */
+/* Image attachments follow the photo's proportions within the column. */
 .feed-responsive-image.feed-image-attachment.feed-photo-fit,
 html[data-theme] :is(.pilot-dashboard[data-ui-version="v2"],.social-public-community[data-ui-version="v2"]) .feed-responsive-image.feed-image-attachment.feed-photo-fit {
   --feed-photo-height: min(560px, 68svh);
@@ -67,34 +66,59 @@ html[data-theme] .pilot-dashboard[data-ui-version="v2"] .feed-responsive-image .
   border: 0 !important; border-radius: 12px; overflow: hidden; background: transparent !important;
   cursor: zoom-in; aspect-ratio: var(--photo-ratio, 16 / 9);
 }
-.feed-photo-fit .feed-image-preview > img,
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .feed-responsive-image .feed-image-preview > img {
+.feed-photo-fit .feed-image-preview > img:not(.feed-image-backdrop),
+html[data-theme] .pilot-dashboard[data-ui-version="v2"] .feed-responsive-image .feed-image-preview > img:not(.feed-image-backdrop) {
   position: static !important; display: block !important; width: 100% !important; max-width: 100% !important;
   height: auto !important; max-height: none !important; object-fit: contain !important;
   border-radius: 0 !important; margin: 0 !important;
 }
 .feed-photo-fit .feed-image-preview:focus-visible { outline: 3px solid var(--community-link, #12679b); outline-offset: -3px; }
+
+/* The post photo spans the card. A soft copy fills the space beside tall photos. */
+.worship-post > .worship-photo.feed-photo-fit,
+html[data-theme] :is(.pilot-dashboard[data-ui-version="v2"],.social-public-community[data-ui-version="v2"]) .worship-post > .worship-photo.feed-photo-fit {
+  width: calc(100% + 2 * var(--worship-post-gutter)) !important;
+  max-width: none;
+  margin-inline: calc(-1 * var(--worship-post-gutter)) !important;
+  border-radius: 0 !important;
+}
+.worship-post > .worship-photo.feed-photo-fit .feed-image-preview,
+html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-photo.feed-photo-fit .feed-image-preview {
+  max-height: var(--feed-photo-height);
+  border-radius: 0;
+  isolation: isolate;
+}
+.worship-post .worship-photo .feed-image-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  filter: blur(22px);
+  transform: scale(1.15);
+  opacity: .76;
+  pointer-events: none;
+}
+.worship-post .worship-photo.feed-photo-fit .feed-image-preview > img:not(.feed-image-backdrop),
+html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-photo.feed-photo-fit .feed-image-preview > img:not(.feed-image-backdrop) {
+  position: absolute !important;
+  inset: 0;
+  height: 100% !important;
+  z-index: 1;
+}
 .worship-post .worship-photo.is-loaded .feed-image-preview::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  --photo-fade: color-mix(in srgb, var(--w-surface, #fff) 24%, transparent);
-  background: linear-gradient(to bottom, var(--photo-fade), transparent min(9%, 36px),
-    transparent max(91%, calc(100% - 36px)), var(--photo-fade));
-}
-@media (max-width: 767px) {
-  html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-post > .worship-photo.feed-photo-fit,
-  .worship-post > .worship-photo.feed-photo-fit {
-    width: auto !important;
-    max-width: none;
-    margin-inline: calc(-1 * var(--worship-post-gutter)) !important;
-  }
-  html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-post > .worship-photo.feed-photo-fit,
-  .worship-post > .worship-photo.feed-photo-fit,
-  .worship-post > .worship-photo.feed-photo-fit .feed-image-preview {
-    border-radius: 0 !important;
-  }
+  z-index: 2;
+  --photo-fade: color-mix(in srgb, var(--w-surface, #fff) 82%, transparent);
+  --photo-fade-depth: min(16%, 64px);
+  background: linear-gradient(to bottom, var(--photo-fade), transparent var(--photo-fade-depth),
+    transparent calc(100% - var(--photo-fade-depth)), var(--photo-fade)),
+    linear-gradient(to right, var(--photo-fade), transparent min(9%, 60px),
+      transparent max(91%, calc(100% - 60px)), var(--photo-fade));
 }
 html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-photo-pending { max-height: min(420px, 52dvh); }
 html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-photo .feed-image-attachment-actions :is(button,a) { min-height: 44px; background: transparent !important; color: var(--community-link) !important; }

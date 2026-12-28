@@ -34,7 +34,7 @@ function FeedImage({
   optionsTriggerId,
   onCloseOptions,
 }: FeedImageProps) {
-  const [loaded, setLoaded] = useState(false);
+  const [loadedSource, setLoadedSource] = useState("");
   const [failed, setFailed] = useState(false);
   const [dataSaver, setDataSaver] = useState(false);
   const [requestedLoad, setRequestedLoad] = useState(false);
@@ -56,6 +56,7 @@ function FeedImage({
   }, []);
 
   if (!src) return null;
+  const loaded = Boolean(loadedSource);
   const optimizedSource = dataSaver && thumbnail ? thumbnail : src;
   const showImage = requestedLoad || (presentation === "photo" && preferenceReady && !dataSaver);
   const imageWidth = naturalSize?.width || (Number.isFinite(width) && Number(width) > 0 ? width! : 1280);
@@ -90,7 +91,9 @@ function FeedImage({
         <>
           <span className="feed-image-placeholder" aria-hidden="true" />
           <button type="button" className="feed-image-preview" onClick={() => setLightboxOpen(true)} aria-label={`Ampliar imagem: ${alt || "publicação"}`}>
-
+          {presentation === "photo" && loadedSource && (
+            <img className="feed-image-backdrop" src={loadedSource} alt="" aria-hidden="true" decoding="async" />
+          )}
           <SafeImage
             src={optimizedSource}
             srcSet={
@@ -109,7 +112,7 @@ function FeedImage({
               if (image.naturalWidth > 0 && image.naturalHeight > 0) {
                 setNaturalSize({ width: image.naturalWidth, height: image.naturalHeight });
               }
-              setLoaded(true);
+              setLoadedSource(image.currentSrc || image.src);
             }}
             onError={() => setFailed(true)}
           />
@@ -120,7 +123,7 @@ function FeedImage({
         canEnlarge={showImage && !failed}
         onView={() => {
           if (showImage && !failed) setLightboxOpen(true);
-          else { setFailed(false); setLoaded(false); setRequestedLoad(true); }
+          else { setFailed(false); setLoadedSource(""); setRequestedLoad(true); }
         }} />
       {lightboxOpen && <FeedImageLightbox src={src} alt={alt} onClose={() => setLightboxOpen(false)} />}
     </figure>
