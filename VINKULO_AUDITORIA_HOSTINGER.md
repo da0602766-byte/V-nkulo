@@ -1592,6 +1592,7 @@ Executada em 29/12/2026, após autorização expressa. Esta seção é o registr
 |---|---|---|
 | 0.2 | Criar snapshot da VPS | **Feito.** Ação `ct_snapshot_create` id `136592316`, `state: success` em 02:53:07 UTC. Snapshot id `539741`, `restore_time` 1800 s. Não havia snapshot anterior, então nada foi sobrescrito. |
 | 0.5 | Procedimento de recuperação de senha do proprietário | **Feito e testado.** Script `deploy/hostinger/recuperar-senha.mjs` + `recuperar-senha.test.mjs` (5 testes, 5 passando). |
+| 0.4a | Cadastrar chave SSH na VPS | **Feito.** Par gerado na máquina do proprietário (a privada nunca saiu de lá), pública cadastrada como `vinkulo-vps`. Impressão digital conferida contra a do `ssh-keygen`: `SHA256:sE7zWXRbY6uX/v/YY9L+iKLSaEpYrnWIYjsMQ/a/NC8`. |
 
 **Descoberta relevante sobre o snapshot:** ele **expira em 24 horas** (`expires_at` `2026-12-30T02:53:07Z`) e é sobrescrito a cada novo snapshot. Serve como ponto de retorno para uma janela de mudança; **não é backup** e não resolve o P0-1. Isso corrige o que esta auditoria havia presumido ao listar o snapshot entre os recursos de recuperação.
 
@@ -1640,7 +1641,7 @@ O teste inclui uma trava contra dessincronização: se `PASSWORD_ITERATIONS` mud
 
 ### Chave SSH e firewall: a ordem correta (0.4)
 
-Verificado em 29/12: `vps_ssh-keys_list-virtual-machine` continua `[]` — **nenhuma chave cadastrada**, então o acesso administrativo depende hoje da senha de root.
+Situação em 29/12: a chave foi cadastrada (passo 1 da tabela abaixo) e sua impressão digital confere com a gerada na máquina do proprietário. **Os passos 2 a 4 continuam pendentes**, e a ordem entre eles é o que impede de trancar o servidor do lado de fora. Até o passo 4, o login por senha de root segue ativo.
 
 **Por que o par de chaves não pode ser gerado nesta sessão.** A chave privada precisa viver em uma máquina sua, durável. Este contêiner é efêmero — some ao fim da sessão — e o repositório é público. Uma chave privada gerada aqui seria perdida e, no caminho, teria passado por um ambiente descartável. O par se gera no seu computador; **só a chave pública** sai de lá.
 
@@ -1658,7 +1659,7 @@ A segunda linha imprime a chave pública — é ela que se cadastra, via `vps_ss
 
 | # | Passo | Comprovação antes de seguir |
 |---|---|---|
-| 1 | Cadastrar a chave pública na VPS | `vps_ssh-keys_list-virtual-machine` passa a listá-la |
+| 1 | Cadastrar a chave pública na VPS | **feito** — listada como `vinkulo-vps`, impressão digital conferida |
 | 2 | **Testar o login por chave**, com a sessão de senha ainda aberta | `ssh -i ~/.ssh/vinkulo_vps root@189.12.127.160` entra sem pedir senha |
 | 3 | Configurar o firewall gerenciado (22, 80, 443) | o SSH da etapa 2 continua respondendo **depois** da regra |
 | 4 | Só então desativar a autenticação por senha (`PasswordAuthentication no`) | o login por chave segue funcionando após `systemctl reload ssh` |
