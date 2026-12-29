@@ -1,0 +1,24 @@
+diff --git a/deploy/hostinger/production.mjs b/deploy/hostinger/production.mjs
+index 0c6f6bb..68110de 100644
+--- a/deploy/hostinger/production.mjs
++++ b/deploy/hostinger/production.mjs
+@@ -10,6 +10,10 @@ import { makeAssets } from './static-assets.mjs';
+ import { createAppServer } from './http-server.mjs';
+ 
+ const required=['AUTH_SECRET','GOOGLE_CREDENTIALS_SECRET','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','SYSTEM_OWNER_EMAIL','SYSTEM_OWNER_LOCKED_BEFORE','VAPID_PRIVATE_KEY','VAPID_PUBLIC_KEY','VAPID_SUBJECT'];
++// Opcionais: chegam a aplicacao quando definidas e nao impedem a partida quando ausentes.
++// Sem esta lista, toda variavel fora de `required` era descartada em silencio ao montar o
++// objeto `env` abaixo, o que ja mantinha a integracao de pagamento sem credenciais.
++const optional=['MERCADO_PAGO_ACCESS_TOKEN','MERCADO_PAGO_WEBHOOK_SECRET','EMAIL_PROVIDER','EMAIL_API_KEY','EMAIL_FROM','EMAIL_FROM_NAME','VINKULO_PUBLIC_ORIGIN'];
+ async function main(){
+   const root=process.env.VINKULO_DATA_DIR;
+   if(!root||!root.startsWith('/'))throw new Error('Data directory required');
+@@ -46,7 +50,7 @@ async function main(){
+     const result=await transformer.toFormat(types[format],{quality}).toBuffer();
+     return new Response(result,{headers:{'Content-Type':format}});
+   }}}}}}}};
+-  const env={...Object.fromEntries(required.filter(k=>process.env[k]).map(k=>[k,process.env[k]])),DB:new SqliteD1(db),BUCKET:bucket,ASSETS:{fetch:async(req)=>(await assets(req))??new Response('',{status:404})},IMAGES:ims};
++  const env={...Object.fromEntries([...required,...optional].filter(k=>process.env[k]).map(k=>[k,process.env[k]])),DB:new SqliteD1(db),BUCKET:bucket,ASSETS:{fetch:async(req)=>(await assets(req))??new Response('',{status:404})},IMAGES:ims};
+   const {server,scheduled,background}=createAppServer({worker,env,publicOrigin:process.env.VINKULO_PUBLIC_ORIGIN,proxyKey:process.env.VINKULO_PROXY_KEY,assets});
+   let running=false;
+   const timer=setInterval(async()=>{if(running)return;running=true;try{await scheduled();}finally{running=false;}},5*60*1000);
