@@ -518,7 +518,21 @@ Dois reparos: 80 tentativas por IP a cada 15 min é generoso para quem rotaciona
 | Cabeçalhos do visitante | `http-server.mjs` **descarta** `x-forwarded-for`, `x-real-ip`, `cf-connecting-ip`, `x-vinkulo-proxy-key` e `x-vinkulo-client-ip` vindos do cliente antes de repassar |
 | Validação de Host | exige `req.headers.host === origin.host`, senão `403` |
 
-A ausência de chave SSH significa que o acesso administrativo depende de **senha de root**, e a ausência de firewall gerenciado significa que a superfície exposta depende inteiramente do que estiver configurado dentro do sistema (ufw/iptables/nftables), que não pude inspecionar. Não há evidência de comprometimento — há ausência de camadas de defesa que deveriam existir.
+A ausência de chave SSH significava que o acesso administrativo dependia de **senha de root** — corrigido em 29/12, ver seção 18.
+
+**Correção de 29/12 sobre o firewall.** A auditoria externa registrou `firewall_group_id: null` e, não podendo inspecionar o sistema, tratou a superfície exposta como incógnita. Com acesso, a incógnita se resolveu a favor do servidor: o **`ufw` está ativo e corretamente configurado**, com exatamente três portas abertas, em IPv4 e IPv6:
+
+```
+Status: active
+[ 1] 22/tcp    ALLOW IN  Anywhere
+[ 2] 80/tcp    ALLOW IN  Anywhere
+[ 3] 443/tcp   ALLOW IN  Anywhere
+[ 4] 22/tcp (v6)   ALLOW IN  Anywhere (v6)
+[ 5] 80/tcp (v6)   ALLOW IN  Anywhere (v6)
+[ 6] 443/tcp (v6)  ALLOW IN  Anywhere (v6)
+```
+
+Tudo o mais é recusado pela política padrão de entrada. **Existe firewall de host, e ele está certo.** O firewall gerenciado da Hostinger seria defesa em profundidade — útil por filtrar antes de o tráfego chegar à máquina —, não uma camada ausente. Isso rebaixa bastante o item, que eu havia descrito como lacuna.
 
 ---
 
@@ -931,7 +945,18 @@ Formato por item: **Causa · Evidência · Impacto · Solução · Critério de 
 #### P1-4 · Crescimento ilimitado do disco: ~5,7 GB por release
 
 - **Causa.** `deploy-approved.sh` cria, a cada release e sem remover nada: uma imagem `vinkulo:release-<sha16>`, uma tag permanente `vinkulo:rollback-<sha16>` (que impede a coleta das camadas antigas) e um diretório de backup com `data.tar`. Não há `docker image prune`, nem remoção de tags antigas, nem rotação de backups. A imagem é grande por construção: `node:24-bookworm` (não `-slim`), `COPY . .` do repositório inteiro, `npm ci` **com** devDependencies.
-- **Evidência.** Métricas horárias correlacionadas com as tags: 27/12 22h = 19,30 GB → 23h = **26,13 GB** (+6,83); 28/12 12h = **32,96 GB** (+6,83); 28/12 17h = **36,36 GB** (+3,40). Medido localmente no mesmo commit: `node_modules` = 1.016 MB, `dist` = 58 MB, árvore de fontes = 293 MB. Disco: 36,36 GB de 100 GiB (~34%) após 4 releases em 2 dias.
+- **Causa real, medida em 29/12.** O `docker system df` mostra que o maior consumidor **não são as imagens de rollback, e sim o cache de build**:
+
+```
+TYPE           TOTAL   ACTIVE   SIZE      RECLAIMABLE
+Images             8        2   15.6GB    7.783GB (49%)
+Containers         3        3   22.81MB   0B
+Local Volumes      0        0   0B        0B
+Build Cache       54        0   20.52GB   6.136GB
+```
+
+  São **20,52 GB de cache de build com zero entradas ativas**, mais 7,78 GB de imagens recuperáveis. `/var/lib` ocupa 30 GB dos 34 GB usados; `/srv/vinkulo-migracao` são só 2,5 GB. Ou seja: **cerca de 14 GB são recuperáveis de imediato** com `docker system prune -f` e `docker builder prune`, e perto de 27 GB se o cache for descartado por inteiro (`docker builder prune -a`). Isso reposiciona o item: o problema não é guardar imagens de rollback, que têm função, e sim **nunca descartar o cache de build** — consequência direta de construir na própria VPS (P2-17).
+- **Evidência do crescimento.** Métricas horárias correlacionadas com as tags: 27/12 22h = 19,30 GB → 23h = **26,13 GB** (+6,83); 28/12 12h = **32,96 GB** (+6,83); 28/12 17h = **36,36 GB** (+3,40). Medido localmente no mesmo commit: `node_modules` = 1.016 MB, `dist` = 58 MB, árvore de fontes = 293 MB. Disco: 36,36 GB de 100 GiB (~34%) após 4 releases em 2 dias.
 - **Impacto.** Restam ~12 releases. Ao esgotar, a trava de espaço do script (`available > required*2 + 1 GiB`) faz o deploy **falhar com segurança** — o que evita corrupção, mas significa que **o pipeline de publicação para de funcionar** sem aviso. Se o disco encher por outra via, as escritas do SQLite falham e a aplicação quebra.
 - **Solução.** (a) Ao final do `finish()` bem-sucedido, remover tags de rollback com mais de N releases e rodar `docker image prune -f`. (b) Rotacionar `$BACKUPS` mantendo as 3 mais recentes. (c) Converter o `Dockerfile` para multi-stage, com `node:24-bookworm-slim` no estágio final e apenas `dist/`, `drizzle/`, `deploy/hostinger/`, `public/` e as dependências de produção — ver P1-10 antes, por causa do `sharp`. (d) Configurar `logging.options.max-size`/`max-file` no Compose. (e) Monitorar o disco (P1-5).
 - **Critério de validação.** Depois de três releases consecutivos, `df -h /` mostra o uso **estável**, sem crescimento líquido; `docker images` lista no máximo 3 tags de rollback; `$BACKUPS` tem no máximo 3 diretórios.
@@ -1645,7 +1670,7 @@ O teste inclui uma trava contra dessincronização: se `PASSWORD_ITERATIONS` mud
 |---|---|---|
 | 0.1 | Ativar o backup automático da VPS | **A API não permite.** Expõe apenas listar, restaurar e excluir; `enable_backups` só existe no provisionamento (`vps_virtual-machines_setup`). Precisa ser feito por você no hPanel — e é o passo que realmente resolve o P0-1. |
 | 0.3 | Cópia diária cifrada para destino externo + restauração de teste | Exige SSH na VPS, que esta sessão não tem (sem chave cadastrada e sem alcance de rede ao servidor). |
-| 0.4 | Firewall gerenciado | **Não executei deliberadamente.** Sem chave SSH, o acesso administrativo depende de senha de root; uma regra errada tranca o servidor sem via de retorno. A ordem correta está abaixo, em "Chave SSH e firewall". |
+| 0.4 | Firewall gerenciado | **Rebaixado, não pendente por bloqueio.** A leitura mostrou o `ufw` ativo e correto (22, 80, 443 e nada mais). O firewall da Hostinger seria defesa em profundidade; o ganho real restante é desativar o login por senha. |
 | 0.6 | Monitoramento externo | Exige criar conta em serviço de terceiro em seu nome, o que não me cabe fazer. |
 
 ### Chave SSH e firewall: a ordem correta (0.4)
@@ -1702,7 +1727,9 @@ A dimensão dos dados também muda o P0-1 para melhor: **4 MB** cabem em qualque
 
 Piorou um ponto: `systemctl list-timers` **não lista nenhuma unidade `vinkulo`**. O controlador de release (`vinkulo-release.timer`) descrito em `deploy/hostinger/release/` **não está instalado ou não está ativo** neste servidor. Os quatro deploys com tag aconteceram — a cadeia de commits comprova — mas por execução manual do script, não pelo agendador. A auditoria havia concluído que o controlador estava "instalado e funcionando"; isso vale para o script, não para o timer.
 
-**Ponto a esclarecer:** restam ~24 GB de disco não explicados. O total usado é 34 GB, mas `/var/lib/docker` (7,5 GB) e `/srv/vinkulo-migracao` (~2,5 GB) somam só 10 GB. Falta localizar o restante antes de dar o P1-4 por compreendido.
+**Os ~24 GB foram localizados.** Segunda leitura, no mesmo dia: o `docker system df` mostra **20,52 GB de cache de build com zero entradas ativas** e 7,78 GB de imagens recuperáveis; `/var/lib` responde por 30 GB dos 34 GB usados. Cerca de **14 GB saem de imediato** com `docker system prune -f` e `docker builder prune`, e perto de 27 GB descartando o cache inteiro. O P1-4 muda de leitura: o crescimento não vem de guardar imagens de rollback, que têm função, mas de nunca descartar o cache de build — efeito direto de construir na própria VPS.
+
+**E o firewall estava certo.** `ufw` ativo, com 22, 80 e 443 abertas em IPv4 e IPv6, e o resto recusado por padrão. A auditoria externa só via `firewall_group_id: null` e tratou a proteção como incógnita; ela existe e está correta. O passo 3 da tabela acima deixa de ser urgente: o firewall gerenciado da Hostinger seria defesa em profundidade, não uma camada ausente. Isso também torna o passo 4, desativar o login por senha, o item de maior ganho restante nessa frente — a porta 22 está aberta para a internet, e hoje aceita senha.
 
 ### Alterações feitas nesta etapa
 
