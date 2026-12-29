@@ -1,0 +1,103 @@
+name: Publicar em produção
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit ou branch a publicar (padrão, o commit atual)
+        required: false
+        type: string
+
+# Dois deploys simultâneos reconstruiriam a mesma imagem no servidor.
+# Nunca cancelar um deploy em andamento: ele pode estar no meio da troca.
+concurrency:
+  group: deploy-producao
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Verificação
+    uses: ./.github/workflows/ci.yml
+
+  publicar:
+    name: Publicar no VPS
+    needs: ci
+    runs-on: ubuntu-latest
+    # Permite exigir aprovação manual em Settings > Environments > producao.
+    environment: producao
+    timeout-minutes: 30
+    steps:
+      - name: Obter o script de deploy
+        uses: actions/checkout@v5
+
+      - name: Configurar o acesso SSH
+        env:
+          CHAVE_SSH: ${{ secrets.VPS_SSH_KEY }}
+          HOSTS_CONHECIDOS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CHAVE_SSH}" ] || [ -z "${HOSTS_CONHECIDOS}" ]; then
+            echo "::error::Faltam os secrets VPS_SSH_KEY e/ou VPS_KNOWN_HOSTS."
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "${CHAVE_SSH}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          # Sem known_hosts o SSH aceitaria qualquer servidor na primeira conexão.
+          printf '%s\n' "${HOSTS_CONHECIDOS}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Publicar e verificar
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER || 'root' }}
+          VPS_PORT: ${{ vars.VPS_SSH_PORT || '22' }}
+          VINKULO_DIR: ${{ vars.VINKULO_DIR || '/srv/vinkulo' }}
+          VINKULO_PORT: ${{ vars.VINKULO_PORT || '4175' }}
+          VINKULO_REF: ${{ inputs.ref || github.sha }}
+          VINKULO_REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          set -euo pipefail
+          if [ -z "${VPS_HOST}" ]; then
+            echo "::error::Falta o secret VPS_HOST com o endereço do servidor."
+            exit 1
+          fi
+          echo "Publicando ${VINKULO_REF} em ${VINKULO_DIR}"
+          ssh \
+            -i ~/.ssh/id_deploy \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 \
+            -p "${VPS_PORT}" \
+            "${VPS_USER}@${VPS_HOST}" \
+            "VINKULO_DIR='${VINKULO_DIR}' \
+             VINKULO_REF='${VINKULO_REF}' \
+             VINKULO_REPO_URL='${VINKULO_REPO_URL}' \
+             VINKULO_PORT='${VINKULO_PORT}' \
+             bash -s" \
+            < scripts/deploy/vps-deploy.sh
+
+      - name: Confirmar que o site público respondeu
+        if: success()
+        env:
+          URL_PUBLICA: ${{ vars.VINKULO_PUBLIC_URL || 'https://vinkulo.tech' }}
+        run: |
+          set -euo pipefail
+          for tentativa in $(seq 1 10); do
+            codigo="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -L "${URL_PUBLICA}" || true)"
+            if [ "${codigo}" = "200" ]; then
+              echo "${URL_PUBLICA} respondeu 200"
+              exit 0
+            fi
+            echo "tentativa ${tentativa}: ${codigo}"
+            sleep 10
+          done
+          echo "::error::${URL_PUBLICA} não respondeu 200 após o deploy."
+          exit 1

@@ -1,0 +1,43 @@
+# Produção do Vínkulo no VPS da Hostinger.
+#
+# Os valores variáveis vêm de um arquivo .env ao lado deste compose, no
+# servidor. O mais importante é VINKULO_STATE_VOLUME: ele precisa apontar para o
+# volume que já guarda o banco D1 e os objetos R2 em produção, senão a aplicação
+# sobe com um banco vazio.
+
+name: ${VINKULO_PROJECT:-vinkulo-producao}
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${VINKULO_IMAGE:-vinkulo:hostinger-producao}
+    restart: unless-stopped
+    ports:
+      # Só o nginx do host fala com a aplicação; ela não se expõe à internet.
+      - "127.0.0.1:${VINKULO_PORT:-4175}:4175"
+    env_file:
+      - path: .env.producao
+        required: false
+    volumes:
+      - estado:/data/wrangler-state
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:4175/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+volumes:
+  estado:
+    name: ${VINKULO_STATE_VOLUME:?defina VINKULO_STATE_VOLUME no .env do servidor}

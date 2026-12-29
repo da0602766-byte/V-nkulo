@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, lint e testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # scripts/install-ci.sh e build-verified.sh impõem limites próprios.
+      # Os padrões (8m e 3m) são curtos para runners compartilhados.
+      SITES_INSTALL_TIMEOUT: 20m
+      SITES_BUILD_TIMEOUT: 15m
+    steps:
+      - name: Obter o código
+        uses: actions/checkout@v5
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22.x
+
+      # scripts/sites-env.sh força o cache do npm para dentro do projeto,
+      # então o cache embutido do setup-node não alcança esse diretório.
+      - name: Restaurar o cache do npm
+        uses: actions/cache@v4
+        with:
+          path: .sites-runtime/npm-cache
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+
+      - name: Instalar dependências
+        run: npm run install:ci
+
+      - name: Verificar tipos
+        run: npm run typecheck
+
+      - name: Verificar estilo
+        run: npm run lint
+
+      # npm test já executa o build e valida o artefato antes da suíte.
+      - name: Executar a suíte de testes
+        run: npm test

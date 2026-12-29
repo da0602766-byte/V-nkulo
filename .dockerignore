@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+dist
+.wrangler
+.sites-runtime
+outputs
+work
+coverage
+*.log
+.env*
+.dev.vars
+docs
+examples
