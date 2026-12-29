@@ -3,7 +3,7 @@
 **Data:** 29/12/2026 (UTC)
 **Escopo:** infraestrutura Hostinger, integridade da publicação, banco de dados, segurança, performance, auditoria funcional, mobile/PWA, recuperação e continuidade.
 **Commit auditado:** `5f0f0cc62c206eded431c7097ae52e27ff9ebe57` (branch `hostinger-producao`, tag `vinkulo-prod-20261228-162612`).
-**Natureza:** auditoria somente de leitura. Nenhum dado, conta, arquivo ou configuração de produção foi alterado. Nenhuma correção foi aplicada ou publicada.
+**Natureza:** auditoria somente de leitura. Nenhum dado, conta, arquivo ou configuração de produção foi alterado, e nenhuma correção foi aplicada ou publicada. A única ação de escrita feita depois, já com autorização, está registrada na seção 18: a criação de um snapshot da VPS.
 
 ---
 
@@ -847,10 +847,11 @@ Formato por item: **Causa · Evidência · Impacto · Solução · Critério de 
 
 #### P0-1 · Nenhum backup fora do servidor
 
-- **Causa.** A VPS foi provisionada sem agendamento de backup da Hostinger e sem snapshot. O pipeline de release cria cópias, mas em `/srv/vinkulo-migracao/backups/releases/`, no mesmo disco e na mesma máquina da aplicação.
-- **Evidência.** `vps_backups_list` → `{"data":[],"meta":{"total":0}}`. `vps_snapshots_get` → `HTTP 404: "Virtual machine does not have a snapshot"`. `deploy-approved.sh` grava em `BACKUPS=$BASE/backups/releases`, com `BASE=/srv/vinkulo-migracao`, o mesmo volume de `DATA`. Produção já contém dados reais: `/comunidades` lista "Jerusalém" e "Santa fé".
+- **Causa.** Não existe hoje nenhuma cópia dos dados fora da VPS. O pipeline de release cria cópias, mas em `/srv/vinkulo-migracao/backups/releases/`, no mesmo disco e na mesma máquina da aplicação.
+  **Ressalva sobre o agendamento da Hostinger:** a API expõe apenas listar, restaurar e excluir backups — não há operação para consultar ou ativar o agendamento, e `vps_virtual-machines_get` não traz esse campo. O parâmetro `enable_backups` ("Enable weekly backup schedule") só existe em `vps_virtual-machines_setup`, no momento do provisionamento. Como o agendamento é **semanal** e a VPS foi criada em 26/12, a lista vazia é compatível com duas hipóteses: agendamento desativado, ou ativado sem que a primeira execução tenha ocorrido. **Só é possível distinguir as duas no hPanel.** O que está estabelecido é que, hoje, não há backup algum para restaurar.
+- **Evidência.** `vps_backups_list` → `{"data":[],"meta":{"total":0}}`. `vps_snapshots_get` → `HTTP 404: "Virtual machine does not have a snapshot"` (um snapshot foi criado na Etapa 0 em 29/12/2026 02:53 UTC, id `539741`, **mas ele expira em 24 h**: `expires_at` `2026-12-30T02:53:07Z`, `restore_time` 1800 s — serve como ponto de retorno para uma janela de mudança, **não como backup**). `deploy-approved.sh` grava em `BACKUPS=$BASE/backups/releases`, com `BASE=/srv/vinkulo-migracao`, o mesmo volume de `DATA`. Produção já contém dados reais: `/comunidades` lista "Jerusalém" e "Santa fé".
 - **Impacto.** Perda irreversível de todos os dados de todas as comunidades diante de falha de disco, exclusão acidental, comprometimento do servidor ou corrupção do SQLite. Uma cópia no mesmo disco não protege contra nenhuma dessas hipóteses. Viola diretamente a regra obrigatória "Preserve todos os dados reais do sistema".
-- **Solução.** (a) Ativar o agendamento de backup da Hostinger para a VPS — incluído no plano, **sem custo adicional**. (b) Criar um snapshot agora, antes de qualquer correção. (c) Implantar um `systemd timer` diário que gere cópia consistente do diretório de dados (com a aplicação parada, ou via `VACUUM INTO` com ela no ar), cifre com `age` ou `gpg`, e envie para fora da VPS — Backblaze B2 (10 GB grátis), Cloudflare R2 (10 GB grátis) ou Google Drive via `rclone`. (d) Reter 7 diárias + 4 semanais + 3 mensais. (e) **Executar uma restauração real em servidor descartável e documentar o resultado.**
+- **Solução.** (a) Conferir no hPanel se o agendamento semanal de backup está ativo e, se não estiver, ativá-lo — incluído no plano, **sem custo adicional**; a API não permite fazer isso. (b) Criar um snapshot antes de cada janela de mudança, lembrando que ele **expira em 24 h e é sobrescrito a cada novo snapshot** — é rede de segurança para a janela, não backup. (c) Implantar um `systemd timer` diário que gere cópia consistente do diretório de dados (com a aplicação parada, ou via `VACUUM INTO` com ela no ar), cifre com `age` ou `gpg`, e envie para fora da VPS — Backblaze B2 (10 GB grátis), Cloudflare R2 (10 GB grátis) ou Google Drive via `rclone`. (d) Reter 7 diárias + 4 semanais + 3 mensais. (e) **Executar uma restauração real em servidor descartável e documentar o resultado.**
 - **Critério de validação.** `vps_backups_list` retorna pelo menos uma entrada; existe snapshot; a cópia diária aparece no destino externo com hash conferido; e um relatório datado registra uma restauração bem-sucedida, com contagem de usuários, comunidades e objetos **igual** à origem.
 
 ---
@@ -1084,7 +1085,7 @@ Formato condensado: **Causa · Evidência · Impacto · Solução · Validação
 
 #### P2-2 · PBKDF2 com 100.000 iterações
 
-**Causa.** `PASSWORD_ITERATIONS = 100_000` com SHA-256. · **Evidência.** `app/lib/local-auth.ts:30`. · **Impacto.** A recomendação atual do OWASP para PBKDF2-HMAC-SHA256 é 600.000 iterações; 100 k foi a recomendação de 2021. Com uma base vazada, a quebra offline fica ~6× mais barata do que deveria. Não é explorável remotamente — só importa se o banco vazar, que é justamente o cenário contra o qual essa defesa existe. · **Solução.** Rehash progressivo: aumentar para 600.000 e, no login bem-sucedido, se o registro tiver iterações antigas, regravar o hash com o novo custo (o formato já guarda os parâmetros). Melhor ainda: migrar para `scrypt`, disponível em `node:crypto` sem dependência nova. Medir o custo de CPU antes — o processo é único e o hash é síncrono do ponto de vista do event loop. · **Validação.** Um login com senha antiga continua funcionando e regrava o hash com o novo custo; o tempo de login permanece abaixo de 500 ms.
+**Causa.** `PASSWORD_ITERATIONS = 100_000` com SHA-256. · **Evidência.** `app/lib/local-auth.ts:30`. · **Impacto.** A recomendação atual do OWASP para PBKDF2-HMAC-SHA256 é 600.000 iterações; 100 k foi a recomendação de 2021. Com uma base vazada, a quebra offline fica ~6× mais barata do que deveria. Não é explorável remotamente — só importa se o banco vazar, que é justamente o cenário contra o qual essa defesa existe. · **Solução.** Rehash progressivo: aumentar para 600.000 e, no login bem-sucedido, se o registro tiver iterações antigas, regravar o hash com o novo custo. **Atenção:** `usuarios` guarda apenas `senha_hash` e `senha_salt` — a contagem de iterações é a constante `PASSWORD_ITERATIONS`, **não é armazenada por registro**. Um aumento direto da constante invalida todas as senhas existentes. O rehash progressivo exige antes registrar o custo por conta: uma coluna nova, ou um prefixo no próprio campo (por exemplo `pbkdf2$600000$<hash>`) com leitura compatível com o formato atual. Melhor ainda: migrar para `scrypt`, disponível em `node:crypto` sem dependência nova, usando o mesmo campo com prefixo de algoritmo. Medir o custo de CPU antes — o processo é único e o hash é síncrono do ponto de vista do event loop. · **Validação.** Um login com senha antiga continua funcionando e regrava o hash com o novo custo; o tempo de login permanece abaixo de 500 ms.
 
 ---
 
@@ -1296,8 +1297,8 @@ O pedido pede ferramentas gratuitas de preferência. Quase tudo cabe nisso.
 
 | Item | Recurso | Observação |
 |---|---|---|
-| Backup automático da VPS | **Incluído no KVM 2** | Basta ativar no painel |
-| Snapshot | **Incluído** | 1 snapshot por VPS |
+| Backup automático da VPS | **Incluído no KVM 2** | Semanal; ativar/conferir no hPanel — a API não expõe o agendamento |
+| Snapshot | **Incluído** | 1 por VPS, **expira em 24 h** e é sobrescrito; não substitui backup |
 | Backup externo cifrado | Backblaze B2 (10 GB) ou Cloudflare R2 (10 GB) | A base atual cabe com folga |
 | CI e build de imagem | GitHub Actions | **Ilimitado em repositório público** |
 | Registro de imagens | GHCR | Gratuito para repositório público |
@@ -1527,7 +1528,7 @@ O pipeline (`deploy-approved.sh`) oferece, por release: imagem anterior preserva
 | Imagem da aplicação (Etapa 3) | `docker tag vinkulo:rollback-<sha> vinkulo:hostinger-producao && docker compose up -d` | ~1 min |
 | **Migração de banco (Etapa 4)** | **Restaurar o `data.tar` do backup** — as migrações do projeto não têm `down` | ~5–15 min, **com perda das escritas desde o backup** |
 | Código de autenticação (Etapa 5) | Reverter commit + redeploy; sessões permanecem válidas | ~1 min |
-| Rehash de senha (5.5) | **Não reversível por registro** — o hash antigo é sobrescrito. O formato guarda os parâmetros, então senhas antigas continuam a funcionar; a reversão é desligar o rehash, não desfazê-lo | — |
+| Rehash de senha (5.5) | **Não reversível por registro** — o hash antigo é sobrescrito. Só é seguro depois de o custo passar a ser gravado por conta (ver P2-2); a reversão é desligar o rehash, não desfazê-lo | — |
 | Instrumentação (Etapa 6) | Reverter commit | ~1 min |
 
 ### Regras para esta correção
@@ -1581,7 +1582,71 @@ Para fechar as lacunas acima: chave SSH na VPS (leitura dos arquivos de configur
 
 ---
 
-## 18. Conclusão
+## 18. Registro de execução da Etapa 0
+
+Executada em 29/12/2026, após autorização expressa. Esta seção é o registro do que foi feito, do que ficou pendente e por quê.
+
+### Concluído
+
+| # | Ação | Resultado |
+|---|---|---|
+| 0.2 | Criar snapshot da VPS | **Feito.** Ação `ct_snapshot_create` id `136592316`, `state: success` em 02:53:07 UTC. Snapshot id `539741`, `restore_time` 1800 s. Não havia snapshot anterior, então nada foi sobrescrito. |
+| 0.5 | Procedimento de recuperação de senha do proprietário | **Feito e testado.** Script `deploy/hostinger/recuperar-senha.mjs` + `recuperar-senha.test.mjs` (5 testes, 5 passando). |
+
+**Descoberta relevante sobre o snapshot:** ele **expira em 24 horas** (`expires_at` `2026-12-30T02:53:07Z`) e é sobrescrito a cada novo snapshot. Serve como ponto de retorno para uma janela de mudança; **não é backup** e não resolve o P0-1. Isso corrige o que esta auditoria havia presumido ao listar o snapshot entre os recursos de recuperação.
+
+### O procedimento de recuperação (0.5)
+
+O script redefine a senha de uma conta diretamente no banco, para o caso em que o titular perde o acesso e a aplicação não tem como entregar o link (P0-3).
+
+```bash
+# dentro do contêiner, ensaio: não altera nada
+docker exec -it vinkulo-producao-app-1 \
+  node deploy/hostinger/recuperar-senha.mjs --email <endereco> --senha '<nova-senha>'
+```
+
+```bash
+# aplicar
+docker exec -it vinkulo-producao-app-1 \
+  node deploy/hostinger/recuperar-senha.mjs --email <endereco> --senha '<nova-senha>' --confirmar
+```
+
+Verificado em banco descartável, com estes resultados:
+
+| Verificação | Resultado |
+|---|---|
+| O hash gerado é aceito pelo `verifyPassword` da aplicação | **sim** — reproduzi o PBKDF2-SHA256/100k via WebCrypto, exatamente como `app/lib/local-auth.ts`, e conferiu |
+| Senha errada é rejeitada | sim |
+| `criado_em` preservado | **sim** — crítico: `isSystemOwnerAccount` exige `criado_em <= SYSTEM_OWNER_LOCKED_BEFORE`; alterá-lo tiraria do titular a condição de proprietário global |
+| `perfil`, `email`, `ativo` preservados | sim |
+| `tentativas_login` zerado e `bloqueado_ate` limpo | sim |
+| Apenas as sessões do titular são encerradas | sim — as de outros usuários permanecem |
+| `PRAGMA integrity_check` após a operação | `ok` |
+| Sem `--confirmar` nada é alterado | sim |
+| Senha fraca, sem número, conta ausente ou inativa | recusadas, saída 1 |
+
+O teste inclui uma trava contra dessincronização: se `PASSWORD_ITERATIONS` mudar em `app/lib/local-auth.ts` (como o P2-2 propõe) sem que o script acompanhe, o teste falha com mensagem explícita, em vez de produzir silenciosamente uma senha que o login recusaria.
+
+**Onde o script precisa estar.** `deploy/hostinger/` só existe na branch `hostinger-producao`; a branch de trabalho desta auditoria deriva de `main`, que não tem esse diretório. Os dois arquivos estão no caminho relativo correto, mas **precisam ser aplicados a `hostinger-producao` para entrar em vigor** — o que é uma alteração em produção e depende de nova autorização. Uma vez lá, o `Dockerfile` já executa `deploy/hostinger/*.test.mjs`, então o teste passa a rodar a cada build sem nenhuma mudança adicional.
+
+### Pendente, com o motivo
+
+| # | Ação | Por que não foi feita |
+|---|---|---|
+| 0.1 | Ativar o backup automático da VPS | **A API não permite.** Expõe apenas listar, restaurar e excluir; `enable_backups` só existe no provisionamento (`vps_virtual-machines_setup`). Precisa ser feito por você no hPanel — e é o passo que realmente resolve o P0-1. |
+| 0.3 | Cópia diária cifrada para destino externo + restauração de teste | Exige SSH na VPS, que esta sessão não tem (sem chave cadastrada e sem alcance de rede ao servidor). |
+| 0.4 | Firewall gerenciado | **Não executei deliberadamente.** Sem chave SSH, o acesso administrativo depende de senha de root; uma regra errada tranca o servidor sem via de retorno. Deve ser feito com acesso ao console da Hostinger aberto e a ordem correta é cadastrar a chave SSH antes. |
+| 0.6 | Monitoramento externo | Exige criar conta em serviço de terceiro em seu nome, o que não me cabe fazer. |
+
+### Alterações feitas nesta etapa
+
+Na infraestrutura: **um snapshot criado**, nada mais. Nenhuma alteração na aplicação, no banco, no DNS, no Nginx ou no contêiner. No repositório: dois arquivos novos na branch de trabalho, nada enviado a `hostinger-producao`.
+
+**Ressalva de verificação:** o `node_modules` desta sessão vivia na árvore de trabalho temporária de `hostinger-producao`, removida ao fim da auditoria, então `npm run lint` e a suíte completa de 1.052 testes **não foram reexecutados** após a criação dos dois arquivos. Os arquivos são autônomos — nada no projeto os importa — e os 5 testes próprios passam. Reexecutar a suíte completa exigiria reinstalar as dependências.
+
+---
+
+## 19. Conclusão
 
 O Vínkulo está no ar, estável e com uma base de engenharia melhor do que o comum em projetos deste porte: isolamento multicomunidade cuidadoso e testado estaticamente, 1.052 testes passando, pipeline de release com trava de migração e rollback por imagem, contêiner endurecido, cabeçalhos de segurança completos, zero vulnerabilidades em dependências de produção e nenhuma injeção de SQL em todo o código.
 
@@ -1593,4 +1658,4 @@ Não encontrei nenhuma falha que permita a um usuário acessar informações de 
 
 O plano das seções 14 a 16 resolve todos os P0 e todos os P1 **sem custo adicional** e sem aumento de plano — as medições não sustentam essa necessidade. A Etapa 1, sozinha, entrega a maior parte do ganho perceptível pelos usuários, e é reversível em segundos.
 
-**Nada foi alterado. Aguardo sua autorização para iniciar qualquer implementação.**
+**Estado atual:** a Etapa 0 foi autorizada e parcialmente executada (seção 18) — um snapshot de 24 h foi criado e o procedimento de recuperação de senha foi escrito e testado. O passo que de fato resolve o P0-1, ativar o backup automático no hPanel, **depende de você**: a API da Hostinger não o expõe. As demais etapas aguardam autorização.
