@@ -39,9 +39,9 @@ Há ainda uma divergência de premissa que vale registrar: o repositório princi
 |---|---|
 | **P0 — Crítico** | 3 |
 | **P1 — Alta** | 13 |
-| **P2 — Média** | 18 |
+| **P2 — Média** | 19 |
 | **P3 — Baixa** | 11 |
-| **Total** | 45 |
+| **Total** | 46 |
 
 **Custo das correções:** praticamente tudo o que está em P0 e P1 é resolvido **sem nenhum custo adicional** — mudanças de configuração no Nginx, no Docker, no DNS e no código. Os únicos itens com custo potencial são backup externo (a partir de ~US$ 0–5/mês, com opção gratuita viável) e monitoramento externo (plano gratuito suficiente). O plano KVM 2 contratado é adequado e **não precisa de upgrade**.
 
@@ -1179,6 +1179,12 @@ Formato condensado: **Causa · Evidência · Impacto · Solução · Validação
 
 ---
 
+#### P2-19 · Atualizações de segurança pendentes e reinício do sistema pendente
+
+**Causa.** O sistema operacional da VPS não recebeu manutenção desde o provisionamento. · **Evidência.** Banner do primeiro login por SSH, em 29/12/2026: `15 updates can be applied immediately. 1 of these updates is a standard security update.` e `*** System restart required ***`. Kernel `7.0.0-48-generic`, Ubuntu 26.04.1 LTS. · **Impacto.** Uma correção de segurança do sistema está disponível e não aplicada. O reinício pendente indica que uma atualização já instalada (provavelmente de kernel ou biblioteca central) **só entra em vigor após reiniciar** — ou seja, mesmo o que foi corrigido pode ainda não estar em efeito. Nenhum dos dois é explorável por si só sem saber qual é o pacote, mas é dívida de manutenção que cresce. · **Solução.** Aplicar as atualizações (`apt update && apt upgrade`) numa janela de baixo movimento, com snapshot imediatamente antes, e reiniciar. O contêiner tem `restart: unless-stopped`, então sobe sozinho; mesmo assim, confirmar `/__health` depois. Avaliar `unattended-upgrades` apenas para as de segurança, para que isso não volte a acumular. · **Validação.** `apt list --upgradable` vazio para segurança; `/var/run/reboot-required` ausente; `/__health` responde `ok` após o reinício.
+
+---
+
 #### P2-18 · Senha em texto claro repassada ao vínculo Supabase
 
 **Causa.** `cpf-login.ts` chama `linkAuthAfterVerifiedLogin(user.id, user.email, senha)` com a senha **em texto claro**, para espelhar a credencial no Supabase quando a integração está ativa. · **Evidência.** Leitura de `app/lib/cpf-login.ts`; a função recebe `senha` diretamente do corpo da requisição. · **Impacto.** **Inerte na instalação atual** — a integração Supabase não está configurada em produção, então a função retorna cedo. Mas o desenho faz a senha em claro atravessar uma fronteira de rede para terceiro no momento do login, com risco de aparecer em log de erro, rastreio de exceção ou captura de rede. Se a integração for ativada, isso vira um problema sério. · **Solução.** Antes de habilitar Supabase, redesenhar o vínculo para não transportar a senha: usar fluxo de convite, OAuth, ou geração de credencial independente. Se for inevitável, exigir TLS verificado, proibir a senha em qualquer log e documentar a decisão. · **Validação.** Nenhum caminho de código passa `senha` para fora do processo; um teste garante que a credencial não aparece em log.
@@ -1660,7 +1666,7 @@ A segunda linha imprime a chave pública — é ela que se cadastra, via `vps_ss
 | # | Passo | Comprovação antes de seguir |
 |---|---|---|
 | 1 | Cadastrar a chave pública na VPS | **feito** — listada como `vinkulo-vps`, impressão digital conferida |
-| 2 | **Testar o login por chave**, com a sessão de senha ainda aberta | `ssh -i ~/.ssh/vinkulo_vps root@189.12.127.160` entra sem pedir senha |
+| 2 | **Testar o login por chave**, com a sessão de senha ainda aberta | **feito** — pediu a senha da chave e abriu `root@srv2310581:~#` |
 | 3 | Configurar o firewall gerenciado (22, 80, 443) | o SSH da etapa 2 continua respondendo **depois** da regra |
 | 4 | Só então desativar a autenticação por senha (`PasswordAuthentication no`) | o login por chave segue funcionando após `systemctl reload ssh` |
 
