@@ -23,7 +23,7 @@ set -euo pipefail
 DATA="${VINKULO_DATA:-/srv/vinkulo-migracao/persistencia/producao}"
 DEST="${VINKULO_BACKUP_DEST:-/srv/vinkulo-migracao/backups/diario}"
 KEYFILE="${VINKULO_BACKUP_KEY:-/srv/vinkulo-migracao/backups/.chave-backup}"
-ENVFILE="${VINKULO_ENV_FILE:-/srv/vinkulo-migracao/producao.env}"
+ENVFILE="${VINKULO_ENV_FILE:-/srv/vinkulo-migracao/persistencia/producao.env}"
 CONTAINER="${VINKULO_CONTAINER:-vinkulo-producao-app-1}"
 REMOTE="${VINKULO_BACKUP_REMOTE:-}"     # ex.: b2:vinkulo-backups  (rclone)
 KEEP="${VINKULO_BACKUP_KEEP:-14}"
