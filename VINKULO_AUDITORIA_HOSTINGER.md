@@ -1635,8 +1635,37 @@ O teste inclui uma trava contra dessincronização: se `PASSWORD_ITERATIONS` mud
 |---|---|---|
 | 0.1 | Ativar o backup automático da VPS | **A API não permite.** Expõe apenas listar, restaurar e excluir; `enable_backups` só existe no provisionamento (`vps_virtual-machines_setup`). Precisa ser feito por você no hPanel — e é o passo que realmente resolve o P0-1. |
 | 0.3 | Cópia diária cifrada para destino externo + restauração de teste | Exige SSH na VPS, que esta sessão não tem (sem chave cadastrada e sem alcance de rede ao servidor). |
-| 0.4 | Firewall gerenciado | **Não executei deliberadamente.** Sem chave SSH, o acesso administrativo depende de senha de root; uma regra errada tranca o servidor sem via de retorno. Deve ser feito com acesso ao console da Hostinger aberto e a ordem correta é cadastrar a chave SSH antes. |
+| 0.4 | Firewall gerenciado | **Não executei deliberadamente.** Sem chave SSH, o acesso administrativo depende de senha de root; uma regra errada tranca o servidor sem via de retorno. A ordem correta está abaixo, em "Chave SSH e firewall". |
 | 0.6 | Monitoramento externo | Exige criar conta em serviço de terceiro em seu nome, o que não me cabe fazer. |
+
+### Chave SSH e firewall: a ordem correta (0.4)
+
+Verificado em 29/12: `vps_ssh-keys_list-virtual-machine` continua `[]` — **nenhuma chave cadastrada**, então o acesso administrativo depende hoje da senha de root.
+
+**Por que o par de chaves não pode ser gerado nesta sessão.** A chave privada precisa viver em uma máquina sua, durável. Este contêiner é efêmero — some ao fim da sessão — e o repositório é público. Uma chave privada gerada aqui seria perdida e, no caminho, teria passado por um ambiente descartável. O par se gera no seu computador; **só a chave pública** sai de lá.
+
+```bash
+ssh-keygen -t ed25519 -C "vinkulo-vps" -f ~/.ssh/vinkulo_vps
+```
+
+```bash
+cat ~/.ssh/vinkulo_vps.pub
+```
+
+A segunda linha imprime a chave pública — é ela que se cadastra, via `vps_ssh-keys_add-virtual-machine`. Guarde `~/.ssh/vinkulo_vps` (a privada, sem `.pub`) no gerenciador de senhas, junto com a senha do proprietário (0.5).
+
+**Ordem obrigatória**, porque cada passo depende do anterior ter sido comprovado:
+
+| # | Passo | Comprovação antes de seguir |
+|---|---|---|
+| 1 | Cadastrar a chave pública na VPS | `vps_ssh-keys_list-virtual-machine` passa a listá-la |
+| 2 | **Testar o login por chave**, com a sessão de senha ainda aberta | `ssh -i ~/.ssh/vinkulo_vps root@189.12.127.160` entra sem pedir senha |
+| 3 | Configurar o firewall gerenciado (22, 80, 443) | o SSH da etapa 2 continua respondendo **depois** da regra |
+| 4 | Só então desativar a autenticação por senha (`PasswordAuthentication no`) | o login por chave segue funcionando após `systemctl reload ssh` |
+
+Pular a etapa 2 é o erro que tranca o servidor: se a chave não estiver funcionando e a regra de firewall ou o `sshd_config` cortar a senha, não há via de retorno remota. O console de recuperação da Hostinger existe no painel, mas é um recurso a não depender.
+
+**O que a chave não resolve.** Ela dá acesso administrativo a **você**, e é pré-requisito dos itens 0.3 e 0.4. Não dá acesso a esta sessão: a rede deste ambiente recusa o servidor (`189.12.127.160` e `srv2310581.hstgr.cloud` foram negados com `connect_rejected, HTTP 403`), e a política de rede trata de HTTPS via proxy, não de SSH. Portanto 0.3, a cópia externa, continua sendo trabalho a fazer **no servidor**, com a chave na mão — não algo que eu execute daqui.
 
 ### Alterações feitas nesta etapa
 
