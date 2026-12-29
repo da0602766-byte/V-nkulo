@@ -38,6 +38,11 @@ type RuntimeBindings = {
   MERCADO_PAGO_WEBHOOK_SECRET?: string;
   SYSTEM_OWNER_EMAIL?: string;
   SYSTEM_OWNER_LOCKED_BEFORE?: string;
+  EMAIL_PROVIDER?: string;
+  EMAIL_API_KEY?: string;
+  EMAIL_FROM?: string;
+  EMAIL_FROM_NAME?: string;
+  VINKULO_PUBLIC_ORIGIN?: string;
   executionContext?: {
     waitUntil(promise: Promise<unknown>): void;
   };

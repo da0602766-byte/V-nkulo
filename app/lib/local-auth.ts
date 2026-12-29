@@ -325,19 +325,35 @@ export async function createResetToken(userId: number) {
   const token = randomHex(32);
   const expires = new Date(Date.now() + 30 * 60000).toISOString();
   const db = getD1();
-  await db
+  // O hash é calculado antes do lote: um `await` entre invalidar e inserir
+  // cede o laço de eventos, e dois pedidos simultâneos chegavam a invalidar
+  // ambos antes de qualquer inserção, deixando dois links válidos ao mesmo
+  // tempo. O batch roda em BEGIN IMMEDIATE sem await interno.
+  const digest = await sha256(token);
+  await db.batch([
+    db.prepare(
+      "UPDATE redefinicoes_senha SET usado = 1 WHERE usuario_id = ? AND usado = 0 AND (token_hash IS NULL OR token_hash NOT LIKE 'first:%')",
+    ).bind(userId),
+    db.prepare(
+      "INSERT INTO redefinicoes_senha (usuario_id, token_hash, expira_em, usado) VALUES (?, ?, ?, 0)",
+    ).bind(userId, digest, expires),
+  ]);
+  return token;
+}
+
+/**
+ * Invalida os tokens de redefinição em aberto de um usuário.
+ *
+ * Usado quando o provedor de e-mail recusa a mensagem: sem isto o token
+ * continuaria válido por 30 minutos sem que ninguém o tivesse recebido.
+ */
+export async function invalidateResetTokens(userId: number) {
+  await getD1()
     .prepare(
       "UPDATE redefinicoes_senha SET usado = 1 WHERE usuario_id = ? AND usado = 0 AND (token_hash IS NULL OR token_hash NOT LIKE 'first:%')",
     )
     .bind(userId)
     .run();
-  await db
-    .prepare(
-      "INSERT INTO redefinicoes_senha (usuario_id, token_hash, expira_em, usado) VALUES (?, ?, ?, 0)",
-    )
-    .bind(userId, await sha256(token), expires)
-    .run();
-  return token;
 }
 
 export async function createFirstAccessToken(userId: number) {
