@@ -957,7 +957,7 @@ Build Cache       54        0   20.52GB   6.136GB
 
   São **20,52 GB de cache de build com zero entradas ativas**, mais 7,78 GB de imagens recuperáveis. `/var/lib` ocupa 30 GB dos 34 GB usados; `/srv/vinkulo-migracao` são só 2,5 GB. Ou seja: **cerca de 14 GB são recuperáveis de imediato** com `docker system prune -f` e `docker builder prune`, e perto de 27 GB se o cache for descartado por inteiro (`docker builder prune -a`). Isso reposiciona o item: o problema não é guardar imagens de rollback, que têm função, e sim **nunca descartar o cache de build** — consequência direta de construir na própria VPS (P2-17).
 - **Evidência do crescimento.** Métricas horárias correlacionadas com as tags: 27/12 22h = 19,30 GB → 23h = **26,13 GB** (+6,83); 28/12 12h = **32,96 GB** (+6,83); 28/12 17h = **36,36 GB** (+3,40). Medido localmente no mesmo commit: `node_modules` = 1.016 MB, `dist` = 58 MB, árvore de fontes = 293 MB. Disco: 36,36 GB de 100 GiB (~34%) após 4 releases em 2 dias.
-- **Impacto.** Restam ~12 releases. Ao esgotar, a trava de espaço do script (`available > required*2 + 1 GiB`) faz o deploy **falhar com segurança** — o que evita corrupção, mas significa que **o pipeline de publicação para de funcionar** sem aviso. Se o disco encher por outra via, as escritas do SQLite falham e a aplicação quebra.
+- **Impacto, revisado em 29/12.** Após a limpeza do cache (34 GB → 19 GB), o prazo deixou de ser curto. O mecanismo, porém, segue intacto: sem poda automática, o cache volta a crescer a cada build. Antes da limpeza restavam ~12 releases. Ao esgotar, a trava de espaço do script (`available > required*2 + 1 GiB`) faz o deploy **falhar com segurança** — o que evita corrupção, mas significa que **o pipeline de publicação para de funcionar** sem aviso. Se o disco encher por outra via, as escritas do SQLite falham e a aplicação quebra.
 - **Solução.** (a) Ao final do `finish()` bem-sucedido, remover tags de rollback com mais de N releases e rodar `docker image prune -f`. (b) Rotacionar `$BACKUPS` mantendo as 3 mais recentes. (c) Converter o `Dockerfile` para multi-stage, com `node:24-bookworm-slim` no estágio final e apenas `dist/`, `drizzle/`, `deploy/hostinger/`, `public/` e as dependências de produção — ver P1-10 antes, por causa do `sharp`. (d) Configurar `logging.options.max-size`/`max-file` no Compose. (e) Monitorar o disco (P1-5).
 - **Critério de validação.** Depois de três releases consecutivos, `df -h /` mostra o uso **estável**, sem crescimento líquido; `docker images` lista no máximo 3 tags de rollback; `$BACKUPS` tem no máximo 3 diretórios.
 
@@ -1729,7 +1729,47 @@ Piorou um ponto: `systemctl list-timers` **não lista nenhuma unidade `vinkulo`*
 
 **Os ~24 GB foram localizados.** Segunda leitura, no mesmo dia: o `docker system df` mostra **20,52 GB de cache de build com zero entradas ativas** e 7,78 GB de imagens recuperáveis; `/var/lib` responde por 30 GB dos 34 GB usados. Cerca de **14 GB saem de imediato** com `docker system prune -f` e `docker builder prune`, e perto de 27 GB descartando o cache inteiro. O P1-4 muda de leitura: o crescimento não vem de guardar imagens de rollback, que têm função, mas de nunca descartar o cache de build — efeito direto de construir na própria VPS.
 
+**Limpeza executada em 29/12, com autorização.** `docker builder prune -af` e `docker image prune -f`:
+
+| | Antes | Depois |
+|---|---|---|
+| Disco usado | 34 GB (36%) | **19 GB (20%)** |
+| Cache de build | 20,52 GB em 54 entradas | **0 B, 0 entradas** |
+| Imagens | 15,6 GB | 15,6 GB (inalterado) |
+
+**15 GB recuperados**, com a aplicação no ar o tempo todo. As imagens `release-*` e `rollback-*` foram preservadas de propósito: o `-a` foi usado apenas no cache de build, nunca no `image prune`, porque descartá-las eliminaria a capacidade de reverter um deploy. Os 7,78 GB que o Docker ainda marca como recuperáveis em imagens são exatamente essa rede de segurança.
+
+Isso **não encerra o P1-4**: a limpeza é pontual e o cache volta a crescer a cada build. A correção permanente continua sendo `docker builder prune -f` ao fim do `finish()` em `deploy-approved.sh`, rotação das tags de rollback e, idealmente, mover o build para fora da VPS. Mas o prazo mudou: com 77 GB livres em vez de 62 GB, e o maior consumidor identificado, deixou de ser um risco de curto prazo.
+
 **E o firewall estava certo.** `ufw` ativo, com 22, 80 e 443 abertas em IPv4 e IPv6, e o resto recusado por padrão. A auditoria externa só via `firewall_group_id: null` e tratou a proteção como incógnita; ela existe e está correta. O passo 3 da tabela acima deixa de ser urgente: o firewall gerenciado da Hostinger seria defesa em profundidade, não uma camada ausente. Isso também torna o passo 4, desativar o login por senha, o item de maior ganho restante nessa frente — a porta 22 está aberta para a internet, e hoje aceita senha.
+
+### Backup: decisão e ferramentas (29/12)
+
+**Decisão do proprietário:** usar o **backup semanal da Hostinger**, incluído no plano.
+
+O que isso cobre e o que não cobre, sem suavizar:
+
+| | Backup semanal da Hostinger | Script diário local |
+|---|---|---|
+| Fica fora do servidor | **sim** | não |
+| Protege contra perda da VPS | **sim** | não |
+| Frequência | semanal — até 7 dias de perda | diária |
+| Granularidade | VM inteira, tudo ou nada | banco, objetos e ambiente em separado |
+| Verificação de integridade | não exposta | `integrity_check` + `foreign_key_check` antes de empacotar |
+| Custo | incluído | nenhum |
+
+Os dois são complementares, e **só o primeiro fecha o P0-1**: uma cópia no mesmo disco não protege contra falha de disco, exclusão acidental ou perda da máquina. O script diário resolve outro problema — voltar atrás num erro pontual sem restaurar a VM inteira.
+
+**Ativação:** a API da Hostinger **não expõe** o agendamento de backup (só listar, restaurar e excluir; `enable_backups` existe apenas no provisionamento). Precisa ser feito no hPanel, em *VPS → Backups*. Depois de a primeira execução ocorrer, `vps_backups_list` passa a listá-la, e é assim que se confirma.
+
+**Ferramentas escritas e validadas nesta sessão:**
+
+- `deploy/hostinger/backup-externo.sh` — cópia consistente com `VACUUM INTO` a partir de conexão somente leitura (não para a aplicação, não escreve na origem), verificação de integridade **da cópia** antes de empacotar, cifragem AES-256 com PBKDF2 a 600 000 iterações, conferência de hash, teste de abertura do pacote cifrado e retenção. Inclui o arquivo de ambiente de propósito: sem `AUTH_SECRET` a restauração devolve dados que ninguém consegue acessar, porque é ele que chaveia o hash de CPF do login. Por isso a cifragem não é opcional. Sem `VINKULO_BACKUP_REMOTE` definido, o script **avisa em toda execução** que a cópia não saiu do servidor.
+- `deploy/hostinger/vinkulo-backup.service` e `.timer` — execução diária às 04:17 UTC, com `Persistent=true` para recuperar execuções perdidas e `IOSchedulingClass=idle` para não disputar disco com a aplicação.
+
+Validado em banco descartável: `VACUUM INTO` funciona a partir de conexão somente leitura com WAL ativo e captura o que já foi confirmado; o ciclo cifrar → conferir hash → abrir → restaurar devolve o banco com `integrity_check` `ok` e a contagem de registros idêntica; o `AUTH_SECRET` não aparece em claro no pacote; e chave errada é recusada.
+
+**Observação sobre o painel.** O hPanel mostrava 34 GB de disco depois da limpeza, enquanto o `df` no servidor mostrava 19 GB. A métrica do painel é amostrada periodicamente e fica defasada; a medida do sistema é a correta.
 
 ### Alterações feitas nesta etapa
 

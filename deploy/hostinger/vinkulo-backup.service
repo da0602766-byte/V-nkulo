@@ -1,0 +1,12 @@
+[Unit]
+Description=Cópia diária cifrada dos dados de produção do Vínkulo
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/vinkulo-migracao/bin/backup-externo.sh
+# Destino remoto: defina aqui quando houver um, ex.: b2:vinkulo-backups
+# Environment=VINKULO_BACKUP_REMOTE=b2:vinkulo-backups
+Nice=10
+IOSchedulingClass=idle

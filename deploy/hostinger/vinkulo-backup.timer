@@ -1,0 +1,11 @@
+[Unit]
+Description=Dispara a cópia diária do Vínkulo
+
+[Timer]
+# 04:17 UTC: fora do horário de uso e longe da hora cheia, onde há disputa.
+OnCalendar=*-*-* 04:17:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
