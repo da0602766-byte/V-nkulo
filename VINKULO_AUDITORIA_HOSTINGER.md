@@ -858,7 +858,7 @@ Formato por item: **Causa · Evidência · Impacto · Solução · Critério de 
 
 #### P0-2 · Compressão desativada para CSS e JavaScript
 
-- **Causa.** O Nginx está com `gzip on` sem `gzip_types`, então aplica o padrão de fábrica — somente `text/html`.
+- **Causa.** O Nginx está com `gzip on` sem `gzip_types`, então aplica o padrão de fábrica — somente `text/html`. **Confirmado na configuração em 29/12** (`nginx -T`): a única diretiva de compressão em todo o arquivo é `46: gzip on;`. Não há `gzip_types`, `gzip_vary`, `gzip_comp_level` nem `brotli`.
 - **Evidência.** Medido em produção: `/assets/index-DeUgBMA7.css` devolve **1.400.450 bytes** com e sem `Accept-Encoding`, sem cabeçalho `Content-Encoding`. Idem para `LandingPageExperience-CXi5CZlG.js` (176.022 B), `/sw.js` (9.536 B) e `/manifest.webmanifest` (639 B). O HTML, em contraste, cai de 56.193 para 14.991 B com `gzip`. Primeira visita medida recurso a recurso: **2.087 KB**, dos quais 1.890 KB são CSS+JS crus.
 - **Impacto.** Em 4G mediano (~1,5 Mbps efetivos), são vários segundos só de transferência antes do primeiro pixel, porque o CSS bloqueia a renderização. Afeta todos os usuários, com peso maior exatamente no público de celular intermediário e conexão lenta que o pedido destaca. Consome banda do servidor e do usuário sem necessidade.
 - **Solução.** No bloco `http` do Nginx:
@@ -906,7 +906,8 @@ Formato por item: **Causa · Evidência · Impacto · Solução · Critério de 
 
 #### P1-2 · Renovação automática do certificado não comprovada
 
-- **Causa.** Não foi possível inspecionar `certbot.timer`/`certbot.service` sem SSH.
+- **Situação em 29/12: resolvido.** `systemctl list-timers` mostra `certbot.timer` **ativo**, última execução 28/12 14:59 UTC e próxima 29/12 07:34 UTC, acionando `certbot.service`. A renovação automática está agendada e rodando. Resta apenas confirmar, na primeira renovação real, que o *deploy hook* recarrega o Nginx. O restante deste item fica como registro do que se verificou.
+- **Causa original.** Não foi possível inspecionar `certbot.timer`/`certbot.service` sem SSH.
 - **Evidência.** Certificado válido de 27/12/2026 a **27/03/2027** (Let's Encrypt, 90 dias), emitido no dia do provisionamento. Nenhuma ação de renovação registrada em `vps_actions_list`.
 - **Impacto.** Se a renovação não estiver agendada, **o site fica inacessível em 27/03/2027** com erro de certificado expirado, sem aviso prévio.
 - **Solução.** Confirmar `systemctl list-timers | grep certbot` e executar `certbot renew --dry-run`. Garantir que o *deploy hook* recarregue o Nginx. Acrescentar o vencimento do certificado ao monitoramento externo (P1-5).
@@ -969,7 +970,7 @@ Formato por item: **Causa · Evidência · Impacto · Solução · Critério de 
   SCAN sessoes
   ```
   Ao todo, **17 tabelas** com `comunidade_id` não têm índice encabeçado por essa coluna.
-- **Impacto.** Amplificado pela arquitetura: na Hostinger o banco é `node:sqlite` `DatabaseSync`, **síncrono**, numa única conexão em um único processo. Cada varredura **bloqueia o event loop**, ou seja, trava **todas** as requisições concorrentes, não apenas a que a causou. E `notificacoes_sistema` só tem retenção para `area='CHAT'` e para o compartilhamento de visitantes — as demais áreas crescem para sempre. É o gargalo que vai aparecer primeiro conforme as comunidades crescerem.
+- **Impacto — com a dimensão real medida em 29/12.** O banco tem hoje **3 usuários, 2 comunidades, 3 vínculos, 3 sessões, 0 notificações e 21 registros de auditoria**, num `db.sqlite` de 1,6 MB. Nessa escala a varredura é instantânea e **o impacto prático hoje é nulo** — registro isso com clareza, porque a redação anterior sugeria um problema corrente. O item continua válido como risco de crescimento, e é o primeiro que aparece, amplificado pela arquitetura: na Hostinger o banco é `node:sqlite` `DatabaseSync`, **síncrono**, numa única conexão em um único processo. Cada varredura **bloqueia o event loop**, ou seja, trava **todas** as requisições concorrentes, não apenas a que a causou. E `notificacoes_sistema` só tem retenção para `area='CHAT'` e para o compartilhamento de visitantes — as demais áreas crescem para sempre. É o gargalo que vai aparecer primeiro conforme as comunidades crescerem.
 - **Solução.** Nova migração (`0099_indices_quentes.sql`):
   ```sql
   CREATE INDEX IF NOT EXISTS notificacoes_sistema_usuario_comunidade_idx
@@ -1167,9 +1168,11 @@ Formato condensado: **Causa · Evidência · Impacto · Solução · Validação
 
 ---
 
-#### P2-16 · `client_max_body_size` do Nginx acima do contrato
+#### P2-16 · ~~`client_max_body_size` do Nginx acima do contrato~~ — **improcedente**
 
-**Causa.** O modelo gerado por `bootstrap-fresh.mjs` define `client_max_body_size 8m`, mas a configuração em vigor aceita mais. · **Evidência.** `POST /api/storage/copies` com corpo de 9 MB **chegou à aplicação** (resposta `401` de autenticação, não `413` do Nginx). Ou seja, o Nginx em uso não é o modelo gerado, ou foi editado depois. · **Impacto.** A aplicação tem seus próprios limites (8 MB geral, 20 MB + 64 KB para `/api/storage/copies`), então não há risco de estouro de memória — o `http-server.mjs` corta o corpo. Mas o contrato documentado no README diverge da realidade, e um corpo grande atravessa o proxy antes de ser recusado, gastando banda e tempo. · **Solução.** Alinhar: definir `client_max_body_size 21m` (acomodando a rota de cópias) ou segmentar por `location`, e atualizar o README para refletir o que está em vigor. · **Validação.** Um `POST` de 25 MB recebe `413` do Nginx; um de 20 MB em `/api/storage/copies` é aceito; a documentação corresponde ao arquivo.
+**Resolvido em 29/12 pela leitura da configuração real.** O Nginx define `client_max_body_size` **por `location`**: `8m` em quase todos e **`21m` na linha 261**, exatamente a rota `/api/storage/copies`, cujo limite na aplicação é 20 MB + 64 KB. O corpo de 9 MB que chegou à aplicação no teste não era divergência: era a configuração correta fazendo o seu trabalho. Mantenho o item no catálogo, marcado como improcedente, para não apagar o rastro de uma conclusão que a auditoria tirou com informação incompleta.
+
+**Causa suposta (incorreta).** O modelo gerado por `bootstrap-fresh.mjs` define `client_max_body_size 8m`, e supus que a configuração em vigor fosse outra. · **Evidência.** `POST /api/storage/copies` com corpo de 9 MB **chegou à aplicação** (resposta `401` de autenticação, não `413` do Nginx). Ou seja, o Nginx em uso não é o modelo gerado, ou foi editado depois. · **Impacto.** A aplicação tem seus próprios limites (8 MB geral, 20 MB + 64 KB para `/api/storage/copies`), então não há risco de estouro de memória — o `http-server.mjs` corta o corpo. Mas o contrato documentado no README diverge da realidade, e um corpo grande atravessa o proxy antes de ser recusado, gastando banda e tempo. · **Solução.** Alinhar: definir `client_max_body_size 21m` (acomodando a rota de cópias) ou segmentar por `location`, e atualizar o README para refletir o que está em vigor. · **Validação.** Um `POST` de 25 MB recebe `413` do Nginx; um de 20 MB em `/api/storage/copies` é aceito; a documentação corresponde ao arquivo.
 
 ---
 
@@ -1181,7 +1184,7 @@ Formato condensado: **Causa · Evidência · Impacto · Solução · Validação
 
 #### P2-19 · Atualizações de segurança pendentes e reinício do sistema pendente
 
-**Causa.** O sistema operacional da VPS não recebeu manutenção desde o provisionamento. · **Evidência.** Banner do primeiro login por SSH, em 29/12/2026: `15 updates can be applied immediately. 1 of these updates is a standard security update.` e `*** System restart required ***`. Kernel `7.0.0-48-generic`, Ubuntu 26.04.1 LTS. · **Impacto.** Uma correção de segurança do sistema está disponível e não aplicada. O reinício pendente indica que uma atualização já instalada (provavelmente de kernel ou biblioteca central) **só entra em vigor após reiniciar** — ou seja, mesmo o que foi corrigido pode ainda não estar em efeito. Nenhum dos dois é explorável por si só sem saber qual é o pacote, mas é dívida de manutenção que cresce. · **Solução.** Aplicar as atualizações (`apt update && apt upgrade`) numa janela de baixo movimento, com snapshot imediatamente antes, e reiniciar. O contêiner tem `restart: unless-stopped`, então sobe sozinho; mesmo assim, confirmar `/__health` depois. Avaliar `unattended-upgrades` apenas para as de segurança, para que isso não volte a acumular. · **Validação.** `apt list --upgradable` vazio para segurança; `/var/run/reboot-required` ausente; `/__health` responde `ok` após o reinício.
+**Causa.** O sistema operacional da VPS não recebeu manutenção desde o provisionamento. · **Evidência.** Banner do primeiro login por SSH, em 29/12/2026: `15 updates can be applied immediately. 1 of these updates is a standard security update.` e `*** System restart required ***`. Em 29/12 a atualização de segurança foi identificada: **`sudo` 1.9.17p2-1ubuntu3.4** (instalado: 1.9.17p2-1ubuntu3.3). `/var/run/reboot-required` presente. Kernel `7.0.0-48-generic`, Ubuntu 26.04.1 LTS. · **Impacto.** Uma correção de segurança do sistema está disponível e não aplicada. O reinício pendente indica que uma atualização já instalada (provavelmente de kernel ou biblioteca central) **só entra em vigor após reiniciar** — ou seja, mesmo o que foi corrigido pode ainda não estar em efeito. Nenhum dos dois é explorável por si só sem saber qual é o pacote, mas é dívida de manutenção que cresce. · **Solução.** Aplicar as atualizações (`apt update && apt upgrade`) numa janela de baixo movimento, com snapshot imediatamente antes, e reiniciar. O contêiner tem `restart: unless-stopped`, então sobe sozinho; mesmo assim, confirmar `/__health` depois. Avaliar `unattended-upgrades` apenas para as de segurança, para que isso não volte a acumular. · **Validação.** `apt list --upgradable` vazio para segurança; `/var/run/reboot-required` ausente; `/__health` responde `ok` após o reinício.
 
 ---
 
@@ -1673,6 +1676,33 @@ A segunda linha imprime a chave pública — é ela que se cadastra, via `vps_ss
 Pular a etapa 2 é o erro que tranca o servidor: se a chave não estiver funcionando e a regra de firewall ou o `sshd_config` cortar a senha, não há via de retorno remota. O console de recuperação da Hostinger existe no painel, mas é um recurso a não depender.
 
 **O que a chave não resolve.** Ela dá acesso administrativo a **você**, e é pré-requisito dos itens 0.3 e 0.4. Não dá acesso a esta sessão: a rede deste ambiente recusa o servidor (`189.12.127.160` e `srv2310581.hstgr.cloud` foram negados com `connect_rejected, HTTP 403`), e a política de rede trata de HTTPS via proxy, não de SSH. Portanto 0.3, a cópia externa, continua sendo trabalho a fazer **no servidor**, com a chave na mão — não algo que eu execute daqui.
+
+### Leitura de dentro do servidor (29/12)
+
+Com o acesso por chave, executei um lote **somente de leitura**. Fecha a maior parte do que a seção 17 declarava como limitação.
+
+| Pergunta em aberto | Resposta medida |
+|---|---|
+| A compressão está mesmo desligada? | **Sim.** Única diretiva em todo o `nginx -T`: `46: gzip on;`. Sem `gzip_types`, `gzip_vary` ou `brotli`. P0-2 confirmado na fonte. |
+| HTTP/2 está configurado? | **Não.** Nenhuma diretiva `http2` no arquivo; só `listen 443 ssl`. P1-8 confirmado. |
+| `client_max_body_size` diverge do contrato? | **Não.** `8m` por padrão e `21m` na linha 261, a rota de cópias. P2-16 era improcedente. |
+| A instalação é a `fresh-v1`? | **Sim.** `production-approved.json` traz `"format": "vinkulo-hostinger-fresh-v1"`. Inferência confirmada. |
+| A renovação do certificado está agendada? | **Sim.** `certbot.timer` ativo, próxima execução 29/12 07:34 UTC. P1-2 resolvido. |
+| Qual o tamanho real dos dados? | **4,0 MB** em `persistencia/`; `db.sqlite` com 1,6 MB, mais WAL de 356 KB. |
+| Quantos registros reais existem? | 3 usuários, 2 comunidades, 3 vínculos, 3 sessões, 0 notificações, 21 registros de auditoria. |
+| Qual é a atualização de segurança? | **`sudo`** 1.9.17p2-1ubuntu3.4, e `/var/run/reboot-required` presente. |
+| Quanto as imagens ocupam? | **12 imagens de ~3,58 GB cada**, 7,5 GB em disco com as camadas compartilhadas. 3 backups de release somam 2,4 GB. |
+| O firewall está ligado? | `ufw` com `Status: active` e 124 regras em `iptables`. **As regras não foram lidas** — o comando truncou a lista. |
+
+**O que isso muda na leitura da auditoria.** Três itens melhoraram e um piorou.
+
+Melhoraram: P1-2 está resolvido, P2-16 era improcedente, e **P1-6 perde urgência corrente** — com 21 registros de auditoria e nenhuma notificação, a falta de índice não custa nada hoje. Continua válido como risco de crescimento, mas a redação anterior sugeria um problema em curso, e não é.
+
+A dimensão dos dados também muda o P0-1 para melhor: **4 MB** cabem em qualquer destino gratuito, com retenção longa e custo zero. O backup externo é, tecnicamente, trivial — o que faltava era acesso, e agora existe.
+
+Piorou um ponto: `systemctl list-timers` **não lista nenhuma unidade `vinkulo`**. O controlador de release (`vinkulo-release.timer`) descrito em `deploy/hostinger/release/` **não está instalado ou não está ativo** neste servidor. Os quatro deploys com tag aconteceram — a cadeia de commits comprova — mas por execução manual do script, não pelo agendador. A auditoria havia concluído que o controlador estava "instalado e funcionando"; isso vale para o script, não para o timer.
+
+**Ponto a esclarecer:** restam ~24 GB de disco não explicados. O total usado é 34 GB, mas `/var/lib/docker` (7,5 GB) e `/srv/vinkulo-migracao` (~2,5 GB) somam só 10 GB. Falta localizar o restante antes de dar o P1-4 por compreendido.
 
 ### Alterações feitas nesta etapa
 
