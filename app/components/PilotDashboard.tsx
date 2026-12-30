@@ -5,7 +5,7 @@ import { OPEN_AREA_EVENT, cancelAction, startAction, type OpenAreaDetail } from 
 import SafeImage from "./SafeImage";
 import VinkuloLoading from "./VinkuloLoading";
 import dynamic from "next/dynamic";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PilotFeatureState } from "../lib/pilot-data";
 import type { TenantContext, TenantMembership } from "../lib/tenant";
 import { communityThemeStyle, type CommunityTheme } from "../lib/community-theme";
@@ -22,7 +22,6 @@ import WorkspaceDeck from "./WorkspaceDeck";
 import { useWorkspaceDraftNavigation, WorkspaceDrafts } from "./WorkspaceDrafts";
 import TemporaryAccessWatcher from "./TemporaryAccessWatcher";
 import CloseDetailsOnOutside from "./CloseDetailsOnOutside";
-import CommunityCentral from "./CommunityCentral";
 import "../vk/vk.css";
 import Explore from "../vk/open/Explore";
 import { WELCOME } from "../vk/welcome";
@@ -30,6 +29,7 @@ import Central from "../vk/central/Central";
 import { SideHighlight } from "../vk/central/Highlight";
 import type { FeedItem as FeedPost } from "../vk/central/feed";
 import { face, ini, type Face } from "../vk/face";
+import { accessFrom } from "../vk/Hier";
 import { Dock, Rail, Top, View as Stage, type Area } from "../vk/Frame";
 import { k } from "../vk/k";
 import { fromOldAddress, isOldManagement, sectionsFor } from "../vk/manage/sections";
@@ -44,12 +44,13 @@ import Toasts from "../vk/Toasts";
 import { Btn, Empty, Head, Wait } from "../vk/ui";
 
 const moduleLoading = () => <Wait label="Carregando esta área…" />;
-const AccountProfileWorkspace = dynamic(() => import("./AccountProfileWorkspace"), { loading: moduleLoading });
+const Account = dynamic(() => import("../vk/account/Account"), { loading: moduleLoading });
+const Bonds = dynamic(() => import("../vk/account/Bonds"), { loading: moduleLoading });
 const Board = dynamic(() => import("../vk/manage/Board"), { loading: moduleLoading });
 const Fio = dynamic(() => import("../vk/fio/Fio"), { loading: moduleLoading });
 const Ministries = dynamic(() => import("../vk/ministry/Ministries"), { loading: moduleLoading });
 const Calendar = dynamic(() => import("../vk/calendar/Calendar"), { loading: moduleLoading });
-const NetworkWorkspace = dynamic(() => import("./NetworkWorkspace"), { loading: moduleLoading });
+const Networks = dynamic(() => import("../vk/account/Networks"), { loading: moduleLoading });
 const Parking = dynamic(() => import("../vk/parking/Parking"), { loading: moduleLoading });
 const People = dynamic(() => import("../vk/people/People"), { loading: moduleLoading });
 const MyArea = dynamic(() => import("../vk/people/People").then((module) => module.MyArea), { loading: moduleLoading });
@@ -128,7 +129,7 @@ const AREAS: { id: View; t: string; i: Area["i"]; g: string }[] = [
 // Telas que abrem por dentro da conta: têm voltar, não menu próprio.
 const INNER_VIEWS: Partial<Record<View, { t: string; back: View; s: string }>> = {
   membro: { t: "Meus vínculos", back: "inicio", s: "Seus dados, equipes e células nesta comunidade." },
-  conta: { t: "Meu perfil e conta", back: "inicio", s: "Seus dados, sua senha e o que a comunidade vê." },
+  conta: { t: "Meu perfil e conta", back: "inicio", s: "Sua foto, seus dados e onde ficam seus arquivos." },
 };
 const VIEW_MODULE: Partial<Record<View, TenantContext["modules"][number]>> = {
   eventos: "events",
@@ -590,6 +591,9 @@ function PilotDashboardContent({
     return () => window.removeEventListener("vinkulo:open-chat", handleOpenChat);
   }, [openChat]);
 
+  // Nome e foto mudam aqui assim que a pessoa salva a própria conta.
+  const [identity, setIdentity] = useState({ nome: userName, foto: userPhotoUrl });
+
   // Saudação de quem acabou de passar pela tela de entrada.
   const greeting = useRef({ name: userName, photo: userPhotoUrl, id: active.userId, place: active.comunidadeNome });
   useEffect(() => {
@@ -650,7 +654,7 @@ function PilotDashboardContent({
   if (accessInvalidated) return <p role="status">Atualizando seu acesso…</p>;
 
   const officialTitle = memberships.find((membership) => membership.comunidadeId === active.comunidadeId)?.tituloOficial;
-  const me: Face = face({ nome: userName, foto_perfil: userPhotoUrl, titulo_oficial: officialTitle, papel: active.papel, id: active.userId });
+  const me: Face = face({ nome: identity.nome, foto_perfil: identity.foto, titulo_oficial: officialTitle, papel: active.papel, id: active.userId });
   const roleText = active.communityAccess === "FEED_ONLY" ? "Proprietário · somente feed" : active.isOwner ? "Proprietário do sistema" : ROLE_LABELS[active.papel] || active.papel;
   const logo = <span className={k("av")} style={{ "--z": "36px", "--ac": "#123C49", "--at": "#fff" } as CSSProperties} aria-hidden="true">
     {communityTheme.logoUrl ? <SafeImage className={k("avf")} fallbackName={communityName} loading="lazy" src={communityTheme.logoUrl} alt="" /> : ini(communityName)}</span>;
@@ -725,13 +729,13 @@ function PilotDashboardContent({
                 {visibleView === "estacionamento" && <Parking key={active.comunidadeId} operates={active.permissions.includes("parking.view")} reports={active.permissions.includes("parking.view") && active.permissions.includes("reports.view")} />}
                 {visibleView === "mensagens" && <Chat key={active.comunidadeId} target={chatTargetUserId} sequence={chatOpenSequence} canPeople={hasArea("pessoas")} onOpened={clearChatTarget} onReading={handleReadingChat} />}
                 {visibleView === "pessoas" && <People key={active.comunidadeId} permissions={active.permissions} access={active.hierarchy?.access} canPlan={can("schedules.manage") && allowedMenu.some((item) => item.id === "ministerios")} canCheck={can("schedules.manage")} />}
-                {visibleView === "redes" && features.networkModuleEnabled && <Page title="Redes"><Island name="redes"><NetworkWorkspace /></Island></Page>}
+                {visibleView === "redes" && features.networkModuleEnabled && <Networks />}
                 {visibleView === "comunidade" && <Board key={active.comunidadeId} active={active} name={communityName} theme={communityTheme} areas={allowedMenu.map((item) => item.id)} onTheme={setCommunityTheme} onName={setCommunityName} onParking={setParkingEnabled} />}
                 {visibleView === "membro" && <Page title={INNER_VIEWS.membro!.t} back={() => leave({ view: INNER_VIEWS.membro!.back })}><Head t={INNER_VIEWS.membro!.t} s={INNER_VIEWS.membro!.s} />
                   <MyArea key={active.comunidadeId} permissions={active.permissions} access={active.hierarchy?.access} />
-                  <Island name="membro"><CommunityCentral key={`member:${active.comunidadeId}`} communityId={active.comunidadeId} mode="member" reportsEnabled={active.permissions.includes("reports.view")} /></Island></Page>}
+                  <Bonds key={`membro:${active.comunidadeId}`} communityId={active.comunidadeId} onNotices={openNotices} /></Page>}
                 {visibleView === "comunidades" && <Explore activeId={active.comunidadeId} canChat={canChat} onSwitch={switchCommunity} />}
-                {visibleView === "conta" && <Inner id="conta" onBack={() => leave({ view: INNER_VIEWS.conta!.back })}>{ANDROID_OFFLINE_AVAILABLE && <OfflineModeEntry />}<AccountProfileWorkspace /></Inner>}
+                {visibleView === "conta" && <Page title={INNER_VIEWS.conta!.t} back={() => leave({ view: INNER_VIEWS.conta!.back })}><Head t={INNER_VIEWS.conta!.t} s={INNER_VIEWS.conta!.s} />{ANDROID_OFFLINE_AVAILABLE && <div className="vk-old pilot-dashboard"><OfflineModeEntry /></div>}<Account person={me} keys={active.hierarchy?.access || accessFrom(active.permissions)} onSaved={setIdentity} /></Page>}
               </WorkspaceErrorBoundary>}
             </WorkspaceDeck>}
           </Stage>
@@ -763,15 +767,7 @@ function PilotDashboardContent({
   );
 }
 
-/** Tela que ainda usa o miolo antigo, dentro da moldura nova. */
-function Island({ name, children }: { name: string; children: ReactNode }) {
-  return <div className="vk-old pilot-dashboard" data-ui-version="v2" data-area={name}><div className="pilot-workspace">{children}</div></div>;
-}
 
-function Inner({ id, onBack, children }: { id: View; onBack: () => void; children: ReactNode }) {
-  const area = INNER_VIEWS[id]!;
-  return <Page title={area.t} back={onBack}><Head t={area.t} s={area.s} /><Island name={id}>{children}</Island></Page>;
-}
 
 /** Abas publicadas no laboratório de módulos da comunidade. */
 function useLabModules(communityId: number) {

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import PilotDashboard from "../components/PilotDashboard";
-import RecepcaoAvisos from "../components/RecepcaoAvisos";
+import Welcome from "../vk/account/Welcome";
 import Setup from "../vk/signup/Setup";
 import { getD1 } from "../../db";
 import {
@@ -98,11 +98,12 @@ export default async function PilotPanelPage({
         initialView={initialView}
         communityTheme={communityTheme}
       />
-      <RecepcaoAvisos
+      <Welcome
         promocao={promocao}
         introducao={introducao}
         communityName={tenant.context.comunidadeNome}
         userName={session.user.nome}
+        level={tenant.context.hierarchy?.level ?? 0}
       />
     </>
   );

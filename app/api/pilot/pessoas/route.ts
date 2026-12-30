@@ -5,12 +5,12 @@ import { parseOfficialUpdate } from "../../../lib/people-validation";
 import { isSystemOwnerAccount } from "../../../lib/local-auth";
 import { notifyUser } from "../../../lib/pilot-notifications";
 import { formatOfficialTitle } from "../../../lib/official-badge";
-import { recordPromotionNotice } from "../../../lib/recepcao";
+import { recordLevelNotice, recordPromotionNotice } from "../../../lib/recepcao";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission, type TenantContext } from "../../../lib/tenant";
 import { GOVERNED_PERMISSIONS, HIERARCHY_LEVELS, LEVEL_SQL, hierarchyLevel, parseAccessExceptions, serializeAccessExceptions } from "../../../lib/community-hierarchy.mjs";
 import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
-import { highestAssignableLevel, isServiceToken, levelChangeProblem, outranks, parseHierarchyUpdate, roleForLevel, serviceOf, serviceToken } from "../../../lib/hierarchy-people";
+import { highestAssignableLevel, isServiceToken, SERVICE_TITLES, levelChangeProblem, outranks, parseHierarchyUpdate, roleForLevel, serviceOf, serviceToken } from "../../../lib/hierarchy-people";
 
 // Lote pedido a cada carregamento. A lista antes baixava até 2.000 pessoas de
 // uma vez e paginava no navegador; agora o corte é por cursor no servidor, e a
@@ -584,6 +584,11 @@ export async function PATCH(request: Request) {
   if (hierarchyLevel(parsed.data.titulo, "") === 5 && !["ADMIN_COMUNIDADE", "SUPERADMIN"].includes(access.context.papel)) {
     return Response.json({ error: "Seu perfil não pode conceder esse título." }, { status: 403 });
   }
+  // A função de serviço acompanha quem tem um nível. Não dá acesso nenhum.
+  const titled = hierarchyLevel(parsed.data.titulo, "") > 0, requestedService = body.funcao === undefined ? null : String(body.funcao || "").trim().toUpperCase().slice(0, 40);
+  if (requestedService && (!titled || !(SERVICE_TITLES as readonly string[]).includes(requestedService))) {
+    return Response.json({ error: "Selecione uma função válida." }, { status: 400 });
+  }
   const permissions = parsed.data.permissions.filter((permission) =>
     access.context.permissions.includes(permission),
   );
@@ -599,7 +604,7 @@ export async function PATCH(request: Request) {
     .prepare(
       `SELECT uc.id, uc.usuario_id, uc.papel, u.email, u.criado_em AS owner_criado_em,
         (SELECT proprietario_usuario_id FROM comunidades WHERE id = uc.comunidade_id) AS community_owner_id,
-        CASE WHEN oc.id IS NULL THEN 0 ELSE 1 END AS oficial
+        CASE WHEN oc.id IS NULL THEN 0 ELSE 1 END AS oficial, COALESCE(oc.permissoes, '') AS permissoes
        FROM usuario_comunidades uc
        JOIN usuarios u ON u.id = uc.usuario_id
        LEFT JOIN oficiais_comunidade oc
@@ -617,6 +622,7 @@ export async function PATCH(request: Request) {
       email: string;
       owner_criado_em: string;
       community_owner_id: number | null;
+      permissoes: string;
     }>();
   if (!target) {
     return Response.json(
@@ -628,6 +634,7 @@ export async function PATCH(request: Request) {
   if (!canManagePerson(access.context, target)) {
     return Response.json({error: "Seu perfil não pode alterar a hierarquia desta pessoa."}, {status: 403});
   }
+  const service = titled ? requestedService ?? serviceOf(target.permissoes) : "";
 
   const membershipUpdate = db
     .prepare(
@@ -655,7 +662,7 @@ export async function PATCH(request: Request) {
         .bind(
           parsed.data.membershipId,
           parsed.data.titulo,
-          permissions.join(","),
+          [...permissions, ...(service ? [serviceToken(service)] : [])].join(","),
           access.user.id,
         )
     : db
@@ -770,9 +777,9 @@ async function changeHierarchyLevel(access: OfficialAccess, body: Record<string,
   ]);
   if (!results[0].meta.changes) return Response.json({ error: "Outra pessoa acabou de mudar este cadastro. Atualize a página." }, { status: 409 });
   if (!self) {
-    await recordPromotionNotice(db, {
-      comunidadeId: context.comunidadeId, usuarioId: Number(target.usuario_id), escopo: "COMUNIDADE",
-      contexto: context.comunidadeNome, papelAnterior: String(target.papel || ""), papelNovo: papel, promovidoPor: access.user.id,
+    if (previousLevel !== nivel) await recordLevelNotice(db, {
+      comunidadeId: context.comunidadeId, usuarioId: Number(target.usuario_id), anterior: previousLevel, novo: nivel, titulo: nivel ? formatOfficialTitle(titulo) : "Membro",
+      acessos: Object.entries(stored.levels).filter(([, from]) => from <= nivel && from > previousLevel).map(([key]) => key), promovidoPor: access.user.id,
     });
     await notifyUser(db, {
       userId: Number(target.usuario_id),

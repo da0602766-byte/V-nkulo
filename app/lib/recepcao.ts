@@ -14,6 +14,8 @@ export type PromotionNotice = {
   destaques: string[];
   promovidoPorNome: string;
   criadoEm: string;
+  /** Nível da hierarquia recebido. Aí os destaques são as chaves dos acessos novos. */
+  nivel: number | null;
 };
 
 export type IntroductionKind = "PLATAFORMA" | "COMUNIDADE";
@@ -68,7 +70,7 @@ export function promotionTitle(
   context: string,
 ) {
   const label = roleLabel(role);
-  if (scope === "MINISTERIO" && context) return `${label} do ${context}`;
+  if (scope === "MINISTERIO" && context) return `${label} de ${context}`;
   if (context) return `${label} · ${context}`;
   return label;
 }
@@ -80,7 +82,7 @@ export function promotionHighlights(
 ) {
   if (scope === "MINISTERIO") {
     return [
-      `Acesso ao painel de escalas ${context ? `do ${context}` : "do ministério"}`,
+      `Acesso ao painel de escalas ${context ? `de ${context}` : "do ministério"}`,
       "Pode criar escalas e aprovar confirmações da equipe",
       "Novo selo de liderança visível no seu perfil",
     ];
@@ -128,6 +130,26 @@ export async function recordPromotionNotice(
       input.promovidoPor,
     )
     .run();
+}
+
+const LEVEL_PREFIX = "NIVEL:";
+
+/** Quem sobe de nível recebe uma festa só, com o que passou a poder fazer. */
+export async function recordLevelNotice(
+  db: D1Database,
+  input: { comunidadeId: number; usuarioId: number; anterior: number; novo: number; titulo: string; acessos: string[]; promovidoPor: number },
+) {
+  // Um nível desfeito ou trocado antes da pessoa entrar não deve ser celebrado.
+  const clear = db.prepare(
+    `UPDATE avisos_promocao SET visto_em = CURRENT_TIMESTAMP
+     WHERE usuario_id = ? AND comunidade_id = ? AND escopo = 'COMUNIDADE' AND visto_em IS NULL`,
+  ).bind(input.usuarioId, input.comunidadeId);
+  if (input.novo <= input.anterior) { await clear.run(); return; }
+  await db.batch([clear, db.prepare(
+    `INSERT INTO avisos_promocao
+     (comunidade_id, usuario_id, escopo, contexto, papel_anterior, papel_novo, titulo, destaques, promovido_por)
+     VALUES (?, ?, 'COMUNIDADE', '', ?, ?, ?, ?, ?)`,
+  ).bind(input.comunidadeId, input.usuarioId, LEVEL_PREFIX + input.anterior, LEVEL_PREFIX + input.novo, input.titulo, JSON.stringify(input.acessos), input.promovidoPor)]);
 }
 
 export async function getPendingPromotionNotice(
@@ -178,7 +200,7 @@ export async function getPendingPromotionNotice(
   try {
     const parsed = JSON.parse(row.destaques || "[]");
     if (Array.isArray(parsed)) {
-      destaques = parsed.map((item) => String(item)).slice(0, 6);
+      destaques = parsed.map((item) => String(item)).slice(0, 20);
     }
   } catch {
     destaques = [];
@@ -193,6 +215,7 @@ export async function getPendingPromotionNotice(
     destaques,
     promovidoPorNome: row.promovido_por_nome || "",
     criadoEm: row.criado_em || "",
+    nivel: String(row.papel_novo).startsWith(LEVEL_PREFIX) ? Number(row.papel_novo.slice(LEVEL_PREFIX.length)) : null,
   };
 }
 

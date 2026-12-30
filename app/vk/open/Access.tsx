@@ -22,7 +22,7 @@ const openHelp = () => window.dispatchEvent(new Event("vinkulo:open-help"));
 function Gate({ children, a = false, b = false, leaving = false }: { children: ReactNode; a?: boolean; b?: boolean; leaving?: boolean }) {
   const [ready, setReady] = useState(false);
   useEffect(() => { let second = 0; const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => setReady(true)); }); return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); }; }, []);
-  return <main className="vk" data-motion-experience="premium"><div className={k("lgw", ready && "pronto", leaving && "foi")} data-a={a ? 1 : 0} data-b={b ? 1 : 0}>
+  return <main className="vk" data-motion-experience="premium"><div className={k("lgw gate", ready && "pronto", leaving && "foi")} data-a={a ? 1 : 0} data-b={b ? 1 : 0}>
     <section className={k("lga")}><PeopleV /><p className={k("lgs")}>Conecta. Edifica. Transforma.</p></section>
     <section className={k("lgf")}><div className={k("lgh")}><StableLink className={k("row")} href="/login" aria-label="Vínkulo: voltar para a entrada" style={{ gap: 9, minHeight: 44 }}><VinkuloMark size={32} /><b className={k("d")} style={{ fontSize: 20 }}>Vínkulo</b></StableLink><span className={k("row")} style={{ gap: 2 }}><button type="button" className={k("ib")} aria-label="Ajuda" onClick={openHelp}><Ic n="info" s={21} /></button><ThemeButton /></span></div>
       <div className={k("lgb")}>{children}</div>
