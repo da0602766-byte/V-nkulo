@@ -5,7 +5,9 @@ export async function ask<T>(address: string, init: { method?: string; body?: un
     ...(init.body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.body) }),
   });
   const data = await response.json().catch(() => null) as (T & { error?: string }) | null;
-  if (!response.ok || !data) throw new Error(data?.error || init.fallback || "Não foi possível concluir. Tente novamente.");
+  if (!response.ok || !data) throw Object.assign(new Error(data?.error || init.fallback || "Não foi possível concluir. Tente novamente."), { status: response.status });
   return data;
 }
+/** O acesso acabou: o que estava na tela não pode continuar visível. */
+export const isDenied = (error: unknown) => [401, 403, 423].includes(Number((error as { status?: number })?.status));
 export const isAbort = (error: unknown) => (error as Error)?.name === "AbortError";

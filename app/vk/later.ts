@@ -10,7 +10,7 @@ export function sendLater(address: string, method: "PATCH" | "DELETE", body: unk
   const send = (keepalive: boolean) => fetch(address, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store", keepalive });
   const close = () => { open = false; window.clearTimeout(timer); window.removeEventListener("pagehide", leave); };
   const leave = () => { if (!open) return; close(); void send(true).catch(() => undefined); };
-  const timer = window.setTimeout(async () => {
+  const finish = async () => {
     if (!open) return;
     close();
     try {
@@ -18,8 +18,10 @@ export function sendLater(address: string, method: "PATCH" | "DELETE", body: unk
       if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error || (method === "DELETE" ? "Não foi possível excluir." : "Não foi possível concluir."));
       done?.();
     } catch (error) { sayError(error); failed?.(); }
-  }, wait);
+  };
+  const timer = window.setTimeout(() => void finish(), wait);
   window.addEventListener("pagehide", leave);
-  return () => { if (open) close(); };
+  /** Chamar cancela; `now` conclui na hora, sem esperar o tempo de desfazer. */
+  return Object.assign(() => { if (open) close(); }, { now: finish });
 }
 export const deleteLater = (address: string, body: unknown, options?: Options) => sendLater(address, "DELETE", body, options);

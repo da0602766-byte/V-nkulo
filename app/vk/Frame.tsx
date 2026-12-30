@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import AppIcon, { type AppIconName } from "../components/AppIcon";
 import VinkuloMark from "../components/VinkuloMark";
+import { subscribeThemePreference } from "../lib/theme-preference";
 import { k } from "./k";
 import { onNavigate, useWide } from "./nav";
 import { setDockSlot, usePageInfo } from "./page";
@@ -32,6 +33,8 @@ export function Rail({ areas, at, go, warm, children }: { areas: Area[]; at: str
 export function Top({ logo, name, onWho, children }: { logo: ReactNode; name: string; onWho: () => void; children: ReactNode }) {
   const page = usePageInfo(), wide = useWide();
   const [scrolled, setScrolled] = useState(false);
+  // Com a aparência em "Automático", a tela acompanha o aparelho na hora.
+  useEffect(() => subscribeThemePreference(() => undefined), []);
   useEffect(() => {
     const read = () => setScrolled(window.scrollY > 46);
     read();

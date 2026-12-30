@@ -8,7 +8,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
   eventos: () => import("../components/EventsWorkspace"),
   lider: () => import("../components/LeadershipWorkspace"),
   redes: () => import("../components/NetworkWorkspace"),
-  estacionamento: () => import("../components/ParkingWorkspace"),
+  estacionamento: () => import("../vk/parking/Parking"),
   pessoas: () => import("../vk/people/People"),
   mensagens: () => import("../vk/chat/Chat"),
   solicitacoes: () => import("../vk/requests/Requests"),

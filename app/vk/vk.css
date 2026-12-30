@@ -594,3 +594,15 @@ dl.vk-kv a{color:var(--act-text);font-weight:600;text-decoration:none}dl.vk-kv d
 .vk [data-fundo=confete]{--fc:#fff6ed;--fp:radial-gradient(circle at 18% 24%,#eeb1b8 0 2px,transparent 3px),radial-gradient(circle at 76% 66%,#a1c8c9 0 2px,transparent 3px),radial-gradient(circle at 60% 12%,#dac4ed 0 2px,transparent 3px);--fz:54px 60px}
 @media(min-width:960px){.vk-chat2 .vk-conv{transform:none}}
 html:has(.vk-chat2){scrollbar-gutter:auto!important}.vk-conv .vk-msgs>.vk-empty{display:grid;justify-items:center}
+/* Estacionamento: o que o sistema tem além da prévia */
+.vk-p3t{max-width:calc(100% - 66px)}.vk-p3z{overflow-x:auto;scrollbar-width:none}.vk-p3z::-webkit-scrollbar{display:none}.vk-p3z button{flex:none;white-space:nowrap}
+.vk-p3w{position:absolute;inset:0;display:grid;place-items:center}.vk-p3w i{width:34px;height:34px;border-radius:50%;border:3px solid var(--act);border-right-color:transparent;animation:vk-spin .8s linear infinite}
+.vk-p3l{max-width:calc(100% - 24px)}.vk-sp.vk-longo{font-size:10px;letter-spacing:-.02em;padding:0 2px;overflow-wrap:anywhere;text-align:center;line-height:1.1}
+.vk-cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.vk-cam video[hidden]{display:none}.vk-cam .vk-fr{position:relative}.vk-camn{display:grid;justify-items:center;gap:12px;padding:20px;text-align:center;color:#fff}.vk-camn p{max-width:30ch;font-size:15px}
+.vk-seal.vk-ruim .vk-rg{background:var(--bad-soft)}.vk-seal.vk-ruim .vk-rg+.vk-rg{background:var(--bad)}
+.vk-codigo{min-height:44px;font-size:14px;letter-spacing:.04em;font-variant-numeric:tabular-nums;text-align:center;overflow-wrap:anywhere;color:inherit}
+.vk-chips.vk-solto{margin:0 -20px;padding:2px 20px}.vk-seg.vk-peq button{font-size:13px;padding:0 4px}
+.vk-dados{margin:14px 0 0;display:grid}.vk-dados>div{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-top:1px solid var(--line)}.vk-dados>div:first-child{border-top:0}.vk-dados dt{color:var(--mute);flex:none}.vk-dados dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere;min-width:0}
+.vk-toque{display:block;text-align:left;min-width:0;min-height:44px;background:none}.vk-note .vk-link{display:inline;min-height:0;padding:0}
+.vk-duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:479px){.vk-duo.vk-hora{grid-template-columns:1fr}}
+.vk-chips.vk-topo{margin-top:0}

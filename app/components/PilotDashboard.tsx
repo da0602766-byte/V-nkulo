@@ -52,7 +52,7 @@ const Ministries = dynamic(() => import("../vk/ministry/Ministries"), { loading:
 const EventsWorkspace = dynamic(() => import("./EventsWorkspace"), { loading: moduleLoading });
 const LeadershipWorkspace = dynamic(() => import("./LeadershipWorkspace"), { loading: moduleLoading });
 const NetworkWorkspace = dynamic(() => import("./NetworkWorkspace"), { loading: moduleLoading });
-const ParkingWorkspace = dynamic(() => import("./ParkingWorkspace"), { loading: moduleLoading });
+const Parking = dynamic(() => import("../vk/parking/Parking"), { loading: moduleLoading });
 const HierarchySettings = dynamic(() => import("./HierarchySettings"), { loading: moduleLoading });
 const People = dynamic(() => import("../vk/people/People"), { loading: moduleLoading });
 const MyArea = dynamic(() => import("../vk/people/People").then((module) => module.MyArea), { loading: moduleLoading });
@@ -773,7 +773,7 @@ function PilotDashboardContent({
                 {visibleView === "ministerios" && <Ministries key={active.comunidadeId} preferenceKey={`${active.comunidadeId}:${active.userId}`} permissions={active.permissions} communityName={active.comunidadeNome} userId={active.userId} canPeople={allowedMenu.some((item) => item.id === "pessoas")} canChat={canChat} />}
                 {visibleView === "solicitacoes" && <Requests key={active.comunidadeId} communityId={active.comunidadeId} />}
                 {visibleView === "celulas" && <Cells key={active.comunidadeId} canChat={canChat} />}
-                {visibleView === "estacionamento" && <Page title="Estacionamento"><Island name="estacionamento"><ParkingWorkspace key={active.comunidadeId} communityName={active.comunidadeNome} memberMode={!active.permissions.includes("parking.view")} reportsEnabled={active.permissions.includes("reports.view")} /></Island></Page>}
+                {visibleView === "estacionamento" && <Parking key={active.comunidadeId} operates={active.permissions.includes("parking.view")} reports={active.permissions.includes("parking.view") && active.permissions.includes("reports.view")} />}
                 {visibleView === "mensagens" && <Chat key={active.comunidadeId} target={chatTargetUserId} sequence={chatOpenSequence} canPeople={hasArea("pessoas")} onOpened={clearChatTarget} onReading={handleReadingChat} />}
                 {visibleView === "pessoas" && <People key={active.comunidadeId} permissions={active.permissions} access={active.hierarchy?.access} canPlan={can("schedules.manage") && allowedMenu.some((item) => item.id === "ministerios")} canCheck={can("schedules.manage")} />}
                 {visibleView === "redes" && features.networkModuleEnabled && <Page title="Redes"><Island name="redes"><NetworkWorkspace /></Island></Page>}

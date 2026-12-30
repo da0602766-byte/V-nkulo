@@ -29,7 +29,8 @@ export async function readParkingContext(db: Database, communityId: number, user
       AND datetime(r.inicio_em)<datetime(?) AND datetime(r.fim_em)>datetime(?) GROUP BY r.vaga_id
     ) SELECT v.id,v.codigo,v.tipo,v.status,v.posicao_x,v.posicao_y,v.atualizado_em,
     s.id AS setor_id,s.nome AS setor_nome,s.cor AS setor_cor,s.ordem,
-    COALESCE(r.reservada,0) AS reservada,COALESCE(r.minha_reserva,0) AS minha_reserva
+    COALESCE(r.reservada,0) AS reservada,COALESCE(r.minha_reserva,0) AS minha_reserva,
+    EXISTS(SELECT 1 FROM estacionamento_movimentacoes m WHERE m.comunidade_id=v.comunidade_id AND m.vaga_id=v.id AND m.status='NO_LOCAL' AND m.tipo_veiculo='MOTO') AS moto
     FROM estacionamento_vagas v JOIN estacionamento_setores s ON s.id=v.setor_id AND s.comunidade_id=v.comunidade_id
     LEFT JOIN reservations r ON r.vaga_id=v.id
     WHERE v.comunidade_id=? AND v.ativo=1 AND s.ativo=1 ORDER BY s.ordem,s.nome,v.posicao_y,v.posicao_x,v.codigo,v.id`)

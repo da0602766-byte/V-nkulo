@@ -11,6 +11,8 @@ export type Space = {
   posicao_y: number;
   reservada?: boolean | number;
   minha_reserva?: boolean | number;
+  /** Há uma moto na vaga agora. */
+  moto?: boolean | number;
   atualizado_em?: string;
 };
 
@@ -132,6 +134,7 @@ export type ParkingData = {
     nome: string;
     email: string;
     cpfFinal?: string | null;
+    telefone?: string;
     papel: string;
     origemAcesso: "ESCALA_ATIVA" | "PERFIL_GESTOR" | "MEMBRO";
     escala: {
