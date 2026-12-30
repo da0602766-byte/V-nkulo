@@ -16,7 +16,7 @@ test("atendimentos recarregam em segundo plano sem perder os filtros ativos", as
   assert.match(workspace, /window\.setInterval\(refresh, 5_000\)/);
   assert.match(workspace, /document\.addEventListener\("visibilitychange", refresh\)/);
   assert.match(workspace, /applyOperationalFilters\(true\)/);
-  assert.match(workspace, /Atualização automática ativa/);
+  assert.match(workspace, /atualizado às/);
 });
 
 test("hierarquias novas são modelos de permissões existentes e continuam validadas no servidor", async () => {

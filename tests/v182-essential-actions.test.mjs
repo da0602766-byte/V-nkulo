@@ -16,9 +16,9 @@ test("mural keeps typed composer shortcuts above its posts", async () => {
 
 test("requests start with a guided shortcut that opens the existing form", async () => {
   const requests = await read("app/components/RequestsWorkspace.tsx");
-  assert.ok(requests.indexOf("request-start-guide") < requests.indexOf("request-dashboard"));
-  assert.match(requests, /formRef\.current\.open = true/);
-  assert.match(requests, /Comece por aqui/);
+  assert.ok(requests.indexOf("Como podemos cuidar de você hoje?") < requests.indexOf("Resumo do atendimento"));
+  assert.match(requests, /const open = \(event: Event\) => \{ event\.preventDefault\(\); setMode\("member"\); openCreate\("ORACAO"\); \}/);
+  assert.match(requests, /compose\.open && <RequestComposer/);
 });
 
 test("protected removal explains blockers and owner removal releases commitments", async () => {

@@ -7,6 +7,8 @@ import { accessHolderSql } from "../../../lib/community-hierarchy.mjs";
 import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
 import { canManageRequests, canReadPastoral } from "../../../lib/request-access";
 import { routeRequestToRepository } from "../../../lib/request-repositories";
+import { loadRequestReaders } from "../../../lib/request-readers";
+import { rateLimit } from "../../../lib/access-security";
 
 const TYPES = new Set([
   "ORACAO",
@@ -206,6 +208,16 @@ export async function GET(request: Request) {
   const requestAddress = new URL(request.url);
   if(requestAddress.searchParams.get("feedPrayer")==="1") {
     return Response.json(await loadFeedPrayers(db,access.context.comunidadeId,access.user.id),{headers:{"Cache-Control":"no-store"}});
+  }
+
+  // "Quem vai ver": antes de enviar, a pessoa confere a lista real de leitores.
+  const readersOf = (requestAddress.searchParams.get("leitores") || "").toUpperCase();
+  if (readersOf) {
+    if (!TYPES.has(readersOf)) return Response.json({ error: "Tipo inválido." }, { status: 400 });
+    return Response.json(await loadRequestReaders(db, {
+      communityId: access.context.comunidadeId, requesterId: access.user.id, type: readersOf,
+      pastoral: requestAddress.searchParams.get("alcance") === "PASTORAL",
+    }), { headers: { "Cache-Control": "no-store" } });
   }
 
   // O painel de Atendimento usa este mesmo endpoint em modo operacional: só
@@ -427,6 +439,10 @@ export async function POST(request: Request) {
       { error: "Informe um título e uma descrição clara." },
       { status: 400 },
     );
+  }
+  // Cada pedido avisa a equipe inteira: sem teto, uma conta encheria os celulares.
+  if (!(await rateLimit(request, "pedido", String(access.user.id), 15))) {
+    return Response.json({ error: "Você enviou muitos pedidos em pouco tempo. Aguarde alguns minutos." }, { status: 429 });
   }
   const db = getD1();
   const canBroadcast = canManageRequests(access.context);

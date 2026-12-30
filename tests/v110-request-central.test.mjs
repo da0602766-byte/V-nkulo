@@ -53,16 +53,16 @@ async function api(worker, env, cookie, path, body) {
 }
 
 test("Central V110 implementa categorias, dashboard compacto e confirmação antes do WhatsApp", async () => {
-  const component = await readFile(new URL("../app/components/RequestsWorkspace.tsx", import.meta.url), "utf8");
+  const component = (await Promise.all(["components/RequestsWorkspace.tsx", "lib/request-look.ts"].map((file) => readFile(new URL(`../app/${file}`, import.meta.url), "utf8")))).join("\n");
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
   const apiSource = await readFile(new URL("../app/api/pilot/solicitacoes/central/route.ts", import.meta.url), "utf8");
   const migration = await readFile(new URL("../drizzle/0045_funny_thaddeus_ross.sql", import.meta.url), "utf8");
   for (const category of ["ORACAO", "VISITA", "ACONSELHAMENTO", "APOIO", "MINISTERIO", "OUTRO"]) {
     assert.match(component, new RegExp(category));
   }
-  assert.match(component, /request-dashboard/);
-  assert.match(component, /request-category-tabs/);
-  assert.match(component, /CONFIRMAR CONTATO/);
+  assert.match(component, /Resumo do atendimento/);
+  assert.match(component, /Filtros rápidos/);
+  assert.match(component, /Abre outro aplicativo e mostra seu número/);
   assert.match(component, /window\.open\(pendingPastor\.whatsappUrl/);
   assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(apiSource, /communityId/);

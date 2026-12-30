@@ -35,7 +35,7 @@ test("interface VÍNKULO oferece chat, públicos e gestão responsiva", async ()
   const [dashboard, chat, requests, visitors, secretary, styles] = await Promise.all([
     source("../app/components/PilotDashboard.tsx"),
     source("../app/components/PrivateChatWorkspace.tsx"),
-    source("../app/components/RequestsWorkspace.tsx"),
+    source("../app/components/RequestComposer.tsx"),
     source("../app/components/visitors/VisitorApp.tsx"),
     source("../app/components/SecretaryMinisterialWorkspace.tsx"),
     source("../app/globals.css"),
@@ -129,7 +129,7 @@ test("ajustes operacionais V4.7.4 conectam estacionamento, escalas, pessoas e ev
     source("../app/escala/[token]/page.tsx"),
     source("../app/api/pilot/pessoas/route.ts"),
     source("../app/components/PeopleWorkspace.tsx"),
-    source("../app/components/RequestsWorkspace.tsx"),
+    source("../app/components/RequestComposer.tsx"),
     source("../app/api/pilot/eventos/route.ts"),
     source("../app/components/EventsWorkspace.tsx"),
     source("../app/components/PilotNotificationCenter.tsx"),
@@ -150,7 +150,7 @@ test("ajustes operacionais V4.7.4 conectam estacionamento, escalas, pessoas e ev
   assert.match(sharedSchedule, /Acesso temporário encerrado/);
   assert.match(peopleApi, /json_each\(c\.membros\)/);
   assert.match(peopleUi, /Você ainda não está em uma célula/);
-  assert.match(requestsUi, /personSearch/);
+  assert.match(requestsUi, /Pesquisar pessoa/);
   assert.match(eventsApi, /can_view_registrants/);
   assert.match(eventsUi, /Ver inscritos/);
   assert.match(notifications, /window\.location\.assign/);

@@ -198,6 +198,7 @@ async function loadRepositoryItemsMetrics(db: ReturnType<typeof getD1>, input: {
     `SELECT
       COALESCE(SUM(CASE WHEN ri.finalizado_em IS NULL THEN 1 ELSE 0 END), 0) AS aberto,
       COALESCE(SUM(CASE WHEN ri.finalizado_em IS NULL AND ri.prioridade = 'URGENTE' THEN 1 ELSE 0 END), 0) AS urgente,
+      COALESCE(SUM(CASE WHEN ri.finalizado_em IS NULL AND ri.responsavel_usuario_id IS NULL THEN 1 ELSE 0 END), 0) AS sem_responsavel,
       COALESCE(SUM(CASE WHEN ri.finalizado_em IS NULL AND r.tipo = 'VISITA' THEN 1 ELSE 0 END), 0) AS visitas,
       COALESCE(SUM(CASE WHEN ri.finalizado_em IS NOT NULL AND date(ri.finalizado_em) = date('now') THEN 1 ELSE 0 END), 0) AS hoje,
       COUNT(*) AS total,
@@ -215,12 +216,13 @@ async function loadRepositoryItemsMetrics(db: ReturnType<typeof getD1>, input: {
        ${pastoralGuard(input.readPastoral)}`,
   ).bind(input.communityId, input.canManageRepositories ? 1 : 0, input.userId, ...pastoralBinds(input.readPastoral, input.userId))
     .first<{
-      aberto: number; urgente: number; visitas: number; hoje: number; total: number;
+      aberto: number; urgente: number; sem_responsavel: number; visitas: number; hoje: number; total: number;
       oracao_total: number; visita_total: number; em_acompanhamento: number;
       aguardando_retorno: number; concluidos: number;
     }>();
   return {
     open: Number(row?.aberto || 0), urgent: Number(row?.urgente || 0),
+    unassigned: Number(row?.sem_responsavel || 0),
     visits: Number(row?.visitas || 0), today: Number(row?.hoje || 0),
     total: Number(row?.total || 0), prayerTotal: Number(row?.oracao_total || 0),
     visitTotal: Number(row?.visita_total || 0), inProgress: Number(row?.em_acompanhamento || 0),

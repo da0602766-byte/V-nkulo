@@ -5,6 +5,9 @@ import test from 'node:test';
 import ts from 'typescript';
 import * as jsx from 'react/jsx-runtime';
 
+const compile = file => ts.transpileModule(readFileSync(new URL(`../app/${file}`, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+const look = {};
+runInNewContext(compile('lib/request-look.ts'), { exports: look, Date });
 function harness() {
   const slots = [], effects = [], timers = new Map(), requests = [];
   let cursor = 0, timerId = 0;
@@ -22,7 +25,7 @@ function harness() {
     window: { location: { origin: 'http://localhost' }, setTimeout(fn) { timers.set(++timerId, fn); return timerId; }, clearTimeout(id) { timers.delete(id); }, setInterval() { return 1; }, clearInterval() {}, addEventListener() {}, removeEventListener() {} },
     document: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} },
     fetch: (url, options) => new Promise((resolve, reject) => requests.push({ url: String(url), options, resolve, reject })),
-    require(name) { if (name === 'react') return hooks; if (name === 'react/jsx-runtime') return jsx; if (['./ActionDialog', './TransientFeedback', './SafeImage', './PrayerWelcomeArt'].includes(name)) return { default: () => null }; throw new Error(name); },
+    require(name) { if (name === 'react') return hooks; if (name === 'react/jsx-runtime') return jsx; if (name === '../lib/request-look') return look; if (name === './RequestComposer') return { default: () => null, newRequestDraft: () => ({ kind: '', title: '', text: '' }) }; if (name.endsWith('.css')) return {}; if (['./AppIcon', './PrayerWelcomeArt', './RequestCareSheet', './RequestReaders', './RequestTrack', './RequestTracker', './Sheet', './TransientFeedback'].includes(name)) return { default: () => null, RequestAvatar: () => null }; throw new Error(name); },
   });
   return { requests, render() { cursor = 0; return exports.default({ communityName: 'Comunidade teste' }); }, flush() { for (const fn of effects.splice(0)) fn(); const batch = [...timers.values()]; timers.clear(); for (const fn of batch) fn(); } };
 }
