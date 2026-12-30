@@ -12,6 +12,10 @@ import "./ministry-catalog.css";
 import { matchesDirectorySearch } from "../lib/directory-search";
 import SafeImage from "./SafeImage";
 import FileSaveActions from "./FileSaveActions";
+import AppIcon from "./AppIcon";
+import MinistryPicker from "./MinistryPicker";
+import { ministryLook } from "../lib/ministry-look";
+import NextScheduleCard from "./NextScheduleCard";
 
 
 import {
@@ -282,6 +286,7 @@ export default function SecretaryMinisterialWorkspace({
   const [expandedChecklistSchedules, setExpandedChecklistSchedules] = useState<number[]>([]);
   const [teams, setTeams] = useState<MinistryTeam[]>([]);
   const [canCreate, setCanCreate] = useState(false);
+  const [canScheduleAll, setCanScheduleAll] = useState(false);
   const [selectedMinistryId, setSelectedMinistryId] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>("painel");
   const [memberOptionsId, setMemberOptionsId] = useState<number | null>(null);
@@ -303,8 +308,10 @@ export default function SecretaryMinisterialWorkspace({
   const [scheduleStartsAt, setScheduleStartsAt] = useState("");
   const [scheduleEndsAt, setScheduleEndsAt] = useState("");
   const [scheduleCreatorOpen, setScheduleCreatorOpen] = useState(false);
+  const [pickingMinistry, setPickingMinistry] = useState(false);
   const [desktopMinistry, setDesktopMinistry] = useState(false);
   const [desktopScheduleId, setDesktopScheduleId] = useState<number | null>(null);
+  const [optionsFor, setOptionsFor] = useState<number | null>(null);
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1100px)");
     const sync = () => setDesktopMinistry(media.matches);
@@ -331,6 +338,13 @@ export default function SecretaryMinisterialWorkspace({
   const [replacementScheduleId, setReplacementScheduleId] = useState<number | null>(null);
   const [replacementVolunteerId, setReplacementVolunteerId] = useState(0);
   const [renderedAt] = useState(() => Date.now());
+  const tabStrip = useRef<HTMLElement>(null);
+  // Numa faixa que rola, a seção aberta precisa estar à vista.
+  useEffect(() => {
+    const strip = tabStrip.current;
+    const active = strip?.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (strip && active) strip.scrollTo({ left: active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2 });
+  }, [tab, selectedMinistryId]);
   const ministryHeader = useRef<HTMLElement>(null);
   const [source, setSource] = useState<Schedule | null>(null);
   const [weeks, setWeeks] = useState(1);
@@ -360,6 +374,7 @@ export default function SecretaryMinisterialWorkspace({
         ministerios?: Ministry[];
         availableUsers?: AvailableUser[];
         canCreate?: boolean;
+        canScheduleAll?: boolean;
         error?: string;
       }>(ministriesResponse) : null;
       const schedulesPayload = schedulesResponse ? await readJson<{
@@ -380,6 +395,7 @@ export default function SecretaryMinisterialWorkspace({
         setMinistries(nextMinistries);
         setAvailableUsers(ministriesPayload.availableUsers || []);
         setCanCreate(Boolean(ministriesPayload.canCreate));
+        setCanScheduleAll(Boolean(ministriesPayload.canScheduleAll));
         setSelectedMinistryId((current) =>
           current && nextMinistries.some((item) => item.id === current)
             ? current
@@ -472,22 +488,37 @@ export default function SecretaryMinisterialWorkspace({
     return () => window.removeEventListener("popstate", navigate);
   }, [ministries]);
 
+  // Só os ministérios que esta pessoa pode escalar: o servidor manda essa marca
+  // em cada um e confere de novo ao salvar.
+  const schedulable = useMemo(() => ministries.filter((item) => item.can_schedule && item.status !== "INATIVO"), [ministries]);
+  const startSchedule = useCallback((id: number) => {
+    const url = new URL(window.location.href);
+    const already = url.searchParams.get("ministry") === String(id);
+    url.searchParams.set("ministry", String(id));
+    window.history[already ? "replaceState" : "pushState"]({ ...window.history.state, ministryId: id }, "", url);
+    clearCreation();
+    setPickingMinistry(false);
+    setSelectedMinistryId(id);
+    setError("");
+    setTab("escalas");
+    setScheduleCreatorOpen(true);
+  }, []);
+  // Dentro de um ministério, a escala já nasce nele. Fora, a pessoa escolhe.
+  const beginSchedule = useCallback(() => {
+    const here = schedulable.find((item) => item.id === selectedMinistryId);
+    if (here || schedulable.length === 1) startSchedule((here || schedulable[0]).id);
+    else if (schedulable.length) setPickingMinistry(true);
+    else setError("Só quem responde por um ministério cria escalas.");
+  }, [schedulable, selectedMinistryId, startSchedule]);
   useEffect(() => {
-    const openSchedule = () => {
-      const target=ministries.find(m=>m.id===selectedMinistryId && m.can_schedule) ?? ministries.find(m=>m.can_schedule);
-      if(!target || scheduleCreatorOpen)return;
-      const url=new URL(window.location.href);
-      url.searchParams.set("ministry",String(target.id));
-      window.history.pushState({...window.history.state,ministryId:target.id},"",url);
-      clearCreation();
-      setSelectedMinistryId(target.id);
-      setError("");
-      setTab("escalas");
-      setScheduleCreatorOpen(true);
+    const openSchedule = (event: Event) => {
+      if (loading) return;
+      event.preventDefault();
+      if (!scheduleCreatorOpen) beginSchedule();
     };
     window.addEventListener("vinkulo:new-schedule", openSchedule);
     return () => window.removeEventListener("vinkulo:new-schedule", openSchedule);
-  }, [ministries,selectedMinistryId,scheduleCreatorOpen]);
+  }, [beginSchedule, loading, scheduleCreatorOpen]);
 
   useEffect(() => {
     if (loading) return;
@@ -1482,6 +1513,25 @@ export default function SecretaryMinisterialWorkspace({
     }
   }
 
+  const picker = pickingMinistry && <MinistryPicker options={schedulable} current={selectedMinistryId} everyMinistry={canScheduleAll}
+    losesDraft={scheduleCreatorOpen} onClose={() => setPickingMinistry(false)}
+    onPick={(id) => (scheduleCreatorOpen && id === selectedMinistryId ? setPickingMinistry(false) : startSchedule(id))} />;
+  const nextSchedule = ownUpcomingSchedules[0];
+  const nextAssignment = nextSchedule?.designacoes.find((item) => Boolean(item.is_mine));
+  const openOwnSchedule = (schedule: Schedule, declining = false) => {
+    const ministry = ministries.find((item) => item.id === schedule.ministerio_id);
+    if (!ministry) return;
+    openMinistry(ministry);
+    setTab("escalas");
+    setDesktopScheduleId(schedule.id);
+    if (declining) { setReplacementScheduleId(schedule.id); setReplacementVolunteerId(0); }
+  };
+  const nextByMinistry = new Map<number, string>();
+  for (const item of schedules) {
+    if (item.status !== "PUBLICADA" || Date.parse(item.termina_em) < renderedAt) continue;
+    const known = nextByMinistry.get(item.ministerio_id);
+    if (!known || Date.parse(item.inicia_em) < Date.parse(known)) nextByMinistry.set(item.ministerio_id, item.inicia_em);
+  }
   const catalogCategories = [...new Set(ministries.map((item) => item.categoria))];
   const visibleMinistries = ministries.filter((item) => (!catalogCategory || item.categoria === catalogCategory) && matchesDirectorySearch(catalogSearch, item.nome, item.descricao, item.responsavel_nome, CATEGORY_LABELS[item.categoria] || item.categoria));
 
@@ -1515,20 +1565,17 @@ export default function SecretaryMinisterialWorkspace({
           data-editor-key="ministerios-catalogo-cabecalho"
         >
           <div>
-            <p className="pilot-kicker">SERVIR EM COMUNIDADE</p>
             <h1 data-editor-key="ministerios-catalogo-titulo">Ministérios</h1>
-            <p>
-              Acesse somente os ministérios relacionados à sua participação
-              ou responsabilidade em {communityName}.
-            </p>
+            <p>{nextSchedule ? `Sua próxima escala e as equipes de ${communityName}.` : "Você não tem escala marcada. Quando for escalado, ela aparece aqui."}</p>
           </div>
+          {schedulable.length > 0 && <button type="button" className="min-new-schedule" onClick={beginSchedule}><AppIcon name="plus" size={20} />Nova escala</button>}
           {canCreate && (
             <button
               type="button"
               className="secretary-primary-action"
               onClick={() => void openCreateMinistryDialog()}
             >
-              + Novo ministério
+              <AppIcon name="plus" size={18} />Novo ministério
             </button>
           )}
         </header>
@@ -1536,36 +1583,54 @@ export default function SecretaryMinisterialWorkspace({
         {error && <div className="secretary-message error" role="alert">{error} <button type="button" onClick={() => void loadData()}>Tentar novamente</button></div>}
         {feedback && <TransientFeedback tone="success">{feedback}</TransientFeedback>}
 
+        {nextSchedule && nextAssignment && <div className="min-mine"><NextScheduleCard schedule={nextSchedule} status={nextAssignment.status} category={nextSchedule.ministerio_categoria || ""} now={renderedAt}
+          meeting={nextSchedule.equipes?.find((item) => item.equipe_id === nextAssignment.equipe_id)?.horario_encontro}
+          busy={busy === `response-${nextSchedule.id}`} onConfirm={() => void respondToSchedule(nextSchedule, "CONFIRMADA")}
+          onDecline={() => openOwnSchedule(nextSchedule, true)} onOpen={() => openOwnSchedule(nextSchedule)} />
+          {ownUpcomingSchedules.length > 1 && <section className="min-later" aria-label="Minhas próximas escalas"><h2>Depois desta</h2>
+            {ownUpcomingSchedules.slice(1).map((schedule) => {
+              const pending = schedule.designacoes.some((item) => Boolean(item.is_mine) && item.status === "PENDENTE");
+              return <button type="button" key={schedule.id} onClick={() => openOwnSchedule(schedule)}>
+                <time dateTime={schedule.inicia_em}><b>{formatDay(schedule.inicia_em)}</b><small>{formatMonth(schedule.inicia_em)}</small></time>
+                <span><b>{schedule.titulo}</b><small>{schedule.ministerio_nome} · {formatNext(schedule.inicia_em)}</small></span>
+                {pending && <i>Confirmar</i>}<AppIcon name="next" size={18} />
+              </button>;
+            })}</section>}</div>}
+        {picker}
+
         <section className="secretary-directory-controls" aria-label="Encontrar um ministério">
           <div className="secretary-directory-fields">
-            <label>Buscar ministério ou liderança<input type="search" value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} placeholder="Nome, categoria ou responsável" /></label>
-            <label>Categoria<select value={catalogCategory} onChange={(event) => setCatalogCategory(event.target.value)}><option value="">Todas as categorias</option>{catalogCategories.map((category) => <option value={category} key={category}>{CATEGORY_LABELS[category] || category}</option>)}</select></label>
+            <label><span className="min-hidden">Buscar ministério ou liderança</span><input type="search" value={catalogSearch} onChange={(event) => setCatalogSearch(event.target.value)} placeholder="Buscar ministério ou líder" /></label>
+            <label><span className="min-hidden">Categoria</span><select value={catalogCategory} onChange={(event) => setCatalogCategory(event.target.value)}><option value="">Categorias</option>{catalogCategories.map((category) => <option value={category} key={category}>{CATEGORY_LABELS[category] || category}</option>)}</select></label>
           </div>
-          <div className="secretary-directory-results"><p role="status">{visibleMinistries.length} de {ministries.length} ministérios</p>{(catalogSearch.trim() || catalogCategory) && <button type="button" onClick={() => { setCatalogSearch(""); setCatalogCategory(""); }}>Limpar filtros</button>}</div>
+          <div className="secretary-directory-results" data-filtered={Boolean(catalogSearch.trim() || catalogCategory)}><p role="status">{visibleMinistries.length} de {ministries.length} ministérios</p>{(catalogSearch.trim() || catalogCategory) && <button type="button" onClick={() => { setCatalogSearch(""); setCatalogCategory(""); }}>Limpar filtros</button>}</div>
         </section>
-        <div className="secretary-catalog-layout" data-upcoming={ownUpcomingSchedules.length > 0}>
+        <div className="secretary-catalog-layout">
           <main className="secretary-ministry-catalog" aria-label="Ministérios disponíveis">
             {visibleMinistries.map((ministry) => (
               <article
-                className="secretary-ministry-tile-wrap"
+                className="secretary-ministry-tile-wrap min-tone"
+                data-tone={ministryLook(ministry.categoria).tone}
+                data-photo={Boolean(ministry.banner_url)}
                 data-editor-key={`ministerios-catalogo-item-${ministry.id}`}
                 key={ministry.id}
               >
                 <div className="ministry-design-cover">
-                  {ministry.banner_url ? <SafeImage src={ministry.banner_url} alt="" loading="lazy" /> : <div className="ministry-design-placeholder" aria-hidden="true">{ministrySymbol(ministry.categoria)}</div>}
+                  {ministry.banner_url ? <SafeImage src={ministry.banner_url} alt="" loading="lazy" /> : <div className="ministry-design-placeholder" aria-hidden="true"><AppIcon name={ministryLook(ministry.categoria).icon} size={104} /></div>}
                   <span className="ministry-design-category">{CATEGORY_LABELS[ministry.categoria] || ministry.categoria}</span>
                   <button type="button" className="ministry-design-favorite" aria-pressed={favorites.includes(ministry.id)} aria-label={`${favorites.includes(ministry.id)?'Remover dos favoritos':'Favoritar'}: ${ministry.nome}`} title="Favoritos neste navegador" onClick={()=>toggleFavorite(ministry.id)}>
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill={favorites.includes(ministry.id)?'currentColor':'none'} stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+                    <AppIcon name="star" size={20} fill={favorites.includes(ministry.id)?'currentColor':'none'} />
                   </button>
                 </div>
                 <div className="ministry-design-body">
                   <div className="ministry-design-title"><h2>{ministry.nome}</h2>{ministry.status==='INATIVO'&&<span>Inativo</span>}{ministry.confirmacoes_pendentes>0&&<span title={ministry.can_manage?'Confirmações pendentes nas próximas escalas':'Suas confirmações pendentes nas próximas escalas'}>{ministry.confirmacoes_pendentes} {ministry.confirmacoes_pendentes===1?'confirmação pendente':'confirmações pendentes'}</span>}</div>
                   <p>{ministry.descricao || 'Conheça a equipe e acompanhe as atividades deste ministério.'}</p>
+                  <small className="min-tile-next">{nextByMinistry.has(ministry.id) ? `Próxima: ${formatNext(nextByMinistry.get(ministry.id)!)}` : 'Sem escala marcada'}</small>
                   <div className="ministry-design-meta">
                     <div className="ministry-design-members"><div className="ministry-design-avatars" aria-hidden="true">{ministry.voluntarios.slice(0,2).map(v=><span key={v.id}>{v.foto_perfil?<SafeImage src={v.foto_perfil} alt="" loading="lazy"/>:v.nome.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('')}</span>)}</div><span>{ministry.total_integrantes} {ministry.total_integrantes===1?'integrante':'integrantes'}</span></div>
                     <div className="ministry-design-leader"><small>Liderança</small>{ministry.responsavel_nome?<VerifiedOwnerName name={ministry.responsavel_nome} officialTitle={ministry.responsavel_titulo_oficial}/>:<span>A definir</span>}</div>
                   </div>
-                  <button type="button" className="ministry-design-open" aria-label={`Abrir ministério ${ministry.nome}`} onClick={()=>openMinistry(ministry)}>Abrir ministério <span aria-hidden="true">→</span></button>
+                  <button type="button" className="ministry-design-open" aria-label={`Abrir ministério ${ministry.nome}`} onClick={()=>openMinistry(ministry)} />
                 </div>
               </article>
             ))}
@@ -1583,45 +1648,6 @@ export default function SecretaryMinisterialWorkspace({
             )}
           </main>
 
-          <aside className="secretary-my-schedules" aria-label="Minhas próximas escalas">
-            <header>
-              <div>
-                <p className="pilot-kicker">RESUMO PESSOAL</p>
-                <h2>Minhas próximas escalas</h2>
-              </div>
-              <span>{ownUpcomingSchedules.length}</span>
-            </header>
-            <div>
-              {ownUpcomingSchedules.map((schedule) => (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const ministry = ministries.find(
-                      (item) => item.id === schedule.ministerio_id,
-                    );
-                    if (ministry) { openMinistry(ministry); setTab("escalas"); }
-                  }}
-                  key={schedule.id}
-                >
-                  <time dateTime={schedule.inicia_em}>
-                    <strong>{formatDay(schedule.inicia_em)}</strong>
-                    <span>{formatMonth(schedule.inicia_em)}</span>
-                  </time>
-                  <span>
-                    <strong>{schedule.titulo}</strong>
-                    <small>{schedule.ministerio_nome}</small>
-                    <small>{formatDate(schedule.inicia_em)}</small>
-                  </span>
-                </button>
-              ))}
-              {!ownUpcomingSchedules.length && (
-                <div className="secretary-card-empty">
-                  <strong>Nenhuma escala próxima</strong>
-                  <p>Quando você for escalado, o resumo aparecerá aqui.</p>
-                </div>
-              )}
-            </div>
-          </aside>
         </div>
 
         {createDialogOpen && (
@@ -1690,6 +1716,7 @@ export default function SecretaryMinisterialWorkspace({
           <time dateTime={schedule.inicia_em}><strong>{formatDay(schedule.inicia_em)}</strong><span>{formatMonth(schedule.inicia_em)}</span></time>
           <div><span className={`secretary-status ${schedule.status.toLowerCase()}`}>{schedule.status.replaceAll("_", " ")}</span><h2>{schedule.titulo}</h2><p>{formatDate(schedule.inicia_em)} · {schedule.local || "Local não informado"}</p>{schedule.status === "AGENDADA" && schedule.publicar_em && <SchedulePublicationCountdown opensAt={schedule.publicar_em} />}</div>
         </header>
+        <ScheduleAnswers assignments={schedule.designacoes} />
         <div className="secretary-schedule-body">
           <div><small>Responsável</small><strong>{schedule.responsavel_nome || "Não definido"}</strong></div>
           <div><small>{schedule.equipes.length === 1 ? "Equipe" : "Equipes"}</small><strong>{schedule.equipes.length ? schedule.equipes.map((team) => team.equipe_nome).join(" · ") : "Seleção livre"}</strong><div className="secretary-avatar-stack">{schedule.designacoes.slice(0, 5).map((item) => <span key={item.id} title={`${item.equipe_nome ? `${item.equipe_nome} · ` : ""}${item.nome} · ${item.funcao}`}>{initials(item.nome)}</span>)}{schedule.designacoes.length > 5 && <b>+{schedule.designacoes.length - 5}</b>}</div></div>
@@ -1782,8 +1809,9 @@ export default function SecretaryMinisterialWorkspace({
                   </div>
                 </div>
               )}
-              {Boolean(schedule.can_manage) && (
-                <div className="secretary-manager-assignment-actions">
+              {Boolean(schedule.can_manage) && <button type="button" className="min-options" aria-label={`Opções de ${assignment.nome}`} aria-expanded={optionsFor === assignment.id} aria-controls={`opcoes-${assignment.id}`} onClick={() => setOptionsFor((current) => current === assignment.id ? null : assignment.id)}>Opções</button>}
+              {Boolean(schedule.can_manage) && optionsFor === assignment.id && (
+                <div className="secretary-manager-assignment-actions" id={`opcoes-${assignment.id}`}>
                   <button
                     type="button"
                     disabled={busy === `assignment-${assignment.id}`}
@@ -1808,11 +1836,10 @@ export default function SecretaryMinisterialWorkspace({
           ))}
         </div>
         {Boolean(schedule.can_manage) && (
-          <form
+          <details className="min-fold"><summary><AppIcon name="plus" size={20} />{schedule.status==="RASCUNHO"?"Adicionar integrante":"Adicionar substituto"}</summary><form
             className="secretary-replacement-form"
             onSubmit={(event) => void addReplacement(schedule, event)}
           >
-            <strong>{schedule.status==="RASCUNHO"?"Adicionar integrante":"Adicionar substituto"}</strong>
             <label>Integrante<select name="voluntarioId" required defaultValue="">
               <option value="" disabled>Selecione um integrante</option>
               {scheduleCandidates
@@ -1839,7 +1866,7 @@ export default function SecretaryMinisterialWorkspace({
             )}
             <label>Função na escala<input name="funcao" required maxLength={100} placeholder="Ex.: Vocal" /></label>
             <button disabled={busy === `replacement-${schedule.id}`}>Adicionar</button>
-          </form>
+          </form></details>
         )}
         <div className="secretary-schedule-actions">
           {Boolean(schedule.can_manage) && schedule.status === "RASCUNHO" && (
@@ -1847,18 +1874,19 @@ export default function SecretaryMinisterialWorkspace({
               {busy === `publish-${schedule.id}` ? "Publicando…" : "Publicar"}
             </button>
           )}
+          {Boolean(schedule.can_manage) && ["RASCUNHO", "AGENDADA", "PUBLICADA"].includes(schedule.status) && (
+            <button type="button" className="edit" onClick={() => {setError("");setFeedback("");setEditingSchedule(schedule);}}>
+              Editar escala
+            </button>
+          )}
+          <button type="button" className="share" onClick={() => setShareSchedule(schedule)} disabled={!schedule.can_manage || schedule.status !== "PUBLICADA" || busy === `share-${schedule.id}`}>Compartilhar</button>
+          <details className="min-fold min-more"><summary><AppIcon name="more" size={20} />Mais opções</summary><div>
           <button type="button" onClick={() => void downloadSchedulePdf(schedule)} disabled={busy === `pdf-${schedule.id}`}>{busy === `pdf-${schedule.id}` ? "Preparando…" : "PDF"}</button>
           <button type="button" onClick={() => addScheduleToCalendar(schedule)}>Adicionar ao calendário</button>
           {canSchedule && Boolean(schedule.can_manage) && <button type="button" onClick={()=>repeatSchedule(schedule)}>Duplicar</button>}
           {canSchedule && Boolean(schedule.can_manage) && ["RASCUNHO","PUBLICADA","AGENDADA"].includes(schedule.status) && <button type="button" disabled={!!busy} onClick={()=>{
             if(window.confirm("Cancelar “"+schedule.titulo+"” e encerrar os acessos temporários?"))void submit("cancel-"+schedule.id,"/api/pilot/escalas/"+schedule.id,"PATCH",{acao:"CANCELAR"},"Escala cancelada.");
           }}>Cancelar escala</button>}
-          <button type="button" className="share" onClick={() => setShareSchedule(schedule)} disabled={!schedule.can_manage || schedule.status !== "PUBLICADA" || busy === `share-${schedule.id}`}>Compartilhar</button>
-          {Boolean(schedule.can_manage) && ["RASCUNHO", "AGENDADA", "PUBLICADA"].includes(schedule.status) && (
-            <button type="button" className="edit" onClick={() => {setError("");setFeedback("");setEditingSchedule(schedule);}}>
-              Editar escala
-            </button>
-          )}
           {Boolean(schedule.can_delete) && (
             <button
               type="button"
@@ -1869,15 +1897,16 @@ export default function SecretaryMinisterialWorkspace({
               Excluir
             </button>
           )}
+          </div></details>
         </div>
       </article>
     );
-    return desktopMinistry ? (
+    return (
       <details className="ministry-schedule-row" key={schedule.id} open={desktopScheduleId === schedule.id} onToggle={(event) => { if (event.currentTarget.open) setDesktopScheduleId(schedule.id); else setDesktopScheduleId(current => current === schedule.id ? null : current); }}>
-        <summary><time dateTime={schedule.inicia_em}><strong>{formatDay(schedule.inicia_em)}</strong><span>{formatMonth(schedule.inicia_em)}</span></time><div><strong>{schedule.titulo}</strong><small>{schedule.equipes?.map(team => team.equipe_nome).join(" · ") || schedule.equipe_nome || selectedMinistry?.nome} · {schedule.designacoes.length} integrantes</small></div><span className="ministry-row-date">{formatDate(schedule.inicia_em)}</span><span className={"ministry-row-status is-" + schedule.status.toLowerCase()}>{({ RASCUNHO: "Rascunho", PUBLICADA: "Publicada", AGENDADA: "Agendada", ENCERRADA: "Encerrada", CANCELADA: "Cancelada", AGUARDANDO_CHECKLIST: "Aguardando checklist" }[schedule.status])}</span><b aria-hidden="true">⌄</b></summary>
+        <summary><time dateTime={schedule.inicia_em}><strong>{formatDay(schedule.inicia_em)}</strong><span>{formatMonth(schedule.inicia_em)}</span></time><div><strong>{schedule.titulo}</strong><small>{schedule.equipes?.map(team => team.equipe_nome).join(" · ") || schedule.equipe_nome || selectedMinistry?.nome} · {schedule.designacoes.length} integrantes</small></div><span className="ministry-row-date">{formatDate(schedule.inicia_em)}</span><span className={"ministry-row-status is-" + schedule.status.toLowerCase()}>{({ RASCUNHO: "Rascunho", PUBLICADA: "Publicada", AGENDADA: "Agendada", ENCERRADA: "Encerrada", CANCELADA: "Cancelada", AGUARDANDO_CHECKLIST: "Aguardando checklist" }[schedule.status])}</span><b aria-hidden="true"><AppIcon name="down" size={20} /></b></summary>
         {card}
       </details>
-    ) : card;
+    );
   }
 
   return (
@@ -1889,9 +1918,11 @@ export default function SecretaryMinisterialWorkspace({
       <header
         ref={ministryHeader}
         tabIndex={-1}
-        className={`secretary-hero ${selectedMinistry.banner_url ? "has-banner" : ""}`}
+        className={`secretary-hero min-tone ${selectedMinistry.banner_url ? "has-banner" : ""}`}
+        data-tone={ministryLook(selectedMinistry.categoria).tone}
         data-editor-key={`ministerio-detalhe-cabecalho-${selectedMinistry.id}`}
       >
+        {!selectedMinistry.banner_url && <AppIcon name={ministryLook(selectedMinistry.categoria).icon} size={168} className="min-big" />}
         {selectedMinistry.banner_url && (
           <div className="secretary-hero-media">
             <SafeImage
@@ -1903,7 +1934,7 @@ export default function SecretaryMinisterialWorkspace({
         )}
         <div className="secretary-hero-copy">
           <p className="pilot-kicker">
-            MINISTÉRIO · {CATEGORY_LABELS[selectedMinistry.categoria] || selectedMinistry.categoria}
+            <AppIcon name={ministryLook(selectedMinistry.categoria).icon} size={18} />{CATEGORY_LABELS[selectedMinistry.categoria] || selectedMinistry.categoria}
           </p>
           <h1>{selectedMinistry.nome}</h1>
           <p>
@@ -1923,51 +1954,32 @@ export default function SecretaryMinisterialWorkspace({
         </div>
       </header>
 
-      <div className="secretary-flow" aria-label="Fluxo do Ministério">
-        {[
-          ["1", "Ministério"],
-          ["2", "Integrantes"],
-          ["3", "Escala"],
-          ["4", "Repertório"],
-          ["5", "Checklist"],
-          ["6", "Compartilhar"],
-        ].map(([number, label]) => (
-          <div key={number}><span>{number}</span><strong>{label}</strong></div>
-        ))}
-      </div>
-
       <div className="secretary-toolbar">
         <button
           type="button"
           className="secretary-back-button"
           onClick={closeMinistry}
         >
-          ← Todos os ministérios
+          <AppIcon name="back" size={18} />Todos os ministérios
         </button>
-        {canManage && (
+        {canSchedule && tab !== "escalas" && (
           <div className="secretary-toolbar-actions">
-            <button
+            {canManage && <button
               type="button"
               className="secretary-toolbar-secondary"
               onClick={() => setTab("checklist")}
             >
-              ✓ Checklist
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                clearCreation();setError("");
-                setTab("escalas");
-                setScheduleCreatorOpen(true);
-              }}
-            >
-              + Criar escala
+              <AppIcon name="check" size={18} />Checklist
+            </button>}
+            <button type="button" onClick={() => startSchedule(selectedMinistry.id)}>
+              <AppIcon name="plus" size={18} />Criar escala
             </button>
           </div>
         )}
+        {picker}
       </div>
 
-      <nav className="secretary-tabs" aria-label="Seções do Ministério">
+      <nav className="secretary-tabs" aria-label="Seções do Ministério" ref={tabStrip}>
         {(canManage
           ? ([
               ["painel", "Visão geral"],
@@ -2256,7 +2268,8 @@ export default function SecretaryMinisterialWorkspace({
                     onSubmit={createSchedule}
                     sections={[
                       <div className="mq-stack" key="info">
-                        <small>{selectedMinistry.nome}</small>
+                        <div className="min-chosen min-tone" data-tone={ministryLook(selectedMinistry.categoria).tone}><AppIcon name={ministryLook(selectedMinistry.categoria).icon} size={20} /><span><small>Ministério</small><b>{selectedMinistry.nome}</b></span>
+                          {schedulable.length > 1 && <button type="button" onClick={() => setPickingMinistry(true)}>Trocar</button>}</div>
                         {batchMessage && <p role="status">{batchMessage}</p>}
                         <label>Título<input name="titulo" defaultValue={source?.titulo} required maxLength={140} placeholder="Nome do encontro" /></label>
                         <div className="mq-chips">{["Hoje","Amanhã","Domingo"].map((label,i)=><button key={label} type="button" onClick={()=>{
@@ -4186,6 +4199,18 @@ function teamReadiness(assignments: Assignment[]) {
   return { tone: "success", label: "Equipe confirmada" };
 }
 
+/** Quantos responderam, num relance, antes de abrir a lista de pessoas. */
+function ScheduleAnswers({ assignments }: { assignments: Assignment[] }) {
+  if (!assignments.length) return null;
+  const yes = assignments.filter((item) => item.status === "CONFIRMADA").length;
+  const out = assignments.filter((item) => item.status !== "CONFIRMADA" && item.status !== "PENDENTE").length;
+  const waiting = assignments.length - yes - out;
+  return <div className="min-answers">
+    <p><b>{yes} de {assignments.length}</b> {yes === 1 ? "confirmou" : "confirmaram"}<small>{[waiting && `${waiting} sem resposta`, out && `${out} fora`].filter(Boolean).join(" · ") || "equipe completa"}</small></p>
+    <div aria-hidden="true">{([["yes", yes], ["wait", waiting], ["out", out]] as const).map(([tone, amount]) => amount > 0 && <i key={tone} data-tone={tone} style={{ flex: amount }} />)}</div>
+  </div>;
+}
+
 function assignmentStatusLabel(status: Assignment["status"]) {
   return {
     PENDENTE: "aguardando resposta",
@@ -4207,6 +4232,12 @@ function ministrySymbol(category: string) {
     DIACONIA: "✣",
     ESTACIONAMENTO: "◆",
   } as Record<string, string>)[category] || "✦";
+}
+
+function formatNext(value: string) {
+  const parts = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).formatToParts(new Date(value));
+  const part = (type: string) => (parts.find((item) => item.type === type)?.value || "").replace(".", "");
+  return `${part("weekday")}, ${part("day")} ${part("month")} · ${part("hour")}:${part("minute")}`;
 }
 
 function toLocalDateTimeInput(value: string) {

@@ -207,7 +207,8 @@ export default function EventsWorkspace({
 
   useEffect(() => {
     if (!canManage) return;
-    const open = () => {
+    const open = (event: Event) => {
+      event.preventDefault();
       setEditing(null);
       setNewEventDay("");
       setNewEventDraft((value) => value + 1);

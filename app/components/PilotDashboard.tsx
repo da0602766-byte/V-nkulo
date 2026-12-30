@@ -1,7 +1,7 @@
 "use client";
 import { navigateDocument } from '../lib/document-navigation';
 import { preloadWorkspace } from '../lib/workspace-preload';
-import { OPEN_AREA_EVENT, type OpenAreaDetail } from "../lib/open-area";
+import { OPEN_AREA_EVENT, cancelAction, startAction, type OpenAreaDetail } from "../lib/open-area";
 import VinkuloMark from "./VinkuloMark";
 import SafeImage from "./SafeImage";
 import LabModuleNav from "./LabModuleNav";
@@ -905,12 +905,10 @@ function PilotDashboardContent({
       return;
     }
     // Ações contextuais podem focar uma seção depois que a área monta.
-    if (focus) {
+    cancelAction();
+    if (focus?.event) startAction(focus.event);
+    else if (focus) {
       window.setTimeout(() => {
-        if (focus.event) {
-          window.dispatchEvent(new CustomEvent(focus.event));
-          return;
-        }
         document
           .getElementById(focus.anchor as string)
           ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1033,10 +1031,7 @@ function PilotDashboardContent({
       address,
     );
     setMobileMenu(null);
-    window.setTimeout(
-      () => window.dispatchEvent(new CustomEvent(action.event)),
-      80,
-    );
+    startAction(action.event, 80);
   }
 
   async function switchCommunity(comunidadeId: number) {

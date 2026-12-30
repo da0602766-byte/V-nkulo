@@ -149,14 +149,15 @@ export async function canManageSchedule(
 ) {
   const schedule = await db
     .prepare(
-      `SELECT ministerio_id, criado_por
+      `SELECT ministerio_id
       FROM escalas_ministerio
       WHERE id = ? AND comunidade_id = ?`,
     )
     .bind(scheduleId, context.comunidadeId)
-    .first<{ ministerio_id: number; criado_por: number | null }>();
+    .first<{ ministerio_id: number }>();
   if (!schedule) return false;
-  if (Number(schedule.criado_por) === userId) return true;
+  // Ter criado a escala não basta: quem deixou de responder pelo ministério
+  // também deixa de mexer nas escalas dele.
   return canScheduleMinistry(
     db,
     context,

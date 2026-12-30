@@ -37,7 +37,7 @@ export async function GET() {
         ministry_leader.nome AS ministerio_lider_nome,
         s.titulo, s.inicia_em, s.termina_em, s.local, s.status,
         s.observacoes,
-        CASE WHEN ? = 1 OR s.criado_por = ? OR EXISTS (
+        CASE WHEN ? = 1 OR m.responsavel_usuario_id = ? OR EXISTS (
           SELECT 1 FROM ministerio_voluntarios lead
           WHERE lead.ministerio_id = s.ministerio_id
             AND lead.comunidade_id = s.comunidade_id
@@ -59,7 +59,7 @@ export async function GET() {
          ON ministry_leader.id = m.responsavel_usuario_id
        WHERE s.comunidade_id = ?
          AND (
-           ? = 1 OR s.criado_por = ?
+           ? = 1 OR m.responsavel_usuario_id = ?
            OR EXISTS (
              SELECT 1 FROM ministerio_voluntarios mv
              WHERE mv.ministerio_id = s.ministerio_id

@@ -61,7 +61,6 @@
     gap: 24px;
     width: 100%;
     max-width: none;
-    font-family: 'DM Sans', 'Inter', system-ui, sans-serif;
   }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project :is(h1,h2,h3,h4,p) { letter-spacing: normal; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project h1 { font-size: 26px; line-height: 1.3; color: var(--mp-ink); }

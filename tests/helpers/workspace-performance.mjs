@@ -39,7 +39,7 @@ export function harness(file,props,revision){
     if(name.endsWith('/web-push-client'))return {isWebPushSupported:()=>false};
     if(name.endsWith('/androidNativeBridge'))return {isNativeNotificationBridgeAvailable:()=>false};
     if(name==='./useBrowserStorage')return {useBrowserStorage:()=>[[],()=>{}]};
-    if(name.endsWith('/ministry-refresh')||name.endsWith('/ministry-recurrence')||name.endsWith('/schedule-resources')){
+    if(name.endsWith('/ministry-look')||name.endsWith('/ministry-refresh')||name.endsWith('/ministry-recurrence')||name.endsWith('/schedule-resources')){
       if(!localModules.has(name)){const value={};runInNewContext(compile('app/lib/'+name.split('/').at(-1)+'.ts'),{exports:value});localModules.set(name,value);}return localModules.get(name);
     }
     if(name.endsWith('/directory-search'))return {matchesDirectorySearch:()=>true};
@@ -50,7 +50,7 @@ export function harness(file,props,revision){
     return {default:name};
   };
   runInNewContext(compile('app/components/'+file+'.tsx'),{...context,exports,require});
-  return {requests,location,get lateUpdates(){return lateUpdates;},render(){cursor=0;return exports.default(props);},flush(){effects.splice(0).forEach(fn=>fn());},timers(){const batch=[...timers.values()];timers.clear();batch.forEach(fn=>fn());},event(n){listeners.get(n)?.forEach(fn=>fn());},close(){closed=true;slots.forEach(slot=>slot?.cleanup?.());},
+  return {requests,location,get lateUpdates(){return lateUpdates;},render(){cursor=0;return exports.default(props);},flush(){effects.splice(0).forEach(fn=>fn());},timers(){const batch=[...timers.values()];timers.clear();batch.forEach(fn=>fn());},event(n){listeners.get(n)?.forEach(fn=>fn({preventDefault(){}}));},close(){closed=true;slots.forEach(slot=>slot?.cleanup?.());},
     async reply(request,body,status=200){request.resolve(request.api?body:Response.json(body,{status}));await settle();}};
 }
 
@@ -70,7 +70,7 @@ export async function runScenarios(revision){
   const ministry=harness('SecretaryMinisterialWorkspace',{communityName:'Teste',preferenceKey:'1:1',permissions:[]},revision);
   ministry.render();ministry.flush();const ministryEntryReads=ministry.requests.length;
   for(const r of ministry.requests)await ministry.reply(r,ministrySnapshot);
-  nodes(ministry.render()).find(n=>n.type==='button'&&text(n).includes('+ Novo ministério')).props.onClick();
+  nodes(ministry.render()).find(n=>n.type==='button'&&text(n).includes('Novo ministério')).props.onClick();
   const ministryDialogReads=ministry.requests.length-ministryEntryReads;
   for(const r of ministry.requests.slice(ministryEntryReads))await ministry.reply(r,ministrySnapshot);ministry.close();
   const people=harness('PeopleWorkspace',{communityName:'Teste',mode:'self'},revision);

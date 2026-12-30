@@ -379,8 +379,8 @@ export default function RequestsWorkspace({ communityId }: { communityName: stri
     finally { operationalPagesInFlight.current -= 1; setLoadingMoreOpsGeneral(false); }
   }, [opsGeneralCursor, operationalFilters]);
   useEffect(() => {
-    const open = () => { setMode("member"); openCreate("ORACAO"); };
-    const openVisit = () => { setMode("member"); openCreate("VISITA"); };
+    const open = (event: Event) => { event.preventDefault(); setMode("member"); openCreate("ORACAO"); };
+    const openVisit = (event: Event) => { event.preventDefault(); setMode("member"); openCreate("VISITA"); };
     window.addEventListener("vinkulo:new-request", open);
     window.addEventListener("vinkulo:new-visit-request", openVisit);
     return () => { window.removeEventListener("vinkulo:new-request", open); window.removeEventListener("vinkulo:new-visit-request", openVisit); };

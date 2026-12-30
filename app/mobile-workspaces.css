@@ -32,7 +32,7 @@
   }
   html body :is(.mobile-agenda-next, .parking-member .parking-page-hero,
       .parking-management .gestao-console-header, .parking-shift-workspace .gestao-operator-header,
-      .secretary-catalog .secretary-catalog-header, .cgestao-directory .cgestao-header,
+      .cgestao-directory .cgestao-header,
       .vp-people-page > header) {
     display: grid;
     grid-template-columns: minmax(0,1fr);
@@ -49,7 +49,7 @@
   }
   html body :is(.mobile-agenda-next, .parking-member .parking-page-hero,
       .parking-management .gestao-console-header, .gestao-operator-header,
-      .secretary-catalog .secretary-catalog-header, .cgestao-directory .cgestao-header,
+      .cgestao-directory .cgestao-header,
       .vp-people-page > header) :is(h1,h2) {
     margin: 0;
     color: white;
@@ -59,14 +59,14 @@
   }
   html body :is(.mobile-agenda-next, .parking-member .parking-page-hero,
       .parking-management .gestao-console-header, .gestao-operator-header,
-      .secretary-catalog .secretary-catalog-header, .cgestao-directory .cgestao-header,
+      .cgestao-directory .cgestao-header,
       .vp-people-page > header) :is(p,small,.text-stone-500) {
     color: #d7eaff;
     font-size: 14px;
     line-height: 1.45;
     margin: 4px 0 0;
   }
-  html body :is(.secretary-catalog-header,.cgestao-header-actions,.vp-people-page > header,.mobile-agenda-next) button {
+  html body :is(.cgestao-header-actions,.vp-people-page > header,.mobile-agenda-next) button {
     min-height: 52px;
     border: 0;
     border-radius: 17px;

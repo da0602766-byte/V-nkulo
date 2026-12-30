@@ -175,7 +175,7 @@ export default function DayThreadWorkspace({
   // O mural e o botão Adicionar abrem o registro direto, sem um segundo toque.
   useEffect(() => {
     if (!podeRegistrar) return;
-    const abrir = () => { setDia(hoje); setFormAberto(true); };
+    const abrir = (event: Event) => { event.preventDefault(); setDia(hoje); setFormAberto(true); };
     window.addEventListener("vinkulo:new-thread-entry", abrir);
     return () => window.removeEventListener("vinkulo:new-thread-entry", abrir);
   }, [hoje, podeRegistrar]);

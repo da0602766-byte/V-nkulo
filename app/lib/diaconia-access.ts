@@ -35,7 +35,11 @@ export async function canAccessDiaconiaSchedule(
        FROM escalas_ministerio s
        WHERE s.id = ? AND s.comunidade_id = ?
          AND (
-           s.criado_por = ?
+           EXISTS (
+             SELECT 1 FROM ministerios_comunidade m
+             WHERE m.id = s.ministerio_id AND m.comunidade_id = s.comunidade_id
+               AND m.responsavel_usuario_id = ?
+           )
            OR EXISTS (
              SELECT 1 FROM ministerio_voluntarios mv
              WHERE mv.ministerio_id = s.ministerio_id

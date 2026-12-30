@@ -2926,6 +2926,29 @@ test("ministérios e escalas respeitam liderança, tenant e conflitos de horári
   );
   assert.equal(creatorEditResponse.status, 200);
 
+  // Ter criado a escala não basta: sem o ministério, sem as escalas dele.
+  const setResponsible = database.prepare(
+    "UPDATE ministerios_comunidade SET responsavel_usuario_id = ? WHERE id = ?",
+  );
+  setResponsible.run(null, ministry.id);
+  for (const body of [{ acao: "PUBLICAR" }, { acao: "EXCLUIR" }, { acao: "CANCELAR" }]) {
+    const formerLeaderResponse = await worker.fetch(
+      new Request(`http://localhost/api/pilot/escalas/${schedule.id}`, {
+        method: "PATCH",
+        headers: { cookie: leaderCookie, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      env,
+      context,
+    );
+    assert.ok([403, 404].includes(formerLeaderResponse.status), `${body.acao}: ${formerLeaderResponse.status}`);
+  }
+  assert.equal(
+    database.prepare("SELECT status FROM escalas_ministerio WHERE id = ?").get(schedule.id).status,
+    "PUBLICADA",
+  );
+  setResponsible.run(leaderId, ministry.id);
+
   const memberAfterDraftResponse = await worker.fetch(
     new Request("http://localhost/api/pilot/escalas", {
       headers: { cookie: volunteerCookie },

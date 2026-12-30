@@ -131,7 +131,7 @@ export async function GET(request: Request) {
             AND own_leadership.papel = 'LIDER'
             AND own_leadership.ativo = 1
         ) THEN 1 ELSE 0 END AS can_manage,
-        CASE WHEN ? = 1 OR s.criado_por = ? OR EXISTS (
+        CASE WHEN ? = 1 OR EXISTS (
           SELECT 1 FROM ministerios_comunidade delete_ministry
           WHERE delete_ministry.id = s.ministerio_id
             AND delete_ministry.comunidade_id = s.comunidade_id
@@ -182,7 +182,6 @@ export async function GET(request: Request) {
       access.user.id,
       access.user.id,
       globalManager || access.user.system_owner ? 1 : 0,
-      access.user.id,
       access.user.id,
       access.user.id,
       access.context.comunidadeId,

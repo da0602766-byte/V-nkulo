@@ -237,6 +237,7 @@ export async function GET() {
       })),
       availableUsers,
       canCreate: globalManager,
+      canScheduleAll: scheduleManager,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

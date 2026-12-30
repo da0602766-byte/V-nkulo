@@ -1,0 +1,229 @@
+/* Ministérios em blocos de cor. Cada tom tem par próprio no claro e no escuro. */
+.min-tone{--mc:#e9e2fa;--mi:#35127f}
+.min-tone[data-tone=ambar]{--mc:#ffe9c7;--mi:#613c00}.min-tone[data-tone=verde]{--mc:#d9f2e4;--mi:#0a4c34}
+.min-tone[data-tone=azul]{--mc:#dceafb;--mi:#0a3e73}.min-tone[data-tone=cinza]{--mc:#e8e7ed;--mi:#26232f}
+.min-tone[data-tone=rosa]{--mc:#fbe0e8;--mi:#76133a}.min-tone[data-tone=lilas]{--mc:#f1e0f8;--mi:#5a1573}
+.min-tone[data-tone=agua]{--mc:#d6f0f3;--mi:#07484f}
+:is(html[data-theme=dark],html[data-pilot-theme=escuro]) .min-tone{--mc:#2a2142;--mi:#d9c8ff}
+:is(html[data-theme=dark],html[data-pilot-theme=escuro]) .min-tone[data-tone=ambar]{--mc:#3a2b10;--mi:#ffd793}
+:is(html[data-theme=dark],html[data-pilot-theme=escuro]) .min-tone[data-tone=verde]{--mc:#12331f;--mi:#a5ebc6}
+:is(html[data-theme=dark],html[data-pilot-theme=escuro]) .min-tone[data-tone=azul]{--mc:#132b47;--mi:#b3d6ff}
+:is(html[data-theme=dark],html[data-pilot-theme=escuro]) .min-tone[data-tone=cinza]{--mc:#292832;--mi:#e2e0ea}
+:is(html[data-theme=dark],html[data-pilot-theme=escuro]) .min-tone[data-tone=rosa]{--mc:#411a29;--mi:#ffc0d4}
+:is(html[data-theme=dark],html[data-pilot-theme=escuro]) .min-tone[data-tone=lilas]{--mc:#361b42;--mi:#efc5ff}
+:is(html[data-theme=dark],html[data-pilot-theme=escuro]) .min-tone[data-tone=agua]{--mc:#0f3338;--mi:#a4e6ee}
+
+/* Escolha do ministério, primeiro passo da escala. */
+.min-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.min-pick:has(>:only-child){grid-template-columns:1fr}
+.min-pick+.v-note{margin-top:14px}.v-sheet-body>.v-note+.v-note{margin-top:8px}
+.min-pick>button{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:16px;min-height:124px;padding:14px;border:0;border-radius:22px;overflow:hidden;background:var(--mc);color:var(--mi);text-align:left;cursor:pointer;transition:transform .3s cubic-bezier(.2,.9,.25,1);animation:min-in .4s calc(var(--i)*40ms) cubic-bezier(.2,.9,.25,1) backwards}
+.min-pick>button:active{transform:scale(.96)}
+.min-pick>button[aria-pressed=true]{outline:3px solid var(--sh-act);outline-offset:2px}
+.min-big{position:absolute;right:-12px;bottom:-14px;opacity:.15}
+.min-pick-top{display:flex;justify-content:space-between}
+.min-pick-top i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--sh-act);color:#fff;transform:scale(0);transition:transform .3s}
+.min-pick>button[aria-pressed=true] .min-pick-top i{transform:none}
+.min-pick b{display:block;color:inherit;font-size:18px;line-height:1.12;letter-spacing:-.01em;overflow-wrap:anywhere}
+.min-pick small{display:block;margin-top:4px;font-size:13px;font-weight:600}
+.min-chosen{display:flex;align-items:center;gap:11px;min-height:56px;padding:6px 6px 6px 14px;border-radius:16px;background:var(--mc);color:var(--mi)}
+.min-chosen>svg{flex:none}.min-chosen>span{flex:1;min-width:0}.min-chosen :is(small,b){display:block;color:inherit}.min-chosen small{font-size:12px}.min-chosen b{font-size:16px;overflow-wrap:anywhere}
+.mq-dialog .min-chosen>button{flex:none;width:auto;min-height:44px;padding:0 15px;border:0;border-radius:12px;background:color-mix(in srgb,var(--mi) 13%,transparent);color:inherit;font-weight:700}
+
+/* Próxima escala da pessoa. */
+.min-mine{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.min-mine:has(.min-later){grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.min-later{padding:14px 8px 8px;border-radius:24px;background:var(--pilot-surface,#fff);color:var(--pilot-text)}
+.min-later h2{margin:0;padding:0 10px 6px;font-size:16px;color:inherit}
+.min-later>button{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:6px 10px;border:0;border-radius:16px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.min-later>button:hover{background:color-mix(in srgb,currentColor 6%,transparent)}
+.min-later>button>span{flex:1;min-width:0}.min-later :is(b,small){display:block;color:inherit}.min-later b{font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+.min-later small{color:var(--pilot-muted);font-size:13px}
+.ministry-project .min-later time{flex:none;width:44px;text-align:center;font-family:inherit}.min-later time b{font-size:20px;line-height:1}
+.min-later i{flex:none;padding:4px 9px;border-radius:99px;background:#fff0d6;color:#6b3f00;font-size:12px;font-style:normal;font-weight:650}
+.min-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.min-next{max-width:620px;border-radius:24px;overflow:hidden;background:#17121f;color:#fff;box-shadow:0 18px 40px -22px #17121fcc}
+:is(html[data-theme=dark],html[data-pilot-theme=escuro]) .min-next{background:#221c30}
+.min-next-main{padding:18px 18px 16px}
+.min-next p{display:flex;align-items:center;gap:8px;margin:0;color:#cfc8db;font-size:14px}
+.min-next-main>p{justify-content:space-between}
+.min-next small{color:#cfc8db;font-size:14px}
+.min-next-tag{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 11px;border-radius:99px;background:#3a2f57;color:#e3d6ff;font-size:13px;font-weight:650}
+.min-next-main>div{display:flex;align-items:flex-end;gap:16px;margin-top:14px}
+.ministry-project .min-next time{font-family:inherit;flex:none;font-size:clamp(34px,10.4vw,46px);font-weight:700;line-height:.95;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.min-next-main>div>span{min-width:0}.ministry-project .min-next b{display:block;color:#fff;font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+.min-next-foot{display:flex;align-items:center;gap:10px;padding:12px;border-top:1px dashed #ffffff33}
+.min-next-foot>p{flex:1;padding-left:6px;font-weight:650;color:#fff}.min-next-foot>p.ok{color:#6fe0ae}
+.min-next-foot button{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:1;min-height:50px;padding:0 16px;border:0;border-radius:15px;background:#ffffff1f;color:#fff;font:inherit;font-weight:650;cursor:pointer;transition:transform .2s}
+.min-next-foot button.act{background:#6420e8}.min-next-foot button.link{flex:none;background:none;color:#d6c5ff}
+.min-next-foot button:active{transform:scale(.97)}.min-next-foot button:disabled{opacity:.55}
+.min-next button:focus-visible,.min-new-schedule:focus-visible{outline:3px solid #a98bff;outline-offset:2px}
+
+/* Botão principal: no celular fica ao alcance do polegar. */
+.secretary-catalog-header .min-new-schedule{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border:0;border-radius:16px;background:#6420e8;color:#fff;font:inherit;font-weight:650;cursor:pointer;transition:transform .2s}
+.secretary-catalog-header .min-new-schedule:active{transform:scale(.96)}
+.ministry-project .secretary-toolbar-actions button{display:inline-flex;align-items:center;gap:7px}
+
+/* Catálogo. O bloco inteiro abre o ministério; a estrela fica por cima. */
+.pilot-dashboard[data-ui-version="v2"] .secretary-workspace.ministry-project.secretary-catalog .secretary-ministry-catalog{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))!important;border:0;padding:0;gap:12px;align-items:stretch}
+.ministry-project.secretary-catalog .secretary-ministry-tile-wrap{position:relative;display:flex;flex-direction:column;min-height:176px;border:0;border-radius:22px;background:var(--mc);color:var(--mi);transition:transform .3s cubic-bezier(.2,.9,.25,1);isolation:isolate}
+.ministry-project.secretary-catalog .secretary-ministry-tile-wrap:hover{transform:translateY(-3px);box-shadow:none}
+.ministry-project.secretary-catalog .secretary-ministry-tile-wrap:has(.ministry-design-open:active){transform:scale(.97)}
+.ministry-project .min-tone .ministry-design-cover{position:absolute;inset:0;z-index:-1;height:auto;background:none}
+.ministry-project .min-tone .ministry-design-cover::after{display:none}
+.ministry-project .min-tone .ministry-design-placeholder{position:absolute;right:-14px;bottom:-16px;height:auto;background:none;color:var(--mi);opacity:.15}
+.ministry-project .min-tone .ministry-design-category{position:static;display:none}
+.ministry-project .min-tone .ministry-design-favorite{right:6px;top:6px;z-index:2;border:0;background:none;color:var(--mi)}
+.ministry-project .min-tone .ministry-design-favorite[aria-pressed=true]{background:none;color:var(--mi)}
+.ministry-project .min-tone .ministry-design-body{display:flex;flex-direction:column;flex:1;padding:16px}
+.ministry-project .min-tone .ministry-design-title{padding-right:38px}
+.ministry-project .min-tone .ministry-design-title h2{color:inherit;font-size:19px;line-height:1.15}
+.ministry-project .min-tone .ministry-design-title>span{font-weight:650;background:color-mix(in srgb,var(--mi) 13%,transparent);color:inherit;font-size:12px}
+.ministry-project .min-tone .ministry-design-body>p{margin:8px 0 0;color:inherit;font-size:14px;line-height:1.4;-webkit-line-clamp:2}
+.min-tile-next{margin-top:auto;padding-top:14px;color:inherit;font-size:14px;font-weight:650}
+.ministry-project .min-tone .ministry-design-meta{gap:6px 12px;margin-top:8px;padding-top:0;border:0;justify-content:flex-start}
+.ministry-project .min-tone :is(.ministry-design-members,.ministry-design-leader,.ministry-design-leader small){color:inherit;font-size:13px}
+.ministry-project .min-tone .ministry-design-avatars{display:none}
+.ministry-project .min-tone .ministry-design-leader{display:flex;gap:5px;align-items:baseline}.min-tone .ministry-design-leader small::after{content:":"}
+.ministry-project .min-tone .ministry-design-open{position:absolute;inset:0;z-index:1;min-height:0;margin:0;border:0;border-radius:22px;background:none;font-size:0;cursor:pointer}
+.ministry-project .min-tone .ministry-design-open:hover{background:none}
+/* Com foto de capa, um véu garante a leitura do texto. */
+.min-tone[data-photo=true]{--mi:#fff}
+.min-tone[data-photo=true] .ministry-design-cover::after{display:block;background:linear-gradient(#120c1ca6,#120c1cd9)}
+.min-tone[data-photo=true] .ministry-design-title>span{background:#0009}
+@media(max-width:760px){
+  .pilot-dashboard[data-ui-version="v2"] .secretary-workspace.ministry-project.secretary-catalog .secretary-ministry-catalog{grid-template-columns:repeat(2,minmax(0,1fr))!important;justify-content:stretch}
+  .ministry-project.secretary-catalog .secretary-ministry-tile-wrap{min-height:158px}
+  .ministry-project .min-tone .ministry-design-body{padding:14px}
+  .ministry-project .min-tone .ministry-design-title h2{flex-basis:100%;font-size:18px}
+  .ministry-project .min-tone :is(.ministry-design-body>p,.ministry-design-leader){display:none}
+  .min-tile-next{padding-top:10px;font-size:13px}
+  .secretary-catalog-header .min-new-schedule{position:fixed;z-index:30;right:max(14px,env(safe-area-inset-right,0px));bottom:calc(94px + env(safe-area-inset-bottom,0px));min-height:54px;border-radius:19px;box-shadow:0 12px 28px -8px #3a10a0a6}
+  .secretary-catalog:has(.min-new-schedule){padding-bottom:76px}
+}
+@media(max-width:330px){.min-pick{grid-template-columns:1fr}.pilot-dashboard[data-ui-version="v2"] .secretary-workspace.ministry-project.secretary-catalog .secretary-ministry-catalog{grid-template-columns:1fr!important}}
+@media(max-width:900px){.min-mine:has(.min-later){grid-template-columns:minmax(0,1fr)}}
+@keyframes min-in{from{transform:translateY(14px) scale(.96);opacity:0}}
+@media(prefers-reduced-motion:reduce){.min-pick>button{animation:none}.min-pick>button,.min-next button,.min-new-schedule,.secretary-ministry-tile-wrap{transition:none!important}}
+html[data-vinkulo-motion="reduced"] .min-pick>button{animation:none}
+
+/* Uma coluna só: a agenda da pessoa já está no topo. Busca e categoria numa linha. */
+.pilot-dashboard[data-ui-version="v2"] .secretary-workspace.ministry-project.secretary-catalog .secretary-catalog-layout{display:block}
+.ministry-project .secretary-directory-controls{margin:0}
+.ministry-project .secretary-directory-fields{grid-template-columns:minmax(0,1fr) minmax(128px,220px);gap:10px}
+@media(max-width:760px){.ministry-project .secretary-directory-fields{grid-template-columns:minmax(0,1fr) 132px}}
+.ministry-project .secretary-directory-results{margin-top:8px}
+.ministry-project .secretary-directory-results[data-filtered=false]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* Dentro do ministério: capa na cor da equipe, abas numa faixa e números compactos. */
+.secretary-workspace.ministry-project .secretary-hero.min-tone:not(.has-banner){position:relative;display:flex;flex-direction:column;align-items:stretch;gap:12px;min-height:0;padding:22px;border:0;border-radius:26px;overflow:hidden;background:var(--mc);color:var(--mi);box-shadow:none}
+.secretary-hero.min-tone::before,.secretary-hero.min-tone::after{content:none!important}
+.secretary-workspace.ministry-project .secretary-hero.min-tone:not(.has-banner) :is(h1,p,strong,small,span){color:inherit}
+.secretary-hero.min-tone .min-big{right:-22px;bottom:-34px}
+.pilot-dashboard[data-ui-version="v2"] .secretary-workspace .secretary-hero.min-tone .pilot-kicker{color:inherit!important;letter-spacing:0!important;display:inline-flex;align-items:center;gap:7px;margin:0 0 8px;font-size:14px;font-weight:650;letter-spacing:0;text-transform:none}
+.secretary-workspace.ministry-project .secretary-hero.min-tone h1{margin:0;font-size:clamp(30px,8vw,42px);line-height:1.05;letter-spacing:-.03em}
+.secretary-workspace.ministry-project .secretary-hero.min-tone .secretary-hero-copy>p:last-child{margin:6px 0 0;max-width:62ch;font-size:15px;line-height:1.45}
+.secretary-workspace.ministry-project .secretary-hero.min-tone:not(.has-banner) .secretary-community{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;width:auto;padding:0;border:0;background:none;backdrop-filter:none;font-size:14px}
+.ministry-project .secretary-self-substitute-picker p{font-size:14px}
+.secretary-workspace.ministry-project .secretary-hero.min-tone:not(.has-banner) .secretary-community :is(span,small,strong){font-size:15px;background-color:transparent;background-image:none}
+.secretary-hero.min-tone:not(.has-banner) .secretary-community>span::after{content:":"}
+.secretary-hero.min-tone:not(.has-banner) .secretary-community>small:not(.secretary-visitor-care){display:none}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-toolbar{margin:0}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-toolbar .secretary-back-button{display:inline-flex;align-items:center;justify-content:flex-start;gap:6px;width:auto;min-height:44px;padding:0 12px 0 4px;border:0;background:none;box-shadow:none;color:var(--pilot-text);font-size:15px}
+.ministry-project .secretary-tabs{position:relative;scrollbar-width:none;scroll-behavior:smooth}
+.ministry-project .secretary-tabs::-webkit-scrollbar{display:none}
+.ministry-project .secretary-tabs button{font-weight:600}
+.pilot-dashboard[data-ui-version="v2"] .secretary-workspace.ministry-project .secretary-tabs{display:flex;flex-wrap:nowrap;gap:8px;margin:0;padding:2px 28px 2px 0;overflow-x:auto;border:0;border-radius:0;background:none;box-shadow:none;mask-image:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}
+.pilot-dashboard[data-ui-version="v2"] .secretary-workspace.ministry-project .secretary-tabs button{flex:none;width:auto;min-height:44px;padding:0 17px;border:0;border-radius:99px;background:var(--pilot-surface);color:var(--pilot-text);font-size:15px;white-space:nowrap}
+.pilot-dashboard[data-ui-version="v2"] .secretary-workspace.ministry-project .secretary-tabs button.active{background:var(--pilot-text);color:var(--pilot-surface)}
+@media(max-width:760px){
+  .secretary-workspace.ministry-project .secretary-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:14px 4px;border-radius:22px;background:var(--pilot-surface)}
+  .secretary-workspace.ministry-project .secretary-summary-grid>*{display:block;min-height:0;padding:0 8px;border:0;border-radius:0;background:none;box-shadow:none;text-align:center}
+  .secretary-workspace.ministry-project .secretary-summary-grid>*+*{border-left:1px solid var(--pilot-line)}
+  .secretary-workspace.ministry-project .secretary-summary-grid>*>span:first-child{display:none}
+}
+.ministry-project .secretary-catalog-header{flex-wrap:wrap;border:0;padding-bottom:18px}
+.ministry-project .secretary-catalog-header>div{flex:1 1 280px}
+@media(max-width:760px){
+  .ministry-project .secretary-catalog-header{display:flex;padding:4px 2px 14px;gap:12px}
+  .ministry-project .secretary-catalog-header h1{margin:0 0 4px;font-size:30px;letter-spacing:-.03em}
+  .ministry-project .secretary-catalog-header p{margin:0;font-size:15px}
+}
+
+@media(max-width:760px){
+  .ministry-project .secretary-summary>div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:4px;height:100%}
+  .ministry-project .secretary-summary small{font-size:12px;line-height:1.2;letter-spacing:0;text-transform:none;color:var(--pilot-muted)}
+  .ministry-project .secretary-summary strong{font-size:24px;line-height:1}
+  .ministry-project .secretary-summary p{display:none}
+}
+
+/* Escala: resumo das respostas, linhas de pessoas e ações menos usadas recolhidas. */
+.min-answers{margin:0 0 4px}
+.min-answers p{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;margin:0;font-size:15px;color:var(--pilot-text)}
+.min-answers small{margin-left:auto;color:var(--pilot-muted);font-size:14px}
+.min-answers>div{display:flex;gap:4px;height:9px;margin-top:9px}
+.min-answers i{border-radius:9px;background:#d5d3dd;transform-origin:left;animation:min-bar .7s cubic-bezier(.2,.9,.25,1) backwards}
+.min-answers i[data-tone=yes]{background:#14a06a}.min-answers i[data-tone=out]{background:#e0503a}
+:is(html[data-theme=dark],html[data-pilot-theme=escuro]) .min-answers i[data-tone=wait]{background:#4a4757}
+@keyframes min-bar{from{transform:scaleX(0)}}
+.min-fold{border-radius:16px;background:color-mix(in srgb,var(--pilot-text) 5%,transparent)}
+.min-fold>summary{display:flex;align-items:center;gap:9px;min-height:48px;padding:0 15px;list-style:none;font-size:15px;font-weight:650;cursor:pointer}
+.min-fold>summary::-webkit-details-marker{display:none}
+.ministry-project .min-fold .secretary-replacement-form{margin:0;padding:2px 15px 15px;border:0;background:none}
+.ministry-project .secretary-schedule-actions .min-more{grid-column:1/-1;width:100%}
+.min-more>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;padding:2px 12px 12px}
+.ministry-project .secretary-schedule-actions .min-more button{width:100%}
+.ministry-project .secretary-schedule-card .secretary-schedule-actions :is(button,.min-more>summary){font-size:15px}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card .secretary-assignment-team>article>.min-options{grid-column:3!important;grid-row:1!important;justify-self:end;width:auto;min-height:44px;padding:0 12px;border:0;border-radius:12px;background:none;color:var(--mo,#5a1bd6);font-size:14px;font-weight:650}
+:is(html[data-theme=dark],html[data-pilot-theme=escuro]) .min-options{--mo:#c9b4ff}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card .secretary-assignment-team>article:has(>.min-options)>.secretary-avatar{grid-column:1!important;grid-row:1!important}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card .secretary-assignment-team>article:has(>.min-options)>.secretary-avatar+div{grid-column:2!important;grid-row:1!important}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card .secretary-assignment-team>article:has(>.min-options){grid-template-columns:38px minmax(0,1fr) auto!important}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card .secretary-assignment-team>article:has(>.min-options)>:is(.secretary-response-actions,.secretary-self-substitute-picker,.secretary-manager-assignment-actions){grid-column:2/-1!important}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card :is(.secretary-schedule-actions,.secretary-response-actions,.secretary-manager-assignment-actions,.secretary-self-substitute-picker) button{min-height:44px;border-radius:13px}
+.ministry-project .secretary-schedule-actions>.share{grid-column:auto}
+.ministry-project .secretary-schedule-actions>.publish{grid-column:1/-1}
+.ministry-project .secretary-assignment-team>article>.secretary-avatar{position:relative}
+.ministry-project .secretary-assignment-team>article>.secretary-avatar::after{content:"";position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border:2.5px solid var(--pilot-surface);border-radius:50%;background:#a5a1b3}
+.ministry-project .secretary-assignment-team>article[data-status=confirmada]>.secretary-avatar::after{background:#14a06a}
+.ministry-project .secretary-assignment-team>article:not([data-status=confirmada],[data-status=pendente])>.secretary-avatar::after{background:#e0503a}
+@media(max-width:1099px){
+  .ministry-schedule-row{border-radius:22px;background:var(--pilot-surface)}
+  .ministry-schedule-row>summary{display:grid;grid-template-columns:46px minmax(0,1fr) 20px;align-items:center;gap:2px 13px;padding:13px 15px;list-style:none;cursor:pointer}
+  .ministry-schedule-row>summary::-webkit-details-marker{display:none}
+  .ministry-schedule-row>summary time{display:grid;grid-row:1/3;place-items:center;align-content:center;min-height:50px;border-radius:14px;background:color-mix(in srgb,var(--pilot-text) 6%,transparent);font-family:inherit}
+  .ministry-project .ministry-schedule-row>summary time{font-family:inherit}
+  .ministry-schedule-row>summary time strong{font-size:19px;line-height:1.05}.ministry-schedule-row>summary time span{font-size:12px;text-transform:lowercase}
+  .ministry-schedule-row>summary>div{grid-column:2}.ministry-schedule-row>summary>div strong{display:block;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+  .ministry-schedule-row>summary>div small,.ministry-row-date{display:none}
+  .ministry-row-status{grid-column:2;justify-self:start;color:var(--pilot-muted);font-size:14px}
+  .ministry-row-status.is-publicada{color:#0b7a50}.ministry-row-status.is-rascunho{color:#8a5300}.ministry-row-status.is-cancelada{color:#b3261e}
+  :is(html[data-theme=dark],html[data-pilot-theme=escuro]) .ministry-row-status.is-publicada{color:#6fe0ae}
+  :is(html[data-theme=dark],html[data-pilot-theme=escuro]) .ministry-row-status.is-rascunho{color:#ffd793}
+  :is(html[data-theme=dark],html[data-pilot-theme=escuro]) .ministry-row-status.is-cancelada{color:#ffb4a8}
+  .ministry-schedule-row>summary>b{grid-column:3;grid-row:1/3;display:grid;transition:transform .25s}.ministry-schedule-row[open]>summary>b{transform:rotate(180deg)}
+}
+
+/* Escala aberta. No computador a equipe fica ao lado do resumo. */
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row>.secretary-schedule-card{display:grid;gap:14px;margin:0;padding:4px 15px 15px;border:0;background:none;box-shadow:none}
+.pilot-dashboard[data-ui-version="v2"] .ministry-schedule-row>.secretary-schedule-card>header>time,.pilot-dashboard[data-ui-version="v2"] .ministry-schedule-row>.secretary-schedule-card>header>div>:is(span,.pilot-dashboard[data-ui-version="v2"] h2){display:none}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row>.secretary-schedule-card>header{display:block;padding:0;border:0}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row>.secretary-schedule-card>header p{margin:0;font-size:15px;color:var(--pilot-text)}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row .secretary-schedule-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0;border:0}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row .secretary-schedule-body small{font-size:13px}.ministry-project .ministry-schedule-row .secretary-schedule-body strong{font-size:15px;overflow-wrap:anywhere}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row .secretary-schedule-body .secretary-avatar-stack{display:none}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row>.secretary-schedule-card>*{grid-area:auto;min-width:0;margin:0}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row>.secretary-schedule-card>.secretary-schedule-actions{padding:0;border:0}
+@media(min-width:900px){
+  .pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row>.secretary-schedule-card{grid-template-areas:none;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:repeat(9,auto) 1fr;gap:0 28px;align-items:start;padding:18px}
+  .pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row>.secretary-schedule-card>*{grid-column:1;margin-bottom:16px}
+  .pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row>.secretary-schedule-card>.secretary-assignment-status-list{grid-column:2;grid-row:1/-1}
+}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card .secretary-assignment-team>article:has(>.min-options)>.secretary-response-actions{grid-row:2!important}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card .secretary-assignment-team>article:has(>.min-options)>.secretary-self-substitute-picker{grid-row:3!important}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card .secretary-assignment-team>article:has(>.min-options)>.secretary-manager-assignment-actions{grid-row:4!important}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pilot-dashboard[data-ui-version="v2"] .ministry-project time{font-family:inherit}
+.min-mine:has(.min-later) .min-next{max-width:none}
+/* Criar ministério é raro: fica discreto ao lado de "Nova escala". */
+.pilot-dashboard[data-ui-version="v2"] .secretary-workspace.ministry-project .secretary-catalog-header .secretary-primary-action{display:inline-flex;align-items:center;gap:8px;width:auto;min-height:48px;padding:0 18px;border:0;border-radius:16px;background:color-mix(in srgb,var(--pilot-text) 8%,transparent);color:var(--pilot-text);font-size:15px;font-weight:650;box-shadow:none}

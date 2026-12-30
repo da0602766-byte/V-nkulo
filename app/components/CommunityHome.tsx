@@ -222,7 +222,8 @@ export default function CommunityHome({
   }
   useEffect(() => {
     if (!canPublish) return;
-    const open = () => {
+    const open = (event: Event) => {
+      event.preventDefault();
       setComposerIntent("text"); setComposerOpen(true);
       requestAnimationFrame(() => { composerTitleRef.current?.scrollIntoView({ block: "center" }); composerTitleRef.current?.focus({ preventScroll: true }); });
     };
