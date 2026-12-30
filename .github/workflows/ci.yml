@@ -2,10 +2,12 @@ name: CI
 
 on:
   push:
-    branches-ignore:
+    branches:
       - main
+      - hostinger-producao
+      - 'claude/**'
   pull_request:
-  workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
