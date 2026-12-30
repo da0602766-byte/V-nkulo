@@ -91,7 +91,9 @@ export default function PersonLevelEditor({ person, levels, highest, canGrantExc
   }
 
   return (
-    <form className="people-role-form hq-person" onSubmit={save}>
+    <form onSubmit={save}>
+      <div className="v-sheet-body hq-person">
+      <p className="hq-muted">{person.nome}. Os acessos vêm do nível escolhido.</p>
       {administrator && <p className="hq-note"><HierarchyIcon name="mod" size={20} /><span>{person.communityOwner ? "Responsável pela comunidade: tem todos os acessos. O nível muda só o destaque do nome." : "Administra a comunidade: tem todos os acessos, menos os assuntos pastorais. O nível muda só o destaque do nome."}</span></p>}
       <fieldset className="hq-picker">
         <legend>Nível</legend>
@@ -148,10 +150,11 @@ export default function PersonLevelEditor({ person, levels, highest, canGrantExc
         </details>
       )}
       {error && <p className="hq-error" role="alert">{error}</p>}
-      <div className="hq-actions">
-        <button type="button" className="hq-button" disabled={saving} onClick={onCancel}>Cancelar</button>
-        <button type="submit" className="hq-button primary" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</button>
       </div>
+      <footer className="v-sheet-foot">
+        <button type="button" className="v-btn" disabled={saving} onClick={onCancel}>Cancelar</button>
+        <button type="submit" className="v-btn act" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</button>
+      </footer>
     </form>
   );
 }

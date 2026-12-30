@@ -1,6 +1,8 @@
 /* Pedidos: pedir em quatro passos, acompanhar e cuidar da fila. */
 .rq,.v-sheet:has(.rq-body){--rq-ink:var(--pilot-text,#1b2430);--rq-mute:var(--pilot-muted,#5f6975);--rq-line:var(--pilot-line,#d6dbe0);--rq-bg:var(--pilot-surface,#fff);--rq-act:#6420e8;--rq-act-text:color-mix(in srgb,#6420e8 70%,var(--rq-ink));--rq-act-soft:color-mix(in srgb,#6420e8 10%,var(--rq-bg));--rq-soft:color-mix(in srgb,var(--rq-ink) 6%,var(--rq-bg));--rq-bad:#b3203a;--rq-bad-soft:color-mix(in srgb,#d02b45 12%,var(--rq-bg));--rq-ok:#0a6b48;--rq-ok-soft:color-mix(in srgb,#0fa36b 14%,var(--rq-bg));--rq-warn-soft:color-mix(in srgb,#e8a010 16%,var(--rq-bg));--rq-ease:cubic-bezier(.2,.9,.25,1)}
 :is(html[data-theme=dark],html[data-pilot-theme=escuro]) :is(.rq,.v-sheet:has(.rq-body)){--rq-act-text:#c8b0ff;--rq-act-soft:color-mix(in srgb,#8a4bff 22%,var(--rq-bg));--rq-bad:#ff9aab;--rq-ok:#7fe3b5}
+/* Sobre o fundo da página, o cinza suave precisa de um pouco mais de corpo que nas folhas. */
+.rq{--rq-soft:color-mix(in srgb,var(--rq-ink) 7.5%,transparent)}
 .requests-workspace.rq{display:block;min-width:0;max-width:1080px;color:var(--rq-ink)}
 .rq :is(h2,p,ul,ol),.rq-body :is(h3,h4,p,ul,ol){margin:0;padding:0;list-style:none}
 .rq button,.rq-body button{font:inherit;color:inherit;cursor:pointer}

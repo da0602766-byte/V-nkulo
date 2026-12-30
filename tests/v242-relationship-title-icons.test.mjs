@@ -7,7 +7,7 @@ const read = (path) => readFile(new URL(path, root), "utf8");
 
 test("título oficial usa categorias, contraste legível e remoção explícita", async () => {
   const [people, styles] = await Promise.all([
-    read("app/components/PeopleWorkspace.tsx"),
+    read("app/components/PersonRoleForm.tsx"),
     read("app/globals.css"),
   ]);
   assert.match(people, /const TITLE_CATEGORIES/);

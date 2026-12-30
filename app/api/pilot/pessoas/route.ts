@@ -7,7 +7,7 @@ import { notifyUser } from "../../../lib/pilot-notifications";
 import { recordPromotionNotice } from "../../../lib/recepcao";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission, type TenantContext } from "../../../lib/tenant";
-import { GOVERNED_PERMISSIONS, hierarchyLevel, parseAccessExceptions, serializeAccessExceptions } from "../../../lib/community-hierarchy.mjs";
+import { GOVERNED_PERMISSIONS, HIERARCHY_LEVELS, LEVEL_SQL, hierarchyLevel, parseAccessExceptions, serializeAccessExceptions } from "../../../lib/community-hierarchy.mjs";
 import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
 import { highestAssignableLevel, levelChangeProblem, outranks, parseHierarchyUpdate, roleForLevel } from "../../../lib/hierarchy-people";
 
@@ -132,6 +132,9 @@ export async function GET(request: Request) {
   const requestedTab = address.searchParams.get("aba");
   const participation = address.searchParams.get("vinculo") || "";
   if (!["", "sem-ministerio", "com-escala", "sem-titulo"].includes(participation)) return Response.json({ error: "Filtro de acompanhamento inválido." }, { status: 400 });
+  const requestedLevel = address.searchParams.get("nivel") || "";
+  if (requestedLevel && !/^[0-5]$/.test(requestedLevel)) return Response.json({ error: "Nível inválido." }, { status: 400 });
+  const levelFilter = requestedLevel ? Number(requestedLevel) : -1;
   const officialsOnly = requestedTab === "todos" ? -1 : requestedTab === "oficiais" ? 1 : 0;
   const cursor = decodePeopleCursor(address.searchParams.get("cursor"));
   const requestedSize = Number(address.searchParams.get("limite") || 0);
@@ -155,6 +158,7 @@ export async function GET(request: Request) {
            AND (? <> 'com-escala' OR EXISTS (SELECT 1 FROM escala_designacoes d JOIN escalas_ministerio s ON s.id=d.escala_id AND s.comunidade_id=d.comunidade_id WHERE d.usuario_id=u.id AND d.comunidade_id=uc.comunidade_id AND d.ativo=1 AND d.status IN ('CONFIRMADA','PENDENTE') AND s.status IN ('PUBLICADA','AGUARDANDO_CHECKLIST') AND datetime(s.termina_em)>=datetime('now')))
            AND (? <> 'sem-titulo' OR (oc.id IS NOT NULL AND COALESCE(oc.titulo,'')=''))
            AND (? = -1 OR (CASE WHEN oc.id IS NULL THEN 0 ELSE 1 END) = ?)
+           ${levelFilter < 0 ? "" : `AND ${LEVEL_SQL} = ?`}
            AND (
              ? = ''
              OR u.nome LIKE ?
@@ -201,6 +205,7 @@ export async function GET(request: Request) {
         participation, participation, participation,
         officialsOnly,
         officialsOnly,
+        ...(levelFilter < 0 ? [] : [levelFilter]),
         search,
         searchTerm,
         searchTerm,
@@ -217,7 +222,7 @@ export async function GET(request: Request) {
     // devolvidas.
     db
       .prepare(
-        `SELECT
+        `SELECT ${LEVEL_SQL} AS nivel, COUNT(*) AS total,
           SUM(CASE WHEN oc.id IS NULL THEN 1 ELSE 0 END) AS membros,
           SUM(CASE WHEN oc.id IS NULL THEN 0 ELSE 1 END) AS oficiais,
           SUM(CASE WHEN oc.id IS NOT NULL AND COALESCE(oc.titulo, '') = ''
@@ -226,12 +231,15 @@ export async function GET(request: Request) {
          JOIN usuarios u ON u.id = uc.usuario_id
          LEFT JOIN oficiais_comunidade oc
            ON oc.usuario_comunidade_id = uc.id
-         WHERE uc.comunidade_id = ? AND u.ativo = 1 AND uc.status = 'ATIVO'`,
+         WHERE uc.comunidade_id = ? AND u.ativo = 1 AND uc.status = 'ATIVO'
+         GROUP BY 1`,
       )
       .bind(access.context.comunidadeId)
-      .first<{ membros: number; oficiais: number; oficiais_sem_titulo: number }>(),
+      .all<{ nivel: number; total: number; membros: number; oficiais: number; oficiais_sem_titulo: number }>(),
   ]);
 
+  const sumOf = (key: "membros" | "oficiais" | "oficiais_sem_titulo") =>
+    totals.results.reduce((sum, row) => sum + Number(row[key] || 0), 0);
   const hasMore = rows.results.length > pageSize;
   const people = hasMore ? rows.results.slice(0, pageSize) : rows.results;
   const last = people[people.length - 1];
@@ -259,12 +267,15 @@ export async function GET(request: Request) {
       })),
       nextCursor,
       counts: {
-        membros: Number(totals?.membros || 0),
-        oficiais: Number(totals?.oficiais || 0),
-        oficiaisSemTitulo: Number(totals?.oficiais_sem_titulo || 0),
+        membros: sumOf("membros"),
+        oficiais: sumOf("oficiais"),
+        oficiaisSemTitulo: sumOf("oficiais_sem_titulo"),
+        // Quantas pessoas há em cada nível, de Membro a Bispo.
+        niveis: HIERARCHY_LEVELS.map((_, level) => Number(totals.results.find((row) => Number(row.nivel) === level)?.total || 0)),
       },
       canViewPeople: true,
       canManage: access.context.permissions.includes("officials.manage"),
+      canInvite: access.context.permissions.includes("invites.manage"),
       canGrantExceptions: Boolean(access.context.hierarchy) && (access.context.isCommunityOwner || access.context.isOwner),
       canDefineHierarchy: access.context.isCommunityOwner || access.context.isOwner,
       hierarchy: levels,

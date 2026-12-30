@@ -146,7 +146,8 @@ export function hierarchyModel(levels) {
 // Só entram constantes deste arquivo; `uc` é o vínculo da pessoa na comunidade.
 const TITLE_SQL = "(SELECT hq_o.titulo FROM oficiais_comunidade hq_o WHERE hq_o.usuario_comunidade_id = uc.id)";
 const EXCEPTIONS_SQL = "(SELECT hq_e.permissoes FROM oficiais_comunidade hq_e WHERE hq_e.usuario_comunidade_id = uc.id)";
-const LEVEL_SQL = `MAX(CASE ${TITLE_SQL} ${HIERARCHY_LEVELS.flatMap((level, index) =>
+/** Nível em SQL, igual a `hierarchyLevel`. Precisa do vínculo com o apelido `uc`. */
+export const LEVEL_SQL = `MAX(CASE ${TITLE_SQL} ${HIERARCHY_LEVELS.flatMap((level, index) =>
   level.titles.map((title) => `WHEN '${title}' THEN ${index}`)).join(" ")} ELSE 0 END,
   CASE WHEN uc.papel = 'PASTOR' THEN 4 ELSE 0 END)`;
 

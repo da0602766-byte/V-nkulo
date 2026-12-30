@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import SafeImage from "./SafeImage";
-import { HIERARCHY_ACCESS } from "../lib/community-hierarchy.mjs";
+import { useEffect, useState, type ReactNode } from "react";
+import AppIcon from "./AppIcon";
+import HierarchyTag from "./HierarchyTag";
+import PersonAvatar from "./PersonAvatar";
+import Sheet from "./Sheet";
+import { whatsappHref } from "./cells/format";
+import { HIERARCHY_ACCESS, HIERARCHY_KEYS, accessForLevel, parseAccessExceptions } from "../lib/community-hierarchy.mjs";
+import { PERMISSION_LABELS, personLevel, roleLabel, type Person } from "../lib/people-look";
+import { requestTime } from "../lib/request-look";
 
 type Ministry = { id: number; ministerio_id: number; nome: string; funcao: string; papel: string; dias_disponiveis: string; periodo_preferido: string; limite_escalas: number; equipes: string | null };
 type Schedule = { id: number; escala_id: number; ministerio_id: number; titulo: string; inicia_em: string; termina_em: string; local: string; escala_status: string; status: string; funcao: string; ministerio: string; futura: number };
@@ -15,83 +21,105 @@ type RecordData = {
   canViewSchedules: boolean; canViewAvailability: boolean; canViewChecklist: boolean; canViewMinistries: boolean; canViewCells: boolean;
   error?: string;
 };
-const DAYS: Record<string, string> = { DOM: "Domingo", SEG: "Segunda", TER: "Terça", QUA: "Quarta", QUI: "Quinta", SEX: "Sexta", SAB: "Sábado" };
-const LABELS: Record<string, string> = { PENDENTE: "Pendente", CONFIRMADA: "Confirmada", INDISPONIVEL: "Indisponível", AUSENTE: "Ausência registrada", FEITO: "Concluído", NAO_FEITO: "Não concluído", ATIVO: "Ativo", MEMBRO: "Membro", LIDER: "Líder", PASTOR: "Pastor", ADMIN_COMUNIDADE: "Administrador", SUPERADMIN: "Proprietário", RASCUNHO: "Rascunho", AGENDADA: "Agendada", PUBLICADA: "Publicada", AGUARDANDO_CHECKLIST: "Aguardando checklist", ENCERRADA: "Encerrada", MANHA: "Manhã", TARDE: "Tarde", NOITE: "Noite", FLEXIVEL: "Flexível" };
+const DAYS = [["DOM", "D", "Domingo"], ["SEG", "S", "Segunda"], ["TER", "T", "Terça"], ["QUA", "Q", "Quarta"], ["QUI", "Q", "Quinta"], ["SEX", "S", "Sexta"], ["SAB", "S", "Sábado"]] as const;
+const LABELS: Record<string, string> = { PENDENTE: "Pendente", CONFIRMADA: "Confirmada", INDISPONIVEL: "Indisponível", AUSENTE: "Ausência registrada", FEITO: "Concluído", NAO_FEITO: "Não concluído", ATIVO: "Ativo", MEMBRO: "Membro", VOLUNTARIO: "Voluntário", COORDENADOR: "Coordenação", LIDER: "Líder", PASTOR: "Pastor", ADMIN_COMUNIDADE: "Administrador", SUPERADMIN: "Proprietário", RASCUNHO: "Rascunho", AGENDADA: "Agendada", PUBLICADA: "Publicada", AGUARDANDO_CHECKLIST: "Aguardando checklist", ENCERRADA: "Encerrada", MANHA: "Manhã", TARDE: "Tarde", NOITE: "Noite", FLEXIVEL: "Flexível" };
+const TABS = [["perfil", "Perfil"], ["disponibilidade", "Quando pode"], ["escalas", "Escalas"], ["checklist", "Tarefas"]] as const;
+type Tab = typeof TABS[number][0];
+
 function date(value: string | null | undefined, withTime = false) {
   if (!value) return "Não informado";
-  const parsed = new Date(value.length === 10 ? `${value}T12:00:00` : value.replace(" ", "T"));
+  const parsed = value.length === 10 ? new Date(`${value}T12:00:00`) : requestTime(value);
   if (Number.isNaN(parsed.getTime())) return "Não informado";
   return new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", ...(withTime ? { timeStyle: "short" as const } : {}) }).format(parsed);
 }
-function days(value: string) {
-  try { const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) && parsed.length ? parsed.map((item) => DAYS[String(item)] || String(item)).join(", ") : "Dias não informados"; }
-  catch { return "Dias não informados"; }
+function availableDays(value: string) {
+  try { const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) ? parsed.map(String) : []; }
+  catch { return []; }
+}
+const access = HIERARCHY_ACCESS as Record<string, { label: string } | undefined>;
+
+/** O que a pessoa consegue fazer hoje, pela mesma conta que o servidor faz. */
+function abilities(person: Pick<Person, "titulo_oficial" | "papel" | "permissoes">, owner: boolean, levels: Record<string, number> | null) {
+  if (!levels) return person.permissoes.split(",").filter((item) => item && !item.startsWith("hq:")).map((item) => PERMISSION_LABELS[item] || item);
+  const exceptions = parseAccessExceptions(person.permissoes);
+  const keys = owner ? [...HIERARCHY_KEYS]
+    : ["ADMIN_COMUNIDADE", "SUPERADMIN"].includes(person.papel) ? HIERARCHY_KEYS.filter((key) => key !== "pas" || exceptions.includes(key))
+    : accessForLevel(levels, personLevel(person), exceptions);
+  return keys.map((key: string) => access[key]?.label || key);
 }
 
-// "hq:" marca um acesso da hierarquia liberado só para esta pessoa.
-function permissionLabel(item: string, labels: Record<string, string>) {
-  if (!item.startsWith("hq:")) return labels[item] || item;
-  return (HIERARCHY_ACCESS as Record<string, { label: string } | undefined>)[item.slice(3)]?.label || "Acesso individual";
-}
+const Facts = ({ items }: { items: Array<[string, ReactNode]> }) => <dl className="pp-facts">{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+const Empty = ({ children }: { children: ReactNode }) => <p className="pp-mute">{children}</p>;
 
-type PersonRecordProps = { membershipId: number; name: string; onClose: () => void; permissionLabels: Record<string, string> };
-export default function PersonRecord(props: PersonRecordProps) {
-  return <PersonRecordContent key={props.membershipId} {...props} />;
-}
-function PersonRecordContent({ membershipId, name, onClose, permissionLabels }: PersonRecordProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
+export default function PersonRecord({ person: row, levels, self, editLabel, onClose, onMessage, onEdit, onRemove }: {
+  person: Person; levels: Record<string, number> | null; self: boolean; editLabel: string;
+  onClose: () => void; onMessage: () => void; onEdit: () => void; onRemove: () => void;
+}) {
   const [data, setData] = useState<RecordData | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [tab, setTab] = useState<"perfil" | "disponibilidade" | "escalas" | "checklist">("perfil");
-  useEffect(() => {
-    const element = dialog.current;
-    const trigger = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    element?.showModal();
-    document.body.style.overflow = "hidden";
-    return () => { element?.close(); document.body.style.overflow = overflow; trigger?.focus(); };
-  }, []);
+  const [tab, setTab] = useState<Tab>("perfil");
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/pilot/pessoas/${membershipId}/ficha`, { cache: "no-store", signal: controller.signal })
+    void fetch(`/api/pilot/pessoas/${row.membership_id}/ficha`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => { const result = await response.json() as RecordData; if (!response.ok) throw new Error(result.error || "Não foi possível carregar a ficha."); return result; })
-      .then(result => { if (!controller.signal.aborted) setData(result); }).catch((issue: Error) => { if (!controller.signal.aborted) setError(issue.message); });
+      .then((result) => { if (!controller.signal.aborted) setData(result); }).catch((issue: Error) => { if (!controller.signal.aborted) setError(issue.message); });
     return () => controller.abort();
-  }, [membershipId, revision]);
+  }, [row.membership_id, revision]);
   const person = data?.person;
   const stats = data?.participation;
   const rate = stats?.total ? Math.round(Number(stats.confirmadas) / Number(stats.total) * 100) : null;
-  const upcoming = data?.schedules.filter(item => item.futura && ["PENDENTE", "CONFIRMADA"].includes(item.status) && ["PUBLICADA", "AGUARDANDO_CHECKLIST"].includes(item.escala_status)) || [];
-  return <dialog ref={dialog} className="person-record" aria-labelledby="person-record-title" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === event.currentTarget) { const box = event.currentTarget.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose(); } }}>
-    <header className="person-record-header">
-      <span className="person-record-avatar">{person?.foto_perfil ? <SafeImage src={person.foto_perfil} alt="" fallbackName={name} fallbackKind="avatar" /> : name.split(/\s+/).slice(0,2).map(part => part[0]).join("")}</span>
-      <div><small>FICHA DA PESSOA</small><h2 id="person-record-title">{name}</h2><p>{person ? `${person.titulo_oficial || LABELS[person.papel] || person.papel} · ${LABELS[person.status] || person.status}` : "Informações da comunidade"}</p></div>
-      <button type="button" className="record-close" aria-label="Fechar ficha" onClick={onClose}>×</button>
-    </header>
-    <nav className="person-record-tabs" aria-label="Seções da ficha">{([['perfil','Perfil e vínculos'],['disponibilidade','Disponibilidade'],['escalas','Participação'],['checklist','Checklist']] as const).map(([key,label]) => <button type="button" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</nav>
-    <div className="person-record-content" aria-busy={!data && !error}>
-      {error ? <div className="record-empty" role="alert"><p>{error}</p><button type="button" onClick={() => { setData(null); setError(""); setRevision(value => value + 1); }}>Tentar novamente</button></div> : !data || !person ? <p role="status">Carregando ficha…</p> : <>
+  const upcoming = data?.schedules.filter((item) => item.futura && ["PENDENTE", "CONFIRMADA"].includes(item.status) && ["PUBLICADA", "AGUARDANDO_CHECKLIST"].includes(item.escala_status)) || [];
+  const can = person ? abilities({ titulo_oficial: person.titulo_oficial, papel: person.papel, permissoes: person.permissoes }, Boolean(row.communityOwner), levels) : [];
+  const phone = person?.telefone || row.telefone || "";
+  const whatsapp = whatsappHref(phone);
+
+  return <Sheet title="Ficha" wide onClose={onClose}>
+    <div className="v-sheet-body rq-body pp-record" aria-busy={!data && !error}>
+      <header className="pp-hero">
+        <PersonAvatar person={{ ...row, foto_perfil: person?.foto_perfil ?? row.foto_perfil }} size={92} />
+        <h3>{row.nome}</h3>
+        <p>{row.titulo_oficial ? <HierarchyTag title={row.titulo_oficial} /> : <span>{roleLabel(row.papel)}</span>}{row.titulo_oficial && row.papel !== "MEMBRO" && <span>{roleLabel(row.papel)}</span>}</p>
+      </header>
+      <div className="pp-actions">
+        {!self && <button type="button" onClick={onMessage}><AppIcon name="chat" size={22} />Mensagem</button>}
+        {!self && whatsapp && <a href={whatsapp} target="_blank" rel="noopener noreferrer" title="Abre outro aplicativo e mostra seu número"><AppIcon name="send" size={22} />WhatsApp</a>}
+        {!self && phone && <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}><AppIcon name="phone" size={22} />Ligar</a>}
+        {row.canEditHierarchy && <button type="button" onClick={onEdit}><AppIcon name="star" size={22} />{editLabel}</button>}
+      </div>
+      <nav className="rq-chips pp-tabs" aria-label="Seções da ficha">{TABS.map(([key, label]) => <button type="button" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</nav>
+
+      {error ? <div className="v-note bad rq-fail" role="alert"><AppIcon name="alert" size={20} /><span>{error}</span><button type="button" onClick={() => { setData(null); setError(""); setRevision((value) => value + 1); }}>Tentar novamente</button></div>
+        : !data || !person ? <div className="rq-readers" role="status" aria-label="Carregando ficha">{[0, 1, 2].map((item) => <span key={item} className="rq-ghost" />)}</div> : <div key={tab} className="pp-pane">
         {tab === "perfil" && <>
-          <section className="record-section"><h3>Informações pessoais</h3><dl className="record-fields"><div><dt>E-mail</dt><dd>{person.email}</dd></div><div><dt>Telefone</dt><dd>{person.telefone || "Não informado"}</dd></div><div><dt>Data de nascimento</dt><dd>{date(person.data_nascimento)}</dd></div><div><dt>Vínculo com a comunidade</dt><dd>{date(person.vinculado_em)}</dd></div><div className="record-field-wide"><dt>Endereço</dt><dd>{person.endereco || "Não informado"}</dd></div><div><dt>Função</dt><dd>{LABELS[person.papel] || person.papel}</dd></div><div><dt>Título oficial</dt><dd>{person.titulo_oficial || "Não possui"}</dd></div></dl></section>
-          <section className="record-section"><h3>Ministérios e equipes <span>{data.ministries.length}</span></h3>{!data.canViewMinistries ? <p>Seu perfil não permite consultar ministérios.</p> : !data.ministries.length ? <p>Nenhum vínculo ativo com ministérios.</p> : data.ministries.map(item => <article className="record-ministry" key={item.id}><div><strong>{item.nome}</strong><span>{item.funcao} · {LABELS[item.papel] || item.papel}</span><small>Equipe: {item.equipes || "Não vinculada"}</small></div><a href={`/painel?view=ministerios&ministry=${item.ministerio_id}`}>Ver ministério</a></article>)}</section>
-          <section className="record-section"><h3>Células</h3><p>{data.canViewCells ? data.cells.map(item => item.nome).join(" · ") || "Nenhuma célula vinculada nesta comunidade." : "Seu perfil não permite consultar células."}</p></section>
-          <section className="record-section"><h3>Permissões adicionais</h3><div className="record-tags">{person.permissoes.split(",").filter(Boolean).map(item => <span key={item}>{permissionLabel(item, permissionLabels)}</span>)}</div>{!person.permissoes && <p>Sem permissões adicionais. O acesso segue a função na comunidade.</p>}</section>
+          <section><Facts items={[["E-mail", person.email], ["Telefone", person.telefone || "Não informado"], ["Data de nascimento", date(person.data_nascimento)], ["Endereço", person.endereco || "Não informado"], ["Na comunidade desde", date(person.vinculado_em)], ["Situação", LABELS[person.status] || person.status]]} /></section>
+          <section><h3>Ministérios e equipes</h3>{!data.canViewMinistries ? <Empty>Seu perfil não permite consultar ministérios.</Empty> : !data.ministries.length ? <Empty>Ainda não serve em um ministério.</Empty>
+            : <ul className="pp-items">{data.ministries.map((item) => <li key={item.id}><a href={`/painel?view=ministerios&ministry=${item.ministerio_id}`}><span><b>{item.nome}</b><small>{item.funcao} · {LABELS[item.papel] || item.papel}{item.equipes ? ` · ${item.equipes}` : ""}</small></span><AppIcon name="next" size={18} /></a></li>)}</ul>}</section>
+          <section><h3>Células</h3>{!data.canViewCells ? <Empty>Seu perfil não permite consultar células.</Empty> : data.cells.length ? <p className="rq-tags">{data.cells.map((item) => <span key={item.id}>{item.nome}</span>)}</p> : <Empty>Ainda não participa de uma célula.</Empty>}</section>
+          <section><h3>{levels ? "O que pode fazer" : "Permissões adicionais"}</h3>{can.length ? <p className="rq-tags">{can.map((label) => <span key={label}>{label}</span>)}</p> : <Empty>{levels ? "Só o que todo membro faz." : "Nenhuma. O acesso segue a função na comunidade."}</Empty>}</section>
+          {row.canRemove && <button type="button" className="v-btn rq-trash" onClick={onRemove}><AppIcon name="trash" size={19} />Remover da comunidade</button>}
         </>}
         {tab === "disponibilidade" && <>
-          <section className="record-section"><h3>Dias e períodos para servir</h3>{!data.canViewMinistries ? <p>Seu perfil não permite consultar ministérios.</p> : !data.ministries.length ? <p>A disponibilidade ainda não foi informada em um ministério.</p> : data.ministries.map(item => <article className="record-availability" key={item.id}><strong>{item.nome}</strong><dl className="record-fields"><div><dt>Dias disponíveis</dt><dd>{days(item.dias_disponiveis)}</dd></div><div><dt>Período preferido</dt><dd>{LABELS[item.periodo_preferido] || item.periodo_preferido}</dd></div><div><dt>Limite mensal de escalas</dt><dd>{item.limite_escalas}</dd></div></dl></article>)}</section>
-          <section className="record-section"><h3>Bloqueios de dias e horários</h3>{!data.canViewAvailability ? <p>Os bloqueios são visíveis para a própria pessoa e gestores de escalas.</p> : !data.unavailable.length ? <p>Nenhum bloqueio futuro registrado.</p> : data.unavailable.map(item => <article className="record-busy" key={item.id}><strong>{date(item.data_inicio)} — {date(item.data_fim)}</strong><span>{item.todo_dia ? "Dia inteiro" : `${item.hora_inicio || "—"} às ${item.hora_fim || "—"}`}</span></article>)}</section>
-          <section className="record-section"><h3>Horários ocupados por escalas</h3>{!data.canViewSchedules ? <p>Seu perfil não permite consultar escalas.</p> : upcoming.length ? upcoming.map(item => <article className="record-busy" key={item.id}><div><strong>{item.titulo}</strong><span>{date(item.inicia_em, true)} — {date(item.termina_em, true)}</span><small>{item.ministerio} · {item.status === "PENDENTE" ? "Aguardando resposta" : "Confirmada"}</small></div></article>) : <p>Nenhuma escala futura reservada.</p>}</section>
+          <section><h3>Dias para servir</h3>{!data.canViewMinistries ? <Empty>Seu perfil não permite consultar ministérios.</Empty> : !data.ministries.length ? <Empty>A pessoa ainda não informou os dias em um ministério.</Empty> : data.ministries.map((item) => { const days = availableDays(item.dias_disponiveis); return <div className="pp-avail" key={item.id}>
+            <b>{item.nome}</b>
+            <ul className="pp-week">{DAYS.map(([key, letter, name]) => <li key={key} className={days.includes(key) ? "on" : ""}><span aria-hidden="true">{letter}</span><span className="rq-hidden">{name}: {days.includes(key) ? "pode" : "não informado"}</span></li>)}</ul>
+            <small>{LABELS[item.periodo_preferido] || item.periodo_preferido} · até {item.limite_escalas} {Number(item.limite_escalas) === 1 ? "escala" : "escalas"} por mês</small></div>; })}</section>
+          <section><h3>Bloqueios</h3>{!data.canViewAvailability ? <Empty>Só a própria pessoa e quem monta escalas veem os bloqueios.</Empty> : !data.unavailable.length ? <Empty>Nenhum bloqueio futuro.</Empty>
+            : <ul className="pp-items">{data.unavailable.map((item) => <li key={item.id}><span><b>{date(item.data_inicio)}{item.data_fim !== item.data_inicio && ` a ${date(item.data_fim)}`}</b><small>{item.todo_dia ? "Dia inteiro" : `${item.hora_inicio || "—"} às ${item.hora_fim || "—"}`}</small></span></li>)}</ul>}</section>
+          <section><h3>Já reservado em escalas</h3>{!data.canViewSchedules ? <Empty>Seu perfil não permite consultar escalas.</Empty> : !upcoming.length ? <Empty>Nenhuma escala futura.</Empty>
+            : <ul className="pp-items">{upcoming.map((item) => <li key={item.id}><span><b>{item.titulo}</b><small>{date(item.inicia_em, true)} · {item.ministerio} · {item.status === "PENDENTE" ? "Aguardando resposta" : "Confirmada"}</small></span></li>)}</ul>}</section>
         </>}
-        {tab === "escalas" && <>
-          {!data.canViewSchedules ? <p>Seu perfil não permite consultar escalas.</p> : <>
-            <div className="record-stats"><article><small>Próximas escalas</small><strong>{stats?.proximas || 0}</strong></article><article><small>Confirmações</small><strong>{stats?.confirmadas || 0}</strong></article><article><small>Pendentes</small><strong>{stats?.pendentes || 0}</strong></article><article><small>Taxa de confirmação</small><strong>{rate === null ? "—" : `${rate}%`}</strong></article></div>
-            <section className="record-section"><h3>Participação nas escalas</h3><p>{stats?.total ? `${stats.total} designações · ${stats.indisponiveis || 0} indisponibilidades · ${stats.ausencias || 0} ausências registradas` : "Sem histórico de participação."}</p><p className="record-note">A taxa considera as respostas às designações publicadas. Uma confirmação não comprova presença.</p>{rate !== null && <progress value={rate} max={100} aria-label="Taxa de confirmação" />}</section>
-            <section className="record-section"><h3>Agenda e histórico <span>Até 50 designações</span></h3>{data.schedules.map(item => <article className="record-schedule" key={item.id}><div><strong>{item.titulo}</strong><span>{item.ministerio} · {item.funcao}</span><small>{date(item.inicia_em, true)} · {item.local || "Local não informado"}</small></div><div><span className={`record-status is-${item.status.toLowerCase()}`}>{LABELS[item.status] || item.status}</span><small>{LABELS[item.escala_status] || item.escala_status}</small><a href={`/painel?view=ministerios&ministry=${item.ministerio_id}&schedule=${item.escala_id}`}>Ver escala</a></div></article>)}{!data.schedules.length && <p>Nenhuma designação cadastrada.</p>}</section>
-          </>}
-        </>}
-        {tab === "checklist" && <section className="record-section"><h3>Responsabilidades individuais</h3>{!data.canViewChecklist ? <p>Seu perfil não permite consultar os checklists desta pessoa.</p> : <><p>{data.checklist.filter(item => item.status === "FEITO").length} concluídas de {data.checklist.length} tarefas exibidas.</p><p className="record-note">Últimas 50 tarefas vinculadas à pessoa ou às suas substituições.</p>{data.checklist.map(item => <article className="record-checklist" key={`${item.origem}-${item.id}`}><span aria-hidden="true">{item.status === "FEITO" ? "✓" : "○"}</span><div><strong>{item.tarefa}</strong><small>{item.escala} · {item.origem === "DIACONIA" ? "Diaconia" : "Ministério"}</small></div><span className={`record-status is-${item.status.toLowerCase()}`}>{LABELS[item.status] || item.status}</span></article>)}{!data.checklist.length && <p>Nenhuma responsabilidade individual cadastrada.</p>}<a href="/painel?view=ministerios&tab=escalas">Abrir escalas e checklists</a></>}</section>}
-      </>}
+        {tab === "escalas" && (!data.canViewSchedules ? <Empty>Seu perfil não permite consultar escalas.</Empty> : <>
+          <div className="pp-stats"><div><b>{stats?.proximas || 0}</b><span>Próximas</span></div><div><b>{stats?.confirmadas || 0}</b><span>Confirmadas</span></div><div><b>{stats?.pendentes || 0}</b><span>Sem resposta</span></div><div><b>{rate === null ? "—" : `${rate}%`}</b><span>Confirma</span></div></div>
+          <p className="pp-mute">{stats?.total ? `${stats.total} designações, ${stats.indisponiveis || 0} indisponibilidades e ${stats.ausencias || 0} ausências. Confirmar não comprova presença.` : "Ainda não foi escalada."}</p>
+          {data.schedules.length > 0 && <section><h3>Agenda e histórico</h3><ul className="pp-items">{data.schedules.map((item) => <li key={item.id}><a href={`/painel?view=ministerios&ministry=${item.ministerio_id}&schedule=${item.escala_id}`}><span><b>{item.titulo}</b><small>{date(item.inicia_em, true)} · {item.ministerio}, {item.funcao}{item.local ? ` · ${item.local}` : ""}{item.escala_status !== "PUBLICADA" ? ` · ${LABELS[item.escala_status] || item.escala_status}` : ""}</small></span><em className={`is-${item.status.toLowerCase()}`}>{LABELS[item.status] || item.status}</em></a></li>)}</ul></section>}
+        </>)}
+        {tab === "checklist" && (!data.canViewChecklist ? <Empty>Seu perfil não permite consultar as tarefas desta pessoa.</Empty> : <>
+          <p className="pp-mute">{data.checklist.length ? `${data.checklist.filter((item) => item.status === "FEITO").length} de ${data.checklist.length} concluídas, entre as últimas 50.` : "Nenhuma tarefa individual."}</p>
+          {data.checklist.length > 0 && <ul className="pp-items">{data.checklist.map((item) => <li key={`${item.origem}-${item.id}`}><i className={item.status === "FEITO" ? "done" : ""}><AppIcon name="check" size={16} /></i><span><b>{item.tarefa}</b><small>{item.escala} · {item.origem === "DIACONIA" ? "Diaconia" : "Ministério"}{item.status === "NAO_FEITO" ? " · Não concluído" : ""}</small></span></li>)}</ul>}
+          <a className="v-btn" href="/painel?view=ministerios&tab=escalas">Abrir escalas e checklists</a>
+        </>)}
+      </div>}
     </div>
-  </dialog>;
+  </Sheet>;
 }

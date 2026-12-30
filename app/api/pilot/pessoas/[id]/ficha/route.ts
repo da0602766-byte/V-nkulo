@@ -19,7 +19,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     CASE WHEN oc.id IS NULL THEN 0 ELSE 1 END AS oficial
     FROM usuario_comunidades uc JOIN usuarios u ON u.id = uc.usuario_id
     LEFT JOIN oficiais_comunidade oc ON oc.usuario_comunidade_id = uc.id
-    WHERE uc.id = ? AND uc.comunidade_id = ? AND u.ativo = 1 LIMIT 1`)
+    WHERE uc.id = ? AND uc.comunidade_id = ? AND u.ativo = 1 AND uc.status = 'ATIVO' LIMIT 1`)
     .bind(id, communityId).first<{ usuario_id: number } & Record<string, unknown>>();
   if (!person) return Response.json({ error: "Pessoa não encontrada nesta comunidade." }, { status: 404 });
   const userId = person.usuario_id;

@@ -49,7 +49,7 @@ test("gestão, visitantes, notificações e mensagens seguem o novo layout", () 
   const styles = read("app/globals.css");
   const visitors = read("app/components/visitors/VisitorApp.tsx");
   const dashboard = read("app/components/PilotDashboard.tsx");
-  const people = read("app/components/PeopleWorkspace.tsx");
+  const people = read("app/components/PersonRoleForm.tsx");
   assert.match(styles, /scrollbar-width:none/);
   assert.match(styles, /community-central-workspace/);
   assert.match(visitors, /Revise as colunas, as categorias e as datas antes de salvar/);

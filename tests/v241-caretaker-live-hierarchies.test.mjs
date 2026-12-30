@@ -21,7 +21,7 @@ test("atendimentos recarregam em segundo plano sem perder os filtros ativos", as
 
 test("hierarquias novas são modelos de permissões existentes e continuam validadas no servidor", async () => {
   const [workspace, validation] = await Promise.all([
-    read("app/components/PeopleWorkspace.tsx"),
+    read("app/components/PersonRoleForm.tsx"),
     read("app/lib/people-validation.ts"),
   ]);
   for (const title of ["COORDENADOR DE MINISTÉRIO", "SUPERVISOR DE CÉLULAS", "GESTOR DE CUIDADO"]) {

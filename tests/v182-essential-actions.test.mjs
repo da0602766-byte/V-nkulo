@@ -22,7 +22,7 @@ test("requests start with a guided shortcut that opens the existing form", async
 });
 
 test("protected removal explains blockers and owner removal releases commitments", async () => {
-  const people = await read("app/components/PeopleWorkspace.tsx");
+  const people = await read("app/components/PersonRemoval.tsx");
   const api = await read("app/api/pilot/pessoas/route.ts");
   assert.match(people, /people-removal-guidance/);
   assert.match(people, /Ir para o local/);

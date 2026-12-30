@@ -8,6 +8,7 @@ const memberPortal = await readFile(new URL("../app/components/parking/ParkingMe
 const format = await readFile(new URL("../app/components/parking/format.ts", import.meta.url), "utf8");
 const availability = await readFile(new URL("../app/api/pilot/estacionamento/disponibilidade/route.ts", import.meta.url), "utf8");
 const people = await readFile(new URL("../app/components/PeopleWorkspace.tsx", import.meta.url), "utf8");
+const removal = await readFile(new URL("../app/components/PersonRemoval.tsx", import.meta.url), "utf8");
 const styles = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 
 // Runtime persistence/concurrency coverage lives in parking-scene.test.mjs;
@@ -37,9 +38,8 @@ test("parking selection remains reachable while reservations are gated", () => {
 });
 
 test("person removal is readable, guarded and updates the list without refetching it", () => {
-  assert.match(people, /removeConfirmation !== "REMOVER"/);
-  assert.match(people, /Remover da comunidade/);
+  assert.match(removal, /removeConfirmation !== "REMOVER"/);
+  assert.match(removal, /Remover da comunidade/);
   assert.match(people, /people: current\.people\.filter/);
-  assert.match(styles, /\.people-modal-actions\s*\{[^}]*display:flex/s);
   assert.match(styles, /\.people-role-form>label\s*\{[^}]*display:grid/s);
 });
