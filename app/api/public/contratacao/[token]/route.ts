@@ -22,6 +22,8 @@ export async function POST(request:Request,context:Context) {
   if(!cpf||await privateHash('cpf',cpf)!==row.cpf_hash||!/^\S+@\S+\.\S+$/.test(email)||email.length>180||validatePassword(senha)||senha.length>256||nome.length<3||nome.length>120||cidade.length<2||cidade.length>120||body?.aceite!==true) return Response.json({error:'Revise os dados, informe o CPF da solicitação e aceite as condições.'},{status:400});
   const hierarchy=body.hierarquia===undefined?null:parseHierarchyLevels(body.hierarquia);
   if(body.hierarquia!==undefined&&!hierarchy) return Response.json({error:'Revise a hierarquia: acessos com dados de pessoas começam em Aspirante.'},{status:400});
+  const nivel=body.nivel===undefined?0:Number(body.nivel);
+  if(!Number.isInteger(nivel)||nivel<0||nivel>5) return Response.json({error:'Escolha sua hierarquia na comunidade.'},{status:400});
   const plan=(await requestPlans(row)).find(p=>p.id===body.planoId);
   if(!plan||plan.versao!==body.versao) return Response.json({error:'As condições do plano mudaram. Recarregue e revise antes de contratar.'},{status:409});
   const db=getD1();
@@ -38,7 +40,7 @@ export async function POST(request:Request,context:Context) {
       AND EXISTS(SELECT 1 FROM planos_plataforma WHERE id=? AND ativo=1 AND contratavel=1 AND (personalizado=1 OR versao=?))`).bind(claim,row.link_id,row.id,plan.id,plan.versao),
     db.prepare(`UPDATE solicitacoes_log1 SET status='CONTRATADA',plano_id=?,contrato=?,email=?,senha_hash=?,senha_salt=?,usuario_id=?,comunidade_nome=?,comunidade_cidade=?,atualizado_em=CURRENT_TIMESTAMP
       WHERE id=? AND status='LINK_GERADO' AND EXISTS(SELECT 1 FROM links_contratacao WHERE id=? AND uso_chave=?)`)
-      .bind(plan.id,JSON.stringify(hierarchy?{...plan,hierarquia:hierarchy}:plan),email,password?.hash||null,password?.salt||null,existing?.id||null,nome,cidade,row.id,row.link_id,claim),
+      .bind(plan.id,JSON.stringify({...plan,...(hierarchy?{hierarquia:hierarchy}:{}),...(nivel?{nivel}:{})}),email,password?.hash||null,password?.salt||null,existing?.id||null,nome,cidade,row.id,row.link_id,claim),
     db.prepare(`INSERT INTO auditoria_piloto(evento,resultado,metadados) SELECT 'CONTRATACAO_SOLICITADA','SUCESSO',? WHERE EXISTS(SELECT 1 FROM links_contratacao WHERE id=? AND uso_chave=?)`)
       .bind(JSON.stringify({solicitacaoId:row.id,planoId:plan.id,versao:plan.versao}),row.link_id,claim),
   ]);

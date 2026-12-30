@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useState } from "react";
+import type { CommunityModuleKey } from "../../lib/community-modules";
 import { navigateDocument } from "../../lib/document-navigation";
 import { ask, isAbort } from "../api";
 import { Av, face, first, HqL, type Face } from "../face";
 import { k } from "../k";
-import { say } from "../say";
+import { say, sayError } from "../say";
 import Sheet from "../Sheet";
 import { moment } from "../time";
-import { Btn, Ic, Note, Opt, Tag } from "../ui";
+import AreasSheet from "../signup/Areas";
+import { Btn, Ic, Item, Note, Opt, Tag } from "../ui";
 import { Failed, Loading, Section } from "./parts";
 
 type Someone = { id: number; nome: string; foto: string; papel: string; titulo: string };
@@ -16,6 +18,7 @@ type Project = {
   uso: { id: string; nome: string; usado: number; limite: number | null }[]; planos: { id: string; nome: string; descricao: string; preco: string }[];
   pedido: { planoId: string; nome: string; em: string } | null; passagem: { para: number; nome: string; ate: string } | null; administradores: Someone[];
 };
+type AreaChoice = { modulos: CommunityModuleKey[]; plano: { nome: string; modulos: CommunityModuleKey[] } };
 type Guest = { papel: "CONVIDADO"; convite: { de: string; comunidade: string; ate: string } };
 const API = "/api/pilot/assinatura";
 const SUB = "Quem assina é responsável pelo projeto: define o plano, os administradores e a continuidade.";
@@ -26,7 +29,7 @@ const send = (body: Record<string, unknown>, fallback: string) => ask(API, { bod
 
 /** Plano, uso e quem responde pelo projeto. */
 export default function Plan() {
-  const [data, setData] = useState<Project | Guest | null>(null), [error, setError] = useState(""), [turn, setTurn] = useState(0), [sheet, setSheet] = useState<"" | "plano" | "passar" | "aceitar">("");
+  const [data, setData] = useState<Project | Guest | null>(null), [error, setError] = useState(""), [turn, setTurn] = useState(0), [sheet, setSheet] = useState<"" | "plano" | "passar" | "aceitar">(""), [areas, setAreas] = useState<AreaChoice | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     ask<Project | Guest>(API, { signal: controller.signal, fallback: "A assinatura não abriu agora." }).then((next) => { setData(next); setError(""); }).catch((cause) => { if (!isAbort(cause)) setError((cause as Error).message); });
@@ -51,7 +54,9 @@ export default function Plan() {
     {passagem && <div style={{ marginTop: 16 }}><Note c="v" i="people">{passagem.nome} tem até {day(passagem.ate)} para aceitar o projeto. Até lá, tudo continua com você.{owner && <div style={{ marginTop: 10 }}><Btn c="s sml" run={async () => { await send({ acao: "CANCELAR_PASSAGEM" }, "Não foi possível cancelar a passagem."); return () => { reload(); say({ i: "x", t: "Passagem cancelada", s: "O projeto continua com você" }); }; }}>Cancelar passagem</Btn></div>}</Note></div>}
     {owner && <div className={k("list")} style={{ marginTop: 14 }}>
       {!pedido && data.planos.length > 0 && <button type="button" className={k("item ln2")} onClick={() => setSheet("plano")}><span className={k("icn")}><Ic n="swap" s={20} /></span><span className={k("g")}><b className={k("b")}>Pedir mudança de plano</b><span className={k("mute sm")}>A equipe do Vínkulo confirma as condições</span></span><Ic n="next" s={16} c="mute" /></button>}
+      {plano?.status === "ATIVA" && <Item i="grid" t="Áreas ligadas" s="O que a comunidade usa, dentro do plano" onClick={() => void ask<AreaChoice>("/api/pilot/montagem", { fallback: "As áreas não abriram agora." }).then(setAreas).catch(sayError)} />}
       {!passagem && <button type="button" className={k("item ln2")} onClick={() => setSheet("passar")}><span className={k("icn")}><Ic n="people" s={20} /></span><span className={k("g")}><b className={k("b")}>Passar o projeto para outra pessoa</b><span className={k("mute sm")}>Exige sua senha e o aceite de quem recebe</span></span><Ic n="next" s={16} c="mute" /></button>}</div>}
+    {areas && <AreasSheet start={areas.modulos} plan={areas.plano} onClose={() => setAreas(null)} onSaved={() => { setAreas(null); say({ i: "check", t: "Áreas atualizadas", s: "Abrindo de novo com a mudança" }); window.setTimeout(() => navigateDocument("/painel?view=comunidade&secao=assinatura"), 700); }} />}
     {sheet === "plano" && <PlanSheet project={data} onSent={reload} onClose={() => setSheet("")} />}
     {sheet === "passar" && <PassSheet people={data.administradores} onSent={reload} onClose={() => setSheet("")} />}
   </Section>;

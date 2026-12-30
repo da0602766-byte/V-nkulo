@@ -12,7 +12,7 @@ type OpenFeedbackDetail = { type?: NonNullable<HelpRequest["type"]>; entityType?
  */
 export default function GlobalFeedbackLauncher() {
   const pathname = usePathname();
-  const helpLivesInPage = /^\/(login|painel|comunidades|log1|contratacao|convite|cadastro-membro|vincular-cpf|primeiro-acesso|redefinir-senha|sem-comunidade)(\/|$)/.test(pathname);
+  const helpLivesInPage = /^\/(login|painel|comunidades|log1|contratacao|convite|cadastro-membro|vincular-cpf|primeiro-acesso|redefinir-senha|sem-comunidade|acesso-negado)(\/|$)/.test(pathname);
   const [request, setRequest] = useState<HelpRequest | null>(null);
   useEffect(() => {
     const help = () => setRequest({ type: null, entityType: "", entityId: null });

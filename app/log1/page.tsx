@@ -1,3 +1,4 @@
-import Log1Form from '../components/Log1Form';
-export const metadata={title:'Criar uma comunidade · LOG1 | VÍNKULO'};
-export default function Page(){return <Log1Form/>;}
+import Request from "../vk/signup/Request";
+
+export const metadata = { title: "Criar uma comunidade | Vínkulo" };
+export default function Page() { return <Request />; }

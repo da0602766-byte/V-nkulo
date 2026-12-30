@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getD1 } from "../../../db";
-import MemberRegistrationForm from "../../components/MemberRegistrationForm";
+import Member from "../../vk/signup/Member";
 import { getMemberRegistrationForm } from "../../lib/member-registration";
 
 export const dynamic = "force-dynamic";
@@ -14,5 +14,5 @@ export default async function MemberRegistrationPage({
   const token = (await params).token;
   const form = await getMemberRegistrationForm(getD1(), token);
   if (!form) notFound();
-  return <MemberRegistrationForm token={token} registration={form} />;
+  return <Member token={token} registration={form} />;
 }
