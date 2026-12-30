@@ -4,12 +4,13 @@ import { OFFICIAL_PERMISSION_CATALOG } from "../../../lib/tenant-policy.mjs";
 import { parseOfficialUpdate } from "../../../lib/people-validation";
 import { isSystemOwnerAccount } from "../../../lib/local-auth";
 import { notifyUser } from "../../../lib/pilot-notifications";
+import { formatOfficialTitle } from "../../../lib/official-badge";
 import { recordPromotionNotice } from "../../../lib/recepcao";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission, type TenantContext } from "../../../lib/tenant";
 import { GOVERNED_PERMISSIONS, HIERARCHY_LEVELS, LEVEL_SQL, hierarchyLevel, parseAccessExceptions, serializeAccessExceptions } from "../../../lib/community-hierarchy.mjs";
 import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
-import { highestAssignableLevel, levelChangeProblem, outranks, parseHierarchyUpdate, roleForLevel } from "../../../lib/hierarchy-people";
+import { highestAssignableLevel, isServiceToken, levelChangeProblem, outranks, parseHierarchyUpdate, roleForLevel, serviceOf, serviceToken } from "../../../lib/hierarchy-people";
 
 // Lote pedido a cada carregamento. A lista antes baixava até 2.000 pessoas de
 // uma vez e paginava no navegador; agora o corte é por cursor no servidor, e a
@@ -21,6 +22,16 @@ const PEOPLE_MAX_PAGE_SIZE = 50;
 // usada na consulta. Guardar a posição em vez de um deslocamento evita pular ou
 // repetir alguém quando um cadastro entra ou sai entre dois lotes.
 type PeopleCursor = { nome: string; id: number };
+
+// Nome sem acento e em minúsculas, para "Ágata" ficar junto do "A" e "joao"
+// encontrar "João". O SQLite não conhece acentos: a troca é letra por letra.
+const ACCENTS = { a: "áàâãÁÀÂÃ", e: "éêÉÊ", i: "íÍ", o: "óôõÓÔÕ", u: "úüÚÜ", c: "çÇ" };
+const plainSql = (field: string) => `lower(${Object.entries(ACCENTS).reduce((sql, [plain, marked]) =>
+  [...marked].reduce((inner, letter) => `replace(${inner},'${letter}','${plain}')`, sql), field)})`;
+const plainText = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const NAME_KEY = plainSql("u.nome");
+const NEXT_SCHEDULE_SQL = `EXISTS (SELECT 1 FROM escala_designacoes d JOIN escalas_ministerio s ON s.id=d.escala_id AND s.comunidade_id=d.comunidade_id WHERE d.usuario_id=u.id AND d.comunidade_id=uc.comunidade_id AND d.ativo=1 AND d.status IN ('CONFIRMADA','PENDENTE') AND s.status IN ('PUBLICADA','AGUARDANDO_CHECKLIST') AND datetime(s.termina_em)>=datetime('now'))`;
+const NO_MINISTRY_SQL = "NOT EXISTS (SELECT 1 FROM ministerio_voluntarios mv JOIN ministerios_comunidade m ON m.id=mv.ministerio_id AND m.comunidade_id=mv.comunidade_id WHERE mv.usuario_id=u.id AND mv.comunidade_id=uc.comunidade_id AND mv.ativo=1 AND m.status='ATIVO')";
 
 function encodePeopleCursor(cursor: PeopleCursor) {
   return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
@@ -80,6 +91,7 @@ export async function GET(request: Request) {
             AND json_extract(membro.value, '$.kind') = 'COMMUNITY'
             AND CAST(json_extract(membro.value, '$.userId') AS INTEGER) = u.id
         ), '') AS celula_vinculada,
+        uc.criado_em AS na_comunidade_desde,
         COALESCE(uc.id, ?) AS membership_id,
         COALESCE(uc.papel, ?) AS papel,
         CASE WHEN oc.id IS NULL THEN 0 ELSE 1 END AS oficial,
@@ -143,40 +155,48 @@ export async function GET(request: Request) {
       ? Math.min(requestedSize, PEOPLE_MAX_PAGE_SIZE)
       : PEOPLE_PAGE_SIZE;
   const searchTerm = `%${search.replaceAll("%", "").replaceAll("_", "")}%`;
+  const plainTerm = plainText(searchTerm);
+  // Abrir uma ficha pelo endereço ou pela busca geral: só aquela pessoa.
+  const onlyPerson = Number(address.searchParams.get("pessoa") || 0);
+  if (!Number.isSafeInteger(onlyPerson) || onlyPerson < 0) return Response.json({ error: "Pessoa inválida." }, { status: 400 });
 
   const [rows, totals] = await Promise.all([
     db
       .prepare(
         `WITH page AS MATERIALIZED (
-         SELECT uc.id
+         SELECT uc.id, ${NAME_KEY} AS chave
          FROM usuario_comunidades uc
          JOIN usuarios u ON u.id = uc.usuario_id
          LEFT JOIN oficiais_comunidade oc
            ON oc.usuario_comunidade_id = uc.id
          WHERE uc.comunidade_id = ? AND u.ativo = 1 AND uc.status = 'ATIVO'
-           AND (? <> 'sem-ministerio' OR NOT EXISTS (SELECT 1 FROM ministerio_voluntarios mv JOIN ministerios_comunidade m ON m.id=mv.ministerio_id AND m.comunidade_id=mv.comunidade_id WHERE mv.usuario_id=u.id AND mv.comunidade_id=uc.comunidade_id AND mv.ativo=1 AND m.status='ATIVO'))
-           AND (? <> 'com-escala' OR EXISTS (SELECT 1 FROM escala_designacoes d JOIN escalas_ministerio s ON s.id=d.escala_id AND s.comunidade_id=d.comunidade_id WHERE d.usuario_id=u.id AND d.comunidade_id=uc.comunidade_id AND d.ativo=1 AND d.status IN ('CONFIRMADA','PENDENTE') AND s.status IN ('PUBLICADA','AGUARDANDO_CHECKLIST') AND datetime(s.termina_em)>=datetime('now')))
+           AND (? <> 'sem-ministerio' OR ${NO_MINISTRY_SQL})
+           AND (? <> 'com-escala' OR ${NEXT_SCHEDULE_SQL})
            AND (? <> 'sem-titulo' OR (oc.id IS NOT NULL AND COALESCE(oc.titulo,'')=''))
            AND (? = -1 OR (CASE WHEN oc.id IS NULL THEN 0 ELSE 1 END) = ?)
            ${levelFilter < 0 ? "" : `AND ${LEVEL_SQL} = ?`}
+           ${onlyPerson ? "AND uc.id = ?" : ""}
            AND (
              ? = ''
-             OR u.nome LIKE ?
+             OR ${NAME_KEY} LIKE ?
              OR u.email LIKE ?
              OR COALESCE(u.telefone, '') LIKE ?
+             OR ${plainSql("COALESCE(oc.titulo, '')")} LIKE ?
+             OR EXISTS (SELECT 1 FROM ministerio_voluntarios mv JOIN ministerios_comunidade m ON m.id=mv.ministerio_id AND m.comunidade_id=mv.comunidade_id
+               WHERE mv.usuario_id=u.id AND mv.comunidade_id=uc.comunidade_id AND mv.ativo=1 AND m.status='ATIVO' AND ${plainSql("m.nome")} LIKE ?)
            )
            AND (
              ? = 0
-             OR u.nome > ?
-             OR (u.nome = ? AND uc.id > ?)
+             OR chave > ?
+             OR (chave = ? AND uc.id > ?)
            )
-         ORDER BY u.nome ASC, uc.id ASC
+         ORDER BY chave ASC, uc.id ASC
          LIMIT ?
         )
         SELECT uc.id AS membership_id, u.id AS usuario_id, u.nome, u.email,
           u.criado_em AS owner_criado_em,
           (SELECT proprietario_usuario_id FROM comunidades WHERE id = uc.comunidade_id) AS community_owner_id,
-          u.telefone, u.foto_perfil, uc.papel,
+          u.telefone, u.foto_perfil, uc.papel, page.chave,
           COALESCE((SELECT group_concat(m.nome, ', ')
             FROM ministerio_voluntarios mv JOIN ministerios_comunidade m
               ON m.id = mv.ministerio_id AND m.comunidade_id = mv.comunidade_id
@@ -198,7 +218,7 @@ export async function GET(request: Request) {
          JOIN usuarios u ON u.id = uc.usuario_id
          LEFT JOIN oficiais_comunidade oc
            ON oc.usuario_comunidade_id = uc.id
-         ORDER BY u.nome ASC, uc.id ASC`,
+         ORDER BY page.chave ASC, uc.id ASC`,
       )
       .bind(
         access.context.comunidadeId,
@@ -206,10 +226,13 @@ export async function GET(request: Request) {
         officialsOnly,
         officialsOnly,
         ...(levelFilter < 0 ? [] : [levelFilter]),
+        ...(onlyPerson ? [onlyPerson] : []),
         search,
+        plainTerm,
         searchTerm,
         searchTerm,
-        searchTerm,
+        plainTerm,
+        plainTerm,
         cursor ? 1 : 0,
         cursor?.nome ?? "",
         cursor?.nome ?? "",
@@ -226,7 +249,9 @@ export async function GET(request: Request) {
           SUM(CASE WHEN oc.id IS NULL THEN 1 ELSE 0 END) AS membros,
           SUM(CASE WHEN oc.id IS NULL THEN 0 ELSE 1 END) AS oficiais,
           SUM(CASE WHEN oc.id IS NOT NULL AND COALESCE(oc.titulo, '') = ''
-                THEN 1 ELSE 0 END) AS oficiais_sem_titulo
+                THEN 1 ELSE 0 END) AS oficiais_sem_titulo,
+          SUM(CASE WHEN ${NEXT_SCHEDULE_SQL} THEN 1 ELSE 0 END) AS com_escala,
+          SUM(CASE WHEN ${NO_MINISTRY_SQL} THEN 1 ELSE 0 END) AS sem_ministerio
          FROM usuario_comunidades uc
          JOIN usuarios u ON u.id = uc.usuario_id
          LEFT JOIN oficiais_comunidade oc
@@ -235,10 +260,10 @@ export async function GET(request: Request) {
          GROUP BY 1`,
       )
       .bind(access.context.comunidadeId)
-      .all<{ nivel: number; total: number; membros: number; oficiais: number; oficiais_sem_titulo: number }>(),
+      .all<{ nivel: number; total: number; membros: number; oficiais: number; oficiais_sem_titulo: number; com_escala: number; sem_ministerio: number }>(),
   ]);
 
-  const sumOf = (key: "membros" | "oficiais" | "oficiais_sem_titulo") =>
+  const sumOf = (key: "membros" | "oficiais" | "oficiais_sem_titulo" | "com_escala" | "sem_ministerio") =>
     totals.results.reduce((sum, row) => sum + Number(row[key] || 0), 0);
   const hasMore = rows.results.length > pageSize;
   const people = hasMore ? rows.results.slice(0, pageSize) : rows.results;
@@ -246,7 +271,7 @@ export async function GET(request: Request) {
   const nextCursor =
     hasMore && last
       ? encodePeopleCursor({
-          nome: String(last.nome ?? ""),
+          nome: String(last.chave ?? ""),
           id: Number(last.membership_id),
         })
       : null;
@@ -259,6 +284,7 @@ export async function GET(request: Request) {
       me: verifiedMe,
       people: people.map((person) => ({
         ...withOwnerVerification(person),
+        funcao: serviceOf(person.permissoes),
         communityOwner: Number(person.community_owner_id) === Number(person.usuario_id),
         // Com a hierarquia, o botão só aparece quando a mudança seria aceita.
         canEditHierarchy: access.context.permissions.includes("officials.manage") && canManagePerson(access.context, person) &&
@@ -270,6 +296,8 @@ export async function GET(request: Request) {
         membros: sumOf("membros"),
         oficiais: sumOf("oficiais"),
         oficiaisSemTitulo: sumOf("oficiais_sem_titulo"),
+        comEscala: sumOf("com_escala"),
+        semMinisterio: sumOf("sem_ministerio"),
         // Quantas pessoas há em cada nível, de Membro a Bispo.
         niveis: HIERARCHY_LEVELS.map((_, level) => Number(totals.results.find((row) => Number(row.nivel) === level)?.total || 0)),
       },
@@ -280,6 +308,8 @@ export async function GET(request: Request) {
       canDefineHierarchy: access.context.isCommunityOwner || access.context.isOwner,
       hierarchy: levels,
       highestLevel: levels ? highestAssignableLevel(access.context, levels) : null,
+      // Papéis que esta pessoa pode dar nas comunidades sem hierarquia salva.
+      assignableRoles: assignableRoles(access.context.papel),
       canAssignBishop: ["ADMIN_COMUNIDADE", "SUPERADMIN"].includes(access.context.papel),
       canDeleteGlobal,
       canRemoveCommunity,
@@ -294,8 +324,9 @@ export async function GET(request: Request) {
 
 function withOwnerVerification(row: Record<string, unknown> | null) {
   if (!row) return row;
-  const { owner_criado_em, community_owner_id, ...safeRow } = row;
+  const { owner_criado_em, community_owner_id, chave, ...safeRow } = row;
   void community_owner_id;
+  void chave;
   return {
     ...safeRow,
     owner_verified: isSystemOwnerAccount({
@@ -304,6 +335,9 @@ function withOwnerVerification(row: Record<string, unknown> | null) {
     }),
   };
 }
+
+const assignableRoles = (role: string) => role === "SUPERADMIN" ? ["MEMBRO", "LIDER", "PASTOR", "ADMIN_COMUNIDADE"]
+  : role === "ADMIN_COMUNIDADE" ? ["MEMBRO", "LIDER", "PASTOR"] : ["MEMBRO", "LIDER"];
 
 // Remover alguém pesa mais que rebaixar: com a hierarquia, exige o mesmo acesso.
 function canRemovePeople(context: TenantContext) {
@@ -540,13 +574,7 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const allowedRoles =
-    access.context.papel === "SUPERADMIN"
-      ? ["MEMBRO", "LIDER", "PASTOR", "ADMIN_COMUNIDADE"]
-      : access.context.papel === "ADMIN_COMUNIDADE"
-        ? ["MEMBRO", "LIDER", "PASTOR"]
-        : ["MEMBRO", "LIDER"];
-  if (!allowedRoles.includes(parsed.data.papel)) {
+  if (!assignableRoles(access.context.papel).includes(parsed.data.papel)) {
     return Response.json(
       { error: "Seu perfil não pode conceder essa função." },
       { status: 403 },
@@ -676,7 +704,7 @@ async function changeHierarchyLevel(access: OfficialAccess, body: Record<string,
   const parsed = parseHierarchyUpdate(body);
   if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
   const { context } = access;
-  const { membershipId, nivel, titulo, lidera, acessos } = parsed.data;
+  const { membershipId, nivel, titulo, lidera, funcao, administra, acessos } = parsed.data;
   const db = getD1();
   const [stored, target] = await Promise.all([
     getCommunityHierarchy(context.comunidadeId, db),
@@ -705,6 +733,14 @@ async function changeHierarchyLevel(access: OfficialAccess, body: Record<string,
   if (acessos && !owner) {
     return Response.json({ error: "Só a assinante libera um acesso para uma pessoa só." }, { status: 403 });
   }
+  const isOwnerRecord = self || Number(target.community_owner_id) === Number(target.usuario_id);
+  // Administrar a comunidade vale mais que um nível: só a assinante dá ou tira.
+  if (administra !== undefined && !owner) {
+    return Response.json({ error: "Só a assinante define quem administra a comunidade." }, { status: 403 });
+  }
+  if (administra !== undefined && (isOwnerRecord || target.papel === "SUPERADMIN")) {
+    return Response.json({ error: "Quem assina o projeto sempre administra a comunidade." }, { status: 409 });
+  }
 
   const previousLevel = hierarchyLevel(target.titulo_oficial, target.papel);
   // Mudar de nível encerra as liberações individuais: elas foram dadas para a
@@ -713,11 +749,13 @@ async function changeHierarchyLevel(access: OfficialAccess, body: Record<string,
   const exceptions = acessos ?? kept;
   const governed = new Set<string>([...GOVERNED_PERMISSIONS, "visitors.view"]);
   const individual = target.permissoes.split(",").map((item) => item.trim())
-    .filter((item) => item && !item.startsWith("hq:") && (previousLevel === nivel && !acessos || !governed.has(item)));
+    .filter((item) => item && !item.startsWith("hq:") && !isServiceToken(item) && (previousLevel === nivel && !acessos || !governed.has(item)));
   // A assinante escolhe o próprio metal, mas o papel que administra a
   // comunidade nunca muda por aqui: ela não pode se trancar para fora.
-  const isOwnerRecord = self || Number(target.community_owner_id) === Number(target.usuario_id);
-  const papel = isOwnerRecord ? target.papel : roleForLevel(nivel, lidera, target.papel);
+  const papel = isOwnerRecord ? target.papel : roleForLevel(nivel, lidera, target.papel, administra);
+  // A função de serviço acompanha a pessoa quando o nível muda; no Membro ela é
+  // o próprio título. Não dá acesso nenhum: só diz onde a pessoa serve.
+  const service = nivel === 0 ? "" : funcao ?? serviceOf(target.permissoes);
   const results = await db.batch([
     db.prepare("UPDATE usuario_comunidades SET papel = ? WHERE id = ? AND comunidade_id = ? AND papel = ? AND status = 'ATIVO'")
       .bind(papel, membershipId, context.comunidadeId, target.papel),
@@ -727,7 +765,7 @@ async function changeHierarchyLevel(access: OfficialAccess, body: Record<string,
            SELECT ?, ?, ?, ? WHERE changes() = 1
            ON CONFLICT(usuario_comunidade_id) DO UPDATE SET titulo = excluded.titulo, permissoes = excluded.permissoes,
              atualizado_por = excluded.atualizado_por, atualizado_em = CURRENT_TIMESTAMP`,
-        ).bind(membershipId, titulo, [...new Set([...individual, ...serializeAccessExceptions(exceptions)])].join(","), access.user.id)
+        ).bind(membershipId, titulo, [...new Set([...individual, ...serializeAccessExceptions(exceptions), ...(service ? [serviceToken(service)] : [])])].join(","), access.user.id)
       : db.prepare("DELETE FROM oficiais_comunidade WHERE usuario_comunidade_id = ? AND changes() = 1").bind(membershipId),
   ]);
   if (!results[0].meta.changes) return Response.json({ error: "Outra pessoa acabou de mudar este cadastro. Atualize a página." }, { status: 409 });
@@ -737,14 +775,15 @@ async function changeHierarchyLevel(access: OfficialAccess, body: Record<string,
       contexto: context.comunidadeNome, papelAnterior: String(target.papel || ""), papelNovo: papel, promovidoPor: access.user.id,
     });
     await notifyUser(db, {
-      userId: Number(target.usuario_id), title: "Seus acessos mudaram",
+      userId: Number(target.usuario_id),
+      title: previousLevel === nivel ? "Seus acessos mudaram" : `Você agora é ${nivel ? formatOfficialTitle(titulo) : "Membro"}`,
       message: "Abra o Vínkulo para ver o que você pode fazer agora.",
       destination: "/painel?view=conta", createdBy: "VÍNKULO",
     });
   }
   await recordTenantAudit(db, context, access.user.id, "OFICIAL_COMUNIDADE_ATUALIZADO", "SUCESSO", {
     membershipId, usuarioId: target.usuario_id, nivelAnterior: previousLevel, nivelNovo: nivel,
-    papelAnterior: target.papel, papelNovo: papel, titulo, liberacoes: exceptions,
+    papelAnterior: target.papel, papelNovo: papel, titulo, funcao: service, liberacoes: exceptions,
   });
-  return Response.json({ updated: true, nivel, papel, titulo, acessos: exceptions });
+  return Response.json({ updated: true, nivel, papel, titulo, funcao: service, acessos: exceptions });
 }

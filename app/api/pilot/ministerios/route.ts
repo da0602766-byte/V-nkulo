@@ -122,7 +122,7 @@ export async function GET() {
       .all<MinistryRow>(),
     db
       .prepare(
-        `SELECT mv.id, mv.ministerio_id, mv.usuario_id, u.nome, u.foto_perfil,
+        `SELECT mv.id, mv.ministerio_id, mv.usuario_id, uc.id AS vinculo, u.nome, u.foto_perfil,
           (SELECT official.titulo FROM oficiais_comunidade official WHERE official.usuario_comunidade_id=uc.id LIMIT 1) AS titulo_oficial,
           mv.funcao, mv.papel, mv.dias_disponiveis,
           mv.periodo_preferido, mv.limite_escalas, mv.ativo,
@@ -160,6 +160,13 @@ export async function GET() {
                 AND own_leadership.papel = 'LIDER'
                 AND own_leadership.ativo = 1
             )
+            OR EXISTS (
+              SELECT 1 FROM ministerio_voluntarios own_membership
+              WHERE own_membership.ministerio_id = mv.ministerio_id
+                AND own_membership.comunidade_id = mv.comunidade_id
+                AND own_membership.usuario_id = ?
+                AND own_membership.ativo = 1
+            )
           )
         ORDER BY mv.papel DESC, u.nome ASC`,
       )
@@ -167,6 +174,7 @@ export async function GET() {
         access.user.id,
         access.context.comunidadeId,
         scheduleManager ? 1 : 0,
+        access.user.id,
         access.user.id,
         access.user.id,
       )
@@ -188,14 +196,22 @@ export async function GET() {
       .bind(access.context.comunidadeId)
       .all<VisitorCategoryRow>(),
   ]);
+  // Integrante vê com quem serve; disponibilidade e limites dos colegas ficam
+  // só com quem monta as escalas.
+  const planned = new Set(ministriesResult.results
+    .filter((ministry) => scheduleManager || Boolean(ministry.can_manage))
+    .map((ministry) => Number(ministry.id)));
   const volunteersByMinistry = new Map<number, VolunteerRow[]>();
   for (const volunteer of volunteersResult.results) {
     const ministryId = Number(volunteer.ministerio_id);
     const items = volunteersByMinistry.get(ministryId) || [];
-    items.push({
-      ...volunteer,
-      dias_disponiveis: parseDays(volunteer.dias_disponiveis),
-    });
+    items.push(planned.has(ministryId) || Boolean(volunteer.is_mine)
+      ? { ...volunteer, dias_disponiveis: parseDays(volunteer.dias_disponiveis) }
+      : {
+          id: volunteer.id, ministerio_id: ministryId, usuario_id: volunteer.usuario_id, nome: volunteer.nome,
+          foto_perfil: volunteer.foto_perfil, titulo_oficial: volunteer.titulo_oficial, funcao: volunteer.funcao,
+          papel: volunteer.papel, dias_disponiveis: [], periodo_preferido: "", limite_escalas: 0, escalas_ativas: 0, is_mine: 0,
+        });
     volunteersByMinistry.set(ministryId, items);
   }
   const visitorCategoriesByMinistry = new Map<number, VisitorCategoryRow[]>();
@@ -212,7 +228,8 @@ export async function GET() {
   if (globalManager || canManageAny) {
     const availableResult = await db
       .prepare(
-        `SELECT u.id, u.nome, uc.papel
+        `SELECT u.id, u.nome, uc.papel, u.foto_perfil,
+          (SELECT official.titulo FROM oficiais_comunidade official WHERE official.usuario_comunidade_id=uc.id LIMIT 1) AS titulo_oficial
         FROM usuario_comunidades uc
         JOIN usuarios u ON u.id = uc.usuario_id
         WHERE uc.comunidade_id = ?

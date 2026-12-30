@@ -392,6 +392,10 @@ export function parseAvailabilityPayload(payload: unknown): ValidationResult<{
   } as const;
 }
 
+/** Horário em que a equipe chega ("08:00"); qualquer outra coisa vira vazio. */
+export const parseArrivalTime = (value: unknown) =>
+  /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value ?? "")) ? String(value) : "";
+
 export function parseSchedulePayload(
   payload: unknown,
 ): ValidationResult<SchedulePayload> {

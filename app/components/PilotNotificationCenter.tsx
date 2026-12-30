@@ -4,6 +4,11 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import { createPortal } from "react-dom";
 import { CHAT_SOUND_EVENT, chatSoundsEnabled, setChatSoundsEnabled } from "../lib/chat-sounds";
 import "./notification-center.css";
+import AvisosSheet, { BellButton } from "../vk/Avisos";
+import { SoundSheet } from "../vk/Menus";
+import { k } from "../vk/k";
+import { say } from "../vk/say";
+import { Btn, Tog } from "../vk/ui";
 import {
   isNativeNotificationBridgeAvailable,
 } from "../lib/androidNativeBridge";
@@ -37,8 +42,10 @@ const DEFAULT_CONFIG: NotificationConfig = { escalas: true, eventos: true, pedid
 
 export default function PilotNotificationCenter({
   onUnreadChange,
+  look = "classic",
 }: {
   onUnreadChange?: (summary: NotificationUnreadSummary) => void;
+  look?: "classic" | "vk";
 }) {
   const [items, setItems] = useState<Notification[]>([]);
   const [scope, setScope] = useState<"tudo" | "precisa">("tudo");
@@ -46,6 +53,7 @@ export default function PilotNotificationCenter({
   // servidor e cliente na hidratação.
   const [agora, setAgora] = useState(0);
   const [open, setOpen] = useState(false);
+  const [soundsOpen, setSoundsOpen] = useState(false);
   const centerRef = useRef<HTMLDivElement>(null);
   const [panelTheme, setPanelTheme] = useState<CSSProperties>({});
   useEffect(() => {
@@ -57,7 +65,7 @@ export default function PilotNotificationCenter({
   }, [open]);
   const panelRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!open) return;
+    if (!open || look === "vk") return;
     const trigger = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     const controls = () => [...(panel?.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input:not([disabled]),[tabindex="0"]') || [])].filter(item => item.getClientRects().length);
@@ -72,7 +80,7 @@ export default function PilotNotificationCenter({
     };
     panel?.addEventListener("keydown", onKeyDown);
     return () => { panel?.removeEventListener("keydown", onKeyDown); trigger?.focus({ preventScroll: true }); };
-  }, [open]);
+  }, [look, open]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [canConfigure, setCanConfigure] = useState(false);
@@ -239,6 +247,8 @@ export default function PilotNotificationCenter({
     };
     document.addEventListener("visibilitychange", refreshWhenVisible);
     window.addEventListener("adote:refresh-notifications", refreshAfterAppAction);
+    const openSounds = () => setSoundsOpen(true);
+    window.addEventListener("vinkulo:open-sounds", openSounds);
     window.addEventListener("vinkulo:open-notifications", openFromNavigation);
     window.addEventListener("vinkulo:notification-open", openFromDeviceNotification);
     return () => {
@@ -246,6 +256,7 @@ export default function PilotNotificationCenter({
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
       window.removeEventListener("adote:refresh-notifications", refreshAfterAppAction);
+      window.removeEventListener("vinkulo:open-sounds", openSounds);
       window.removeEventListener("vinkulo:open-notifications", openFromNavigation);
       window.removeEventListener("vinkulo:notification-open", openFromDeviceNotification);
       requestRef.current?.abort();
@@ -369,6 +380,36 @@ export default function PilotNotificationCenter({
     window.addEventListener("vinkulo:enable-device-notifications", enableFromMobileMenu);
     return () => window.removeEventListener("vinkulo:enable-device-notifications", enableFromMobileMenu);
   }, [enableDeviceNotifications]);
+
+  if (look === "vk") {
+    const card = { padding: "4px 16px", marginTop: 10 };
+    const deviceText = deviceChecking ? "Conferindo este aparelho…" : deviceCheckFailed ? "Não foi possível confirmar agora"
+      : nativePushAvailable ? "A ativação é feita pelo aplicativo Android" : webPushSubscribed ? "Ligados neste aparelho"
+      : devicePermission === "denied" ? "Bloqueados nas configurações do aparelho" : devicePermission === "unsupported" ? "Instale o Vínkulo pelo navegador para receber"
+      : "Escalas, eventos e pedidos, sem mostrar o conteúdo";
+    const settings = <>
+      <div className={k("card")} style={card} aria-busy={deviceChecking || deviceActivating}>
+        {devicePermission === "unsupported" && !nativePushAvailable
+          ? <div style={{ padding: "12px 0" }}><b className={k("b")}>Avisos com o Vínkulo fechado</b><span className={k("mute sm")} style={{ display: "block" }}>{deviceText}</span></div>
+          : <Tog t="Avisos com o Vínkulo fechado" s={deviceText} on={webPushSubscribed} disabled={deviceChecking || deviceActivating} go={(on) => { if (on) handleDeviceNotificationPermission(); else void disableDeviceNotifications(); }} />}
+        {(deviceMessage || Boolean(webPushSubscribed && pushDelivery?.consecutiveFailures)) && <p className={k("mute sm")} role="status" style={{ paddingBottom: 12 }}>{deviceMessage || "O último envio encontrou uma dificuldade. Os avisos continuam nesta central."}</p>}
+        {showDevicePermissionHelp && devicePermission === "denied" && <p className={k("mute sm")} role="status" style={{ paddingBottom: 12 }}>No celular, abra Configurações › Aplicativos › Vínkulo › Notificações e permita. No navegador, use o cadeado ao lado do endereço.</p>}
+      </div>
+      {canConfigure && <div className={k("card")} style={card}>
+        <div style={{ padding: "12px 0 2px" }}><b className={k("b")}>O que você recebe</b></div>
+        {(Object.keys(DEFAULT_CONFIG) as Array<keyof NotificationConfig>).map((key) => <Tog key={key} t={key === "sistema" ? "Avisos do Vínkulo" : key[0].toUpperCase() + key.slice(1)} on={config[key]} go={(value) => setConfig((current) => ({ ...current, [key]: value }))} />)}
+        <div style={{ padding: "8px 0 14px" }}><Btn c="s w" disabled={savingConfig} onClick={() => void saveConfig()}>{savingConfig ? "Salvando…" : "Salvar escolhas"}</Btn></div>
+      </div>}
+      <p className={k("mute sm")} style={{ marginTop: 14 }}><a className={k("link")} href="/creditos" target="_blank" rel="noreferrer">Créditos e licenças</a></p>
+    </>;
+    return <>
+      <BellButton unread={unread} onClick={() => setOpen(true)} />
+      {open && <AvisosSheet items={items} loading={loading} message={message} now={agora} onClose={() => setOpen(false)}
+        onOpen={(item) => void openNotification(item as Notification)} onReadAll={() => void markRead()} onClear={() => void clearRead()} settings={settings}
+        onDone={(item) => void (async () => { if (!item.read) await markRead(item.id); else await clearRead(item.id); say({ t: item.read ? "Aviso retirado da lista" : "Marcado como feito" }); })()} />}
+      {soundsOpen && <SoundSheet close={() => setSoundsOpen(false)}>{settings}</SoundSheet>}
+    </>;
+  }
 
   return (
     <div ref={centerRef} className="pilot-notification-center">

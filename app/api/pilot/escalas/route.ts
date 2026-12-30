@@ -5,6 +5,7 @@ import {
   hasGlobalScheduleManagement,
 } from "../../../lib/ministry-access";
 import {
+  parseArrivalTime,
   parseCustomFieldAnswers,
   parseSchedulePayload,
   seedFioSteps,
@@ -73,8 +74,10 @@ export async function GET(request: Request) {
   // A Central mostra só as escalas em que a pessoa tem participação pendente, e
   // mostrava quatro depois de baixar o teto inteiro. Com o filtro no SQL ela
   // pede exatamente o que exibe.
-  const onlyMyPending =
-    scheduleAddress.searchParams.get("filtro") === "minhas-pendentes";
+  // "minhas" inclui as já confirmadas, para o cartão da próxima escala.
+  const filter = scheduleAddress.searchParams.get("filtro");
+  const onlyMine = filter === "minhas-pendentes" || filter === "minhas";
+  const myStatuses = filter === "minhas" ? "'PENDENTE','CONFIRMADA'" : "'PENDENTE'";
   const globalManager = hasGlobalScheduleManagement(access.context);
   const visibilitySql = `(
     ? = 1
@@ -164,7 +167,7 @@ export async function GET(request: Request) {
               WHERE pendente.escala_id = s.id
                 AND pendente.comunidade_id = s.comunidade_id
                 AND pendente.usuario_id = ?
-                AND pendente.status = 'PENDENTE'
+                AND pendente.status IN (${myStatuses})
                 AND pendente.ativo = 1
             )
           )
@@ -190,7 +193,7 @@ export async function GET(request: Request) {
       access.user.id,
       access.user.id,
       access.user.id,
-      onlyMyPending ? 1 : 0,
+      onlyMine ? 1 : 0,
       access.user.id,
       scheduleCursor ? 1 : 0,
       scheduleCursor?.inicio ?? "",
@@ -300,12 +303,8 @@ export async function GET(request: Request) {
   const assignmentsBySchedule = new Map<number, AssignmentRow[]>();
   for (const assignment of assignmentsResult.results) {
     const scheduleId = Number(assignment.escala_id);
-    if (
-      !manageableScheduleIds.has(scheduleId) &&
-      !Boolean(assignment.is_mine)
-    ) {
-      continue;
-    }
+    // Só chega aqui escala que a pessoa pode abrir: quem está nela vê com quem
+    // vai servir (nome, função e resposta), como já acontece no PDF da escala.
     const items = assignmentsBySchedule.get(scheduleId) || [];
     const visibleAssignment: AssignmentRow & { owner_verified: boolean } = {
       ...assignment,
@@ -677,7 +676,7 @@ async function createSchedule(request: Request) {
   // O Fio da escala: usa o que veio do formulário (cada escala pode variar) e,
   // quando o formulário não mandou nada, cai no modelo do próprio ministério.
   let fioEtapas = parsed.fioEtapas;
-  if (!fioEtapas.length) {
+  if (!fioEtapas.length && payload.semFio !== true) {
     const ministry = await db
       .prepare(
         `SELECT fio_habilitado, fio_etapas FROM ministerios_comunidade
@@ -690,6 +689,12 @@ async function createSchedule(request: Request) {
       fioEtapas = seedFioSteps(template);
     }
   }
+  // Preferências da escala que não são modelo: chegada da equipe e lembrete.
+  modelSnapshot = {
+    ...modelSnapshot,
+    chegada: parseArrivalTime(payload.chegada),
+    ...(typeof payload.lembrar === "boolean" ? { lembrar: payload.lembrar } : {}),
+  };
   const result = await db
     .prepare(
       `INSERT INTO escalas_ministerio
@@ -853,7 +858,8 @@ async function publishDueSchedules(db: D1Database, communityId: number) {
 // início, sem depender do navegador da pessoa que ainda não respondeu.
 async function notifyUpcomingPendingConfirmations(db: D1Database, communityId: number) {
   const upcoming = await db.prepare(
-    `SELECT s.id, s.titulo, COUNT(d.id) AS pendentes
+    `SELECT s.id, s.titulo, s.ministerio_id, COUNT(d.id) AS pendentes,
+      CASE WHEN json_valid(s.modelo_snapshot) THEN json_extract(s.modelo_snapshot, '$.lembrar') END AS lembrar
      FROM escalas_ministerio s
      JOIN escala_designacoes d
        ON d.escala_id = s.id
@@ -865,7 +871,7 @@ async function notifyUpcomingPendingConfirmations(db: D1Database, communityId: n
        AND datetime(s.inicia_em) BETWEEN datetime('now', '+18 hours') AND datetime('now', '+30 hours')
      GROUP BY s.id, s.titulo
      LIMIT 40`,
-  ).bind(communityId).all<{ id: number; titulo: string; pendentes: number }>();
+  ).bind(communityId).all<{ id: number; titulo: string; ministerio_id: number; pendentes: number; lembrar: number | null }>();
 
   for (const schedule of upcoming.results) {
     const recipients = await db.prepare(
@@ -911,7 +917,23 @@ async function notifyUpcomingPendingConfirmations(db: D1Database, communityId: n
     if (results.every((result) => result.status === "rejected")) {
       await db.prepare("DELETE FROM configuracoes WHERE chave = ?").bind(reminderKey).run();
       console.error(`Lembrete da escala ${schedule.id} não pôde ser entregue; ele será tentado novamente.`);
+      continue;
     }
+    // Quando a liderança pediu, quem ainda não respondeu também é lembrado.
+    if (Number(schedule.lembrar) !== 1) continue;
+    const pending = await db.prepare(
+      `SELECT DISTINCT usuario_id FROM escala_designacoes
+      WHERE escala_id = ? AND comunidade_id = ? AND ativo = 1 AND status = 'PENDENTE'`,
+    ).bind(schedule.id, communityId).all<{ usuario_id: number }>();
+    await Promise.allSettled(pending.results.map((person) => notifyUser(db, {
+      userId: Number(person.usuario_id),
+      title: "Confirme sua presença para amanhã",
+      message: `“${schedule.titulo}” é amanhã e falta a sua resposta.`,
+      entityId: Number(schedule.id),
+      area: "ESCALAS",
+      destination: `/painel?view=ministerios&ministry=${schedule.ministerio_id}&schedule=${schedule.id}`,
+      createdBy: "lembrete-escala",
+    })));
   }
 }
 

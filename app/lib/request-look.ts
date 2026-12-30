@@ -1,5 +1,5 @@
 export type RequestType = "ORACAO" | "VISITA" | "ACONSELHAMENTO" | "APOIO" | "MINISTERIO" | "OUTRO" | "INFORMACAO";
-export type RequestKind = Exclude<RequestType, "INFORMACAO">;
+export type RequestKind = RequestType;
 export type RequestReader = { id: number; nome: string; foto: string; titulo: string };
 /** Quem recebe: a equipe de cuidado, só os pastores ou pessoas escolhidas. */
 export type RequestReach = "EQUIPE" | "PASTORES" | "ESCOLHER";
@@ -8,13 +8,13 @@ type Look = { label: string; icon: "hands" | "walk" | "chat" | "people" | "flag"
 export const REQUEST_LOOK: Record<RequestType, Look> = {
   ORACAO: { label: "Oração", icon: "hands", hint: "Vamos orar com você" },
   VISITA: { label: "Visita", icon: "walk", hint: "Receba alguém da equipe" },
-  ACONSELHAMENTO: { label: "Aconselhamento", icon: "chat", hint: "Conversa com os pastores" },
+  ACONSELHAMENTO: { label: "Aconselhamento", icon: "chat", hint: "Conversa com a liderança" },
   APOIO: { label: "Apoio", icon: "people", hint: "Ajuda prática" },
-  MINISTERIO: { label: "Ministério", icon: "flag", hint: "Quero servir" },
+  MINISTERIO: { label: "Servir em um ministério", icon: "flag", hint: "Quero participar" },
   OUTRO: { label: "Outro", icon: "note", hint: "Conte do seu jeito" },
   INFORMACAO: { label: "Informação", icon: "info", hint: "Tirar uma dúvida" },
 };
-export const REQUEST_KINDS: RequestKind[] = ["ORACAO", "VISITA", "ACONSELHAMENTO", "APOIO", "MINISTERIO", "OUTRO"];
+export const REQUEST_KINDS: RequestKind[] = ["ORACAO", "VISITA", "ACONSELHAMENTO", "APOIO", "MINISTERIO", "INFORMACAO", "OUTRO"];
 
 export const isCare = (type: RequestType) => type === "ORACAO" || type === "VISITA";
 /** Aconselhamento começa nos pastores; o resto, na equipe de cuidado. */
@@ -31,14 +31,13 @@ export function requestProgress(item: { tipo: RequestType; status: string; opera
   const status = item.operacional_status || item.status;
   const labels = item.tipo === "ORACAO" ? ["Recebido", "Assumido", "Em oração", "Concluído"]
     : item.tipo === "VISITA" ? ["Recebido", "Assumido", "Visita marcada", "Concluído"]
-      : ["Recebido", "Em análise", "Concluído"];
+      : ["Recebido", "Em análise", "Em andamento", "Concluído"];
   const last = labels.length - 1;
   if (isFinished(status)) return { labels, at: last, done: true };
-  if (!isCare(item.tipo)) return { labels, at: status === "EM_ANALISE" ? 1 : 0, done: false };
-  const moving = item.tipo === "ORACAO"
+  const moving = !isCare(item.tipo) ? ["EM_ACOMPANHAMENTO", "AGUARDANDO_CONTATO", "AGUARDANDO_RETORNO"].includes(status) : item.tipo === "ORACAO"
     ? ["EM_ORACAO", "EM_ACOMPANHAMENTO", "AGUARDANDO_RETORNO"].includes(status)
     : ["VISITA_AGENDADA", "VISITA_REALIZADA"].includes(status);
-  return { labels, at: moving ? 2 : item.responsavel_usuario_id ? 1 : 0, done: false };
+  return { labels, at: moving ? 2 : item.responsavel_usuario_id || (!isCare(item.tipo) && item.status === "EM_ANALISE") ? 1 : 0, done: false };
 }
 
 /** O banco guarda em UTC sem fuso; sem isto, a hora aparece adiantada em três horas. */

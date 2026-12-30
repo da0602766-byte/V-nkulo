@@ -132,7 +132,7 @@ test('Fio: os sinais do mural são só números, e um pedido sozinho não aponta
   const before=(await signals()).oracoes;assert.equal(before,0);
   const add=p=>{const cols=f.db.prepare('PRAGMA table_info(solicitacoes_comunidade)').all(),v={comunidade_id:1,solicitante_id:p.id,tipo:'ORACAO',status:'PENDENTE'};for(const c of cols)if(c.notnull&&c.dflt_value===null&&!c.pk&&!(c.name in v))v[c.name]=/INT/i.test(c.type)?1:'MOTIVO-PRIVADO';const k=Object.keys(v);f.db.prepare(`INSERT INTO solicitacoes_comunidade(${k.join(',')}) VALUES(${k.map(()=>'?').join(',')})`).run(...k.map(x=>v[x]));};
   void ask;add(a);assert.equal((await signals()).oracoes,0);
-  add(b);const both=await signals();assert.equal(both.oracoes,2);assert.deepEqual(Object.keys(both).sort(),['meus','oracoes']);
+  add(b);const both=await signals();assert.equal(both.oracoes,2);assert.deepEqual(Object.keys(both).sort(),['horas','meus','oracoes']);assert.deepEqual(both.horas,[],'só os horários do que a própria pessoa registrou');
   add(member);assert.equal((await signals()).oracoes,2,'o próprio pedido não conta');
 });
 

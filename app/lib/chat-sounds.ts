@@ -4,6 +4,10 @@ let preferenceKey = "";
 let enabled = true;
 const played = new Set<string>();
 let lastReceivedAt = 0;
+type ChatPlayer = (kind: "sent" | "received") => void;
+let player: ChatPlayer | null = null;
+/** O painel empresta o som do Vínkulo; sem ele, o chat usa o próprio. */
+export function setChatPlayer(next: ChatPlayer | null) { player = next; }
 export const CHAT_SOUND_EVENT = "vinkulo:chat-sound-preference";
 export function chatSoundsEnabled() { return enabled; }
 export function setChatSoundsEnabled(value: boolean) {
@@ -37,12 +41,13 @@ export function initializeChatSounds(userId: number) {
   };
 }
 export function playChatSound(kind: "sent" | "received", messageId?: number) {
-  if (!enabled || !context || context.state !== "running" || document.visibilityState !== "visible") return;
+  if (!enabled || (!player && (!context || context.state !== "running")) || document.visibilityState !== "visible") return;
   const key = `${kind}:${messageId}`;
   if (messageId && played.has(key)) return;
   if (messageId) { played.add(key); if (played.size > 400) played.delete(played.values().next().value!); }
   if (kind === "received" && Date.now() - lastReceivedAt < 900) return;
   if (kind === "received") lastReceivedAt = Date.now();
+  if (player) { player(kind); return; }
   try {
     const notes = kind === "sent" ? [659.25, 987.77] : [523.25, 783.99, 1046.5];
     notes.forEach((frequency, index) => {

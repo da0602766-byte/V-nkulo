@@ -1,0 +1,91 @@
+"use client";
+import { useEffect, useState, type ReactNode } from "react";
+import AppIcon, { type AppIconName } from "../components/AppIcon";
+import VinkuloMark from "../components/VinkuloMark";
+import { k } from "./k";
+import { onNavigate, useWide } from "./nav";
+import { setDockSlot, usePageInfo } from "./page";
+import { sheetsOpen } from "./Sheet";
+
+export type Area = { id: string; t: string; i: AppIconName; g: string; n?: number; sig?: boolean; href?: string };
+
+/** Menu lateral do computador: as mesmas áreas, agrupadas como na prévia. */
+export function Rail({ areas, at, go, warm, children }: { areas: Area[]; at: string; go: (id: string) => void; warm?: (id: string) => void; children?: ReactNode }) {
+  const groups = [...new Set(areas.map((area) => area.g))];
+  return <nav className={k("rail")} aria-label="Áreas" data-editor-key="menu-lateral">
+    <div className={k("br")}><VinkuloMark size={30} />Vínkulo</div>
+    {groups.map((group) => <section key={group} aria-label={group} style={{ display: "contents" }}>
+      <div className={k("gl")}>{group}</div>
+      {areas.filter((area) => area.g === group).map((area) => {
+        const inner = <><AppIcon name={area.i} size={20} />{area.t}{area.sig && <i className={k("sig")} />}{area.n ? <span className={k("badge")}>{Math.min(area.n, 99)}</span> : null}</>;
+        return area.href
+          ? <a key={area.id} className={k("n")} href={area.href}>{inner}</a>
+          : <button key={area.id} type="button" className={k("n", at === area.id && "on")} aria-current={at === area.id ? "page" : undefined}
+              data-editor-key={`menu-principal-${area.id}`} onPointerEnter={() => warm?.(area.id)} onFocus={() => warm?.(area.id)} onClick={() => go(area.id)}>{inner}</button>;
+      })}
+    </section>)}
+    {children}
+  </nav>;
+}
+
+/** Topo: o nome da comunidade dá lugar ao título da tela quando a página rola. */
+export function Top({ logo, name, onWho, children }: { logo: ReactNode; name: string; onWho: () => void; children: ReactNode }) {
+  const page = usePageInfo(), wide = useWide();
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const read = () => setScrolled(window.scrollY > 46);
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    const stop = onNavigate(read);
+    return () => { window.removeEventListener("scroll", read); stop(); };
+  }, []);
+  return <header className={k("top", scrolled && "on")} hidden={page.bare && !wide} data-editor-key="cabecalho">
+    <button type="button" className={k("who")} onClick={onWho} aria-label={`${name}: conta, comunidade e aparência`}>
+      {logo}<span className={k("b cname cut")}>{name}</span><span className={k("title cut")} aria-hidden="true">{page.title}</span>
+    </button>
+    {children}
+  </header>;
+}
+
+/** Barra do polegar: atalhos na raiz; dentro de uma tela, voltar e a ação dela. */
+export function Dock({ shortcuts, at, go, onCreate, onMenu, onHold, menuSignal, menuCount }: {
+  shortcuts: Area[]; at: string; go: (id: string) => void; onCreate: (() => void) | null; onMenu: () => void; onHold: (slot: number) => void; menuSignal?: boolean; menuCount?: number;
+}) {
+  const page = usePageInfo();
+  const shortcut = (area: Area, slot: number) => <button key={`${slot}:${area.id}`} type="button" className={k("t", at === area.id && "on")} aria-current={at === area.id ? "page" : undefined}
+    onClick={() => go(area.id)} onContextMenu={(event) => { event.preventDefault(); onHold(slot); }}>
+    <AppIcon name={area.i} size={24} />{area.t}{area.n ? <span className={k("badge")}>{Math.min(area.n, 99)}</span> : null}</button>;
+  // Encostar na borda esquerda e puxar volta para a tela anterior.
+  useEffect(() => {
+    const back = page.back;
+    if (!back) return;
+    const down = (event: PointerEvent) => {
+      if (event.clientX >= 22 || event.pointerType !== "touch" || sheetsOpen()) return;
+      const from = event.clientX;
+      window.addEventListener("pointerup", (up) => { if (up.clientX - from > 70) back(); }, { once: true });
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && !sheetsOpen() && !document.querySelector("dialog[open]") && !/^(input|textarea|select)$/i.test((event.target as HTMLElement)?.tagName || "")) back();
+    };
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("pointerdown", down); window.removeEventListener("keydown", key); };
+  }, [page.back]);
+  if (page.back) return <nav className={k("dock ctx")} hidden={page.nodock} aria-label="Navegação principal">
+    <button type="button" className={k("back")} onClick={page.back} aria-label="Voltar"><AppIcon name="back" size={24} /></button>
+    <span className={k("slot")} ref={setDockSlot} />
+    {!page.action && <button type="button" className={k("btn s")} onClick={onMenu}><span className={k("lbl")}><AppIcon name="grid" size={20} />Menu</span></button>}
+  </nav>;
+  return <nav className={k("dock")} hidden={page.nodock} aria-label="Navegação principal" data-editor-key="barra-movel">
+    {shortcuts.slice(0, 2).map((area, slot) => shortcut(area, slot))}
+    <button type="button" className={k("plus")} onClick={onCreate || onMenu} aria-label="Criar"><AppIcon name="plus" size={26} /></button>
+    {shortcuts.slice(2, 3).map((area) => shortcut(area, 2))}
+    <button type="button" className={k("t")} onClick={onMenu} aria-label={menuCount ? `Menu, ${menuCount} avisos` : "Menu"}><AppIcon name="grid" size={24} />{menuSignal && <i className={k("sig")} />}Menu</button>
+  </nav>;
+}
+
+/** Miolo da página: recebe a transição entre telas. */
+export function View({ children }: { children: ReactNode }) {
+  const page = usePageInfo();
+  return <main className={k("view", page.bare && "bare")} data-editor-key="conteudo-principal">{children}</main>;
+}

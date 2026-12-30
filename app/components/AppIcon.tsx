@@ -3,6 +3,8 @@ import type { SVGProps } from "react";
 // Um traço só para todo o Vínkulo: mesma espessura, pontas arredondadas e 24 px
 // de base. O ícone acompanha um texto ou um aria-label; sozinho ele é decoração.
 const PATHS = {
+  "medalha": <><circle cx="12" cy="15" r="5.5"/><path d="M8.5 10.5 5 3.5h4.500L12 9l2.500-5.500H19l-3.500 7M12 13v4"/></>,
+  "degraus": <><path d="M3.500 20.500v-5h5v-5h5v-5h7v15z"/></>,
   "home": <><path d="M3 11 12 3.5 21 11v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H4.5A1.5 1.5 0 0 1 3 19.5z"/></>,
   "people": <><circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c.4-3.8 3-6 6.5-6s6.1 2.2 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.5M18.2 14.6c2 .9 3.1 2.8 3.3 5.4"/></>,
   "hands": <><path d="M12 21C7 17.5 3 14 3 9.3A4.7 4.7 0 0 1 12 7a4.7 4.7 0 0 1 9 2.3C21 14 17 17.5 12 21z"/></>,

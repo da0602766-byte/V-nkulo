@@ -5,6 +5,17 @@ import { OFFICIAL_TITLES } from "./people-validation";
 type Target = Record<string, unknown>;
 type Actor = Pick<TenantContext, "userId" | "papel" | "isOwner" | "isCommunityOwner" | "hierarchy">;
 
+/** Funções de serviço. Sozinhas, são o título do membro; com um nível, vão ao lado dele. */
+export const SERVICE_TITLES = OFFICIAL_TITLES.filter((title) => hierarchyLevel(title, "") === 0);
+const SERVICE_PREFIX = "fn:";
+/** Função guardada junto das permissões de quem já tem um título da hierarquia. */
+export const serviceOf = (stored: unknown) => {
+  const name = String(stored || "").split(",").map((item) => item.trim()).find((item) => item.startsWith(SERVICE_PREFIX))?.slice(SERVICE_PREFIX.length) || "";
+  return (SERVICE_TITLES as readonly string[]).includes(name) ? name : "";
+};
+export const isServiceToken = (item: string) => item.startsWith(SERVICE_PREFIX);
+export const serviceToken = (title: string) => SERVICE_PREFIX + title;
+
 const HIERARCHY_TITLES = new Set<string>(HIERARCHY_LEVELS.flatMap((level) => [...level.titles]));
 const isAdministrator = (role: unknown) => ["ADMIN_COMUNIDADE", "SUPERADMIN"].includes(String(role));
 
@@ -29,6 +40,13 @@ export function parseHierarchyUpdate(value: unknown) {
     }
     if (!titulo && lidera) titulo = "LÍDER";
   }
+  let funcao: string | null = null;
+  if (payload.funcao !== undefined) {
+    funcao = String(payload.funcao || "").trim().toUpperCase().slice(0, 40);
+    if (funcao && (nivel === 0 || !(SERVICE_TITLES as readonly string[]).includes(funcao))) return { error: "Selecione uma função válida." } as const;
+  }
+  if (payload.administra !== undefined && typeof payload.administra !== "boolean") return { error: "Dados da função inválidos." } as const;
+  const administra = payload.administra as boolean | undefined;
   let acessos: string[] | null = null;
   if (payload.acessos !== undefined) {
     if (!Array.isArray(payload.acessos) || payload.acessos.length > 30) return { error: "Liberações individuais inválidas." } as const;
@@ -36,7 +54,7 @@ export function parseHierarchyUpdate(value: unknown) {
     if (acessos.length !== new Set(payload.acessos.map(String)).size) return { error: "Liberações individuais inválidas." } as const;
     if (acessos.length && !titulo) return { error: "Dê um nível ou uma função antes de liberar um acesso individual." } as const;
   }
-  return { data: { membershipId, nivel, titulo, lidera, acessos } } as const;
+  return { data: { membershipId, nivel, titulo, lidera, funcao, administra, acessos } } as const;
 }
 
 /** Quem está acima de quem. Iguais nunca mexem uns nos outros. */
@@ -74,7 +92,9 @@ export function highestAssignableLevel(actor: Actor, levels: Record<string, numb
   return Math.max(0, (actor.hierarchy?.level ?? 0) - 1);
 }
 
-export function roleForLevel(level: number, leads: boolean, currentRole: string) {
-  if (isAdministrator(currentRole)) return currentRole;
+export function roleForLevel(level: number, leads: boolean, currentRole: string, administers?: boolean) {
+  if (currentRole !== "SUPERADMIN" && administers !== undefined) {
+    if (administers) return "ADMIN_COMUNIDADE";
+  } else if (isAdministrator(currentRole)) return currentRole;
   return level >= 4 ? "PASTOR" : leads ? "LIDER" : "MEMBRO";
 }

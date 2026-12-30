@@ -89,6 +89,7 @@ export async function POST(request: Request) {
   return Response.json(
     {
       ok: true,
+      id: Number((result[1].results[0] as { id: number }).id),
       inviteUrl: new URL(`/convite/${token}`, request.url).toString(),
       expiresAt,
       warning:

@@ -6,7 +6,7 @@ import { requireTenantPermission } from "../../../lib/tenant";
 import { accessHolderSql } from "../../../lib/community-hierarchy.mjs";
 import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
 import { canManageRequests, canReadPastoral } from "../../../lib/request-access";
-import { routeRequestToRepository } from "../../../lib/request-repositories";
+import { GENERAL_REPOSITORY, ensureGeneralRequestItem, eventsFor, loadItemEvents, routeRequestToRepository } from "../../../lib/request-repositories";
 import { loadRequestReaders } from "../../../lib/request-readers";
 import { rateLimit } from "../../../lib/access-security";
 
@@ -85,25 +85,24 @@ function parseOperationalFilters(address: URL): OperationalFilters {
     unassignedOnly: address.searchParams.get("semResponsavel") === "1",
   };
 }
-// Um pedido geral nunca é oração/visita, então nunca é urgente (só itens de
-// repositório recebem prioridade) nem entra em "Aguardando retorno" (só
-// visitas atrasadas usam esse status) — essas abas ficam de fora aqui e são
-// cobertas inteiramente pela Central.
+// Pedido geral ganha ficha de atendimento quando alguém o assume, prioriza ou
+// marca retorno (ver ensureGeneralRequestItem); sem ficha, é normal e em dia.
+const GENERAL_OVERDUE_SQL = "((ri.proximo_retorno_em IS NOT NULL AND ri.proximo_retorno_em < CURRENT_TIMESTAMP AND ri.finalizado_em IS NULL) OR ri.status = 'AGUARDANDO_RETORNO')";
 const GENERAL_CATEGORY_SQL: Record<string, string> = {
   TODOS: "1 = 1",
   ORACAO: "0 = 1",
   VISITA: "0 = 1",
-  URGENTES: "0 = 1",
+  URGENTES: "s.status != 'CONCLUIDA' AND ri.prioridade = 'URGENTE'",
   PENDENTES: "s.status != 'CONCLUIDA'",
   ACOMPANHAMENTO: "s.status = 'EM_ANALISE'",
-  RETORNO: "0 = 1",
+  RETORNO: GENERAL_OVERDUE_SQL,
   CONCLUIDOS: "s.status = 'CONCLUIDA'",
 };
 
 type TenantAccess = Exclude<Awaited<ReturnType<typeof requireTenantPermission>>, { error: Response }>;
 
 // Só alimenta o painel de Atendimento (ver operationalRows em
-// RequestsWorkspace.tsx) — nunca a lista "Meus pedidos" do membro, que
+// app/vk/requests/store.ts) — nunca a lista "Meus pedidos" do membro, que
 // continua vindo do caminho normal abaixo, sem filtro nenhum. Por isso fica
 // numa função à parte em vez de ramificar a consulta principal: um bug aqui
 // não pode vazar para o que o membro vê da própria fila.
@@ -122,6 +121,14 @@ async function loadOperationalGeneralList(db: ReturnType<typeof getD1>, access: 
       s.preferencia_contato, s.disponibilidade, s.data_preferencial, s.contato_autorizado,
       u.nome AS solicitante_nome, COALESCE(u.foto_perfil, '') AS solicitante_foto,
       COALESCE(uc.papel, 'MEMBRO') AS solicitante_papel,
+      COALESCE(responsavel.foto_perfil, '') AS responsavel_foto,
+      COALESCE((SELECT COALESCE(rco.titulo, rcu.papel) FROM usuario_comunidades rcu LEFT JOIN oficiais_comunidade rco ON rco.usuario_comunidade_id = rcu.id
+        WHERE rcu.usuario_id = ri.responsavel_usuario_id AND rcu.comunidade_id = s.comunidade_id AND rcu.status = 'ATIVO' LIMIT 1), '') AS responsavel_titulo,
+      COALESCE((SELECT sol.titulo FROM oficiais_comunidade sol WHERE sol.usuario_comunidade_id = uc.id), '') AS solicitante_titulo,
+      CASE WHEN s.contato_autorizado = 1 THEN COALESCE(u.telefone, '') ELSE '' END AS solicitante_telefone,
+      COALESCE(ri.testemunho, '') AS testemunho, COALESCE(ri.testemunho_compartilhavel, 0) AS testemunho_compartilhavel, ri.testemunho_publicado_em,
+      CASE WHEN ri.proximo_retorno_em IS NOT NULL AND ri.proximo_retorno_em < CURRENT_TIMESTAMP
+        AND ri.finalizado_em IS NULL THEN 1 ELSE 0 END AS retorno_atrasado,
       ri.id AS repositorio_item_id, ri.status AS operacional_status,
       COALESCE(ri.prioridade, 'NORMAL') AS prioridade,
       ri.responsavel_usuario_id, COALESCE(responsavel.nome, '') AS responsavel_nome,
@@ -158,7 +165,7 @@ async function loadOperationalGeneralList(db: ReturnType<typeof getD1>, access: 
        AND (? = '' OR u.nome LIKE ? OR s.titulo LIKE ? OR s.descricao LIKE ?
          OR COALESCE(responsavel.nome, '') LIKE ? OR COALESCE(ri.mensagem_atendimento, '') LIKE ?
          OR COALESCE(ri.resultado, '') LIKE ?)
-       AND (? = '' OR s.status = ?)
+       AND (? = '' OR COALESCE(ri.status, s.status) = ?)
        AND (? = 0 OR ri.responsavel_usuario_id = ?)
        AND (? = '' OR datetime(s.criado_em) >= datetime(?))
        AND (? = 0 OR ri.responsavel_usuario_id IS NULL)
@@ -191,8 +198,13 @@ async function loadOperationalGeneralList(db: ReturnType<typeof getD1>, access: 
       })
     : null;
 
+  // Histórico, telefone e testemunho são de quem atende. Quem só recebeu o
+  // pedido para ler não ganha esses campos.
+  const events = canManage ? await loadItemEvents(db, access.context.comunidadeId, result.results.flatMap((item) => (item.repositorio_item_id ? [Number(item.repositorio_item_id)] : []))) : new Map<number, Record<string, unknown>[]>();
   return Response.json(
-    { solicitacoes: result.results, nextCursor },
+    { solicitacoes: result.results.map((item) => canManage
+        ? { ...item, resultado: item.is_mine ? "" : item.resultado, eventos: eventsFor(events.get(Number(item.repositorio_item_id)), Boolean(item.is_mine)) }
+        : { ...item, resultado: "", solicitante_telefone: "", testemunho: "", eventos: [] }), nextCursor },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
@@ -247,6 +259,10 @@ export async function GET(request: Request) {
         s.preferencia_contato, s.disponibilidade, s.data_preferencial, s.contato_autorizado,
         u.nome AS solicitante_nome, COALESCE(u.foto_perfil, '') AS solicitante_foto,
         COALESCE(uc.papel, 'MEMBRO') AS solicitante_papel,
+        COALESCE(responsavel.foto_perfil, '') AS responsavel_foto,
+        COALESCE((SELECT COALESCE(rco.titulo, rcu.papel) FROM usuario_comunidades rcu LEFT JOIN oficiais_comunidade rco ON rco.usuario_comunidade_id = rcu.id
+          WHERE rcu.usuario_id = ri.responsavel_usuario_id AND rcu.comunidade_id = s.comunidade_id AND rcu.status = 'ATIVO' LIMIT 1), '') AS responsavel_titulo,
+        COALESCE((SELECT sol.titulo FROM oficiais_comunidade sol WHERE sol.usuario_comunidade_id = uc.id), '') AS solicitante_titulo,
         ri.id AS repositorio_item_id, ri.status AS operacional_status,
         COALESCE(ri.prioridade, 'NORMAL') AS prioridade,
         ri.responsavel_usuario_id, COALESCE(responsavel.nome, '') AS responsavel_nome,
@@ -357,8 +373,12 @@ export async function GET(request: Request) {
         COALESCE(SUM(CASE WHEN s.status = 'CONCLUIDA' AND date(s.atualizado_em) = date('now') THEN 1 ELSE 0 END), 0) AS hoje,
         COUNT(*) AS total,
         COALESCE(SUM(CASE WHEN s.status = 'EM_ANALISE' THEN 1 ELSE 0 END), 0) AS em_analise,
-        COALESCE(SUM(CASE WHEN s.status = 'CONCLUIDA' THEN 1 ELSE 0 END), 0) AS concluidos
+        COALESCE(SUM(CASE WHEN s.status = 'CONCLUIDA' THEN 1 ELSE 0 END), 0) AS concluidos,
+        COALESCE(SUM(CASE WHEN s.status != 'CONCLUIDA' AND ri.prioridade = 'URGENTE' THEN 1 ELSE 0 END), 0) AS urgentes,
+        COALESCE(SUM(CASE WHEN s.status != 'CONCLUIDA' AND ri.responsavel_usuario_id IS NULL THEN 1 ELSE 0 END), 0) AS sem_responsavel,
+        COALESCE(SUM(CASE WHEN ${GENERAL_OVERDUE_SQL} THEN 1 ELSE 0 END), 0) AS atrasados
        FROM solicitacoes_comunidade s
+       LEFT JOIN solicitacao_repositorio_itens ri ON ri.solicitacao_id = s.id AND ri.comunidade_id = s.comunidade_id
        WHERE s.comunidade_id = ? AND s.tipo NOT IN ('ORACAO', 'VISITA')
          AND (
            s.solicitante_id = ?
@@ -373,7 +393,7 @@ export async function GET(request: Request) {
            ))
          )`,
     ).bind(access.context.comunidadeId, access.user.id, access.user.id, canManage ? 1 : 0)
-      .first<{ aberto: number; hoje: number; total: number; em_analise: number; concluidos: number }>(),
+      .first<{ aberto: number; hoje: number; total: number; em_analise: number; concluidos: number; urgentes: number; sem_responsavel: number; atrasados: number }>(),
   ]);
   await db
     .prepare(
@@ -384,7 +404,8 @@ export async function GET(request: Request) {
     .run();
   return Response.json(
     {
-      solicitacoes: result.results,
+      // "Resultado" é anotação da equipe: não vai para quem pediu nem para quem só lê.
+      solicitacoes: result.results.map((item) => (canManage && !item.is_mine ? item : { ...item, resultado: "" })),
       // Nulo quando o lote alcançou a última solicitação visível.
       nextCursor: nextRequestCursor,
       canManage,
@@ -393,6 +414,8 @@ export async function GET(request: Request) {
         open: Number(generalMetrics?.aberto || 0), today: Number(generalMetrics?.hoje || 0),
         total: Number(generalMetrics?.total || 0), inProgress: Number(generalMetrics?.em_analise || 0),
         completed: Number(generalMetrics?.concluidos || 0),
+        urgent: Number(generalMetrics?.urgentes || 0), unassigned: Number(generalMetrics?.sem_responsavel || 0),
+        overdue: Number(generalMetrics?.atrasados || 0),
       },
       audienceOptions: {
         usuarios: users.results,
@@ -582,7 +605,7 @@ export async function PATCH(request: Request) {
   const body = await safeJson(request);
   if (!body) return Response.json({ error: "Dados inválidos." }, { status: 400 });
   const action = clean(body.action, 40).toUpperCase();
-  if (action === "CONFIRMAR_ORACAO_ATENDIDA") {
+  if (action === "CONFIRMAR_ORACAO_ATENDIDA" || action === "CONFIRMAR_RESOLVIDO") {
     if (access.context.communityAccess === "FEED_ONLY") {
       return Response.json({ error: "Ação não permitida." }, { status: 403 });
     }
@@ -628,6 +651,13 @@ export async function PATCH(request: Request) {
     )
     .bind(status, id, access.context.comunidadeId)
     .run();
+  // A ficha de atendimento, quando existe, acompanha a situação.
+  await db.prepare(
+    `UPDATE solicitacao_repositorio_itens SET
+       status = CASE WHEN ? = 'CONCLUIDA' THEN 'FINALIZADO' WHEN status = 'FINALIZADO' THEN 'EM_ACOMPANHAMENTO' ELSE status END,
+       finalizado_em = CASE WHEN ? = 'CONCLUIDA' THEN COALESCE(finalizado_em, CURRENT_TIMESTAMP) END, atualizado_em = CURRENT_TIMESTAMP
+     WHERE solicitacao_id = ? AND comunidade_id = ? AND repositorio_id IN (SELECT id FROM solicitacao_repositorios WHERE tipo = '${GENERAL_REPOSITORY}')`,
+  ).bind(status, status, id, access.context.comunidadeId).run();
   await notifyUser(db, {
     userId: Number(row.solicitante_id),
     title: "Sua solicitação foi atualizada",
@@ -658,6 +688,12 @@ async function confirmAnsweredPrayer(
     return Response.json({ error: "Confirmação inválida." }, { status: 400 });
   }
   const db = getD1();
+  // Só quem pediu encerra por aqui; pedido geral pode ainda não ter ficha.
+  const own = await db.prepare("SELECT tipo FROM solicitacoes_comunidade WHERE id = ? AND comunidade_id = ? AND solicitante_id = ? LIMIT 1")
+    .bind(requestId, access.context.comunidadeId, access.user.id).first<{ tipo: string }>();
+  const prayer = clean(body.action, 40).toUpperCase() === "CONFIRMAR_ORACAO_ATENDIDA";
+  if (!own || prayer !== (own.tipo === "ORACAO")) return Response.json({ error: prayer ? "Pedido de oração não encontrado." : "Pedido não encontrado." }, { status: 404 });
+  if (!prayer && own.tipo !== "VISITA") await ensureGeneralRequestItem(db, { communityId: access.context.comunidadeId, requestId, actorId: access.user.id });
   const item = await db.prepare(
     `SELECT ri.id, ri.responsavel_usuario_id, s.titulo
      FROM solicitacoes_comunidade s
@@ -666,18 +702,18 @@ async function confirmAnsweredPrayer(
      JOIN solicitacao_repositorios r
        ON r.id = ri.repositorio_id AND r.comunidade_id = ri.comunidade_id
      WHERE s.id = ? AND s.comunidade_id = ? AND s.solicitante_id = ?
-       AND s.tipo = 'ORACAO' AND r.tipo = 'ORACAO' LIMIT 1`,
+       AND r.tipo = CASE WHEN s.tipo IN ('ORACAO', 'VISITA') THEN s.tipo ELSE '${GENERAL_REPOSITORY}' END LIMIT 1`,
   ).bind(requestId, access.context.comunidadeId, access.user.id).first<{
     id: number; responsavel_usuario_id: number | null; titulo: string;
   }>();
-  if (!item) return Response.json({ error: "Pedido de oração não encontrado." }, { status: 404 });
+  if (!item) return Response.json({ error: "Pedido não encontrado." }, { status: 404 });
   await db.prepare(
-    `UPDATE solicitacao_repositorio_itens SET status = 'ORACAO_ATENDIDA',
+    `UPDATE solicitacao_repositorio_itens SET status = ?,
        testemunho = CASE WHEN ? = '' THEN testemunho ELSE ? END,
        testemunho_compartilhavel = CASE WHEN ? = '' THEN testemunho_compartilhavel ELSE ? END,
        finalizado_em = COALESCE(finalizado_em, CURRENT_TIMESTAMP), atualizado_em = CURRENT_TIMESTAMP
      WHERE id = ? AND comunidade_id = ?`,
-  ).bind(testimony, testimony, testimony, permission === "PERMITIR" ? 1 : 0, item.id, access.context.comunidadeId).run();
+  ).bind(prayer ? "ORACAO_ATENDIDA" : own.tipo === "VISITA" ? "VISITA_CONCLUIDA" : "FINALIZADO", testimony, testimony, testimony, permission === "PERMITIR" ? 1 : 0, item.id, access.context.comunidadeId).run();
   await db.prepare(
     `UPDATE solicitacoes_comunidade SET status = 'CONCLUIDA', atualizado_em = CURRENT_TIMESTAMP
      WHERE id = ? AND comunidade_id = ? AND solicitante_id = ?`,
@@ -685,20 +721,21 @@ async function confirmAnsweredPrayer(
   await db.prepare(
     `INSERT INTO solicitacao_eventos
      (comunidade_id, item_id, solicitacao_id, tipo, mensagem, visivel_membro, criado_por)
-     VALUES (?, ?, ?, 'ORACAO_ATENDIDA', 'O membro confirmou que a oração foi atendida.', 1, ?)`,
-  ).bind(access.context.comunidadeId, item.id, requestId, access.user.id).run();
+     VALUES (?, ?, ?, ?, ?, 1, ?)`,
+  ).bind(access.context.comunidadeId, item.id, requestId, prayer ? "ORACAO_ATENDIDA" : "STATUS_ATUALIZADO",
+    prayer ? "O membro confirmou que a oração foi atendida." : "Quem pediu confirmou que está tudo resolvido.", access.user.id).run();
   if (item.responsavel_usuario_id && Number(item.responsavel_usuario_id) !== Number(access.user.id)) {
     await notifyUser(db, {
       userId: Number(item.responsavel_usuario_id),
-      title: "Oração atendida",
-      message: "A pessoa confirmou uma resposta em um pedido que você acompanha.",
+      title: prayer ? "Oração atendida" : "Pedido resolvido",
+      message: prayer ? "A pessoa confirmou uma resposta em um pedido que você acompanha." : "A pessoa confirmou que está tudo resolvido em um pedido que você acompanha.",
       entityId: requestId,
       area: "SOLICITACOES",
       destination: "/painel?view=solicitacoes",
       createdBy: access.user.email,
     });
   }
-  await recordTenantAudit(db, access.context, access.user.id, "ORACAO_ATENDIDA_CONFIRMADA_PELO_MEMBRO", "SUCESSO", { solicitacaoId: requestId });
+  await recordTenantAudit(db, access.context, access.user.id, prayer ? "ORACAO_ATENDIDA_CONFIRMADA_PELO_MEMBRO" : "PEDIDO_RESOLVIDO_PELO_MEMBRO", "SUCESSO", { solicitacaoId: requestId });
   return Response.json({ ok: true });
 }
 

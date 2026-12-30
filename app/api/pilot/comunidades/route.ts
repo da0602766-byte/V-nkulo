@@ -6,7 +6,8 @@ import {
   parseCommunityCreationFields,
 } from "../../../lib/community-creation";
 import { normalizeCommunityModules } from "../../../lib/community-modules";
-import { parseHierarchyLevels } from "../../../lib/community-hierarchy.mjs";
+import { hierarchyLevel, parseHierarchyLevels } from "../../../lib/community-hierarchy.mjs";
+import { hasGlobalMinistryManagement, hasGlobalScheduleManagement } from "../../../lib/ministry-access";
 import { getActiveTenantContext } from "../../../lib/tenant";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 
@@ -33,8 +34,13 @@ export async function GET() {
   if (!row) {
     return Response.json({ error: "Comunidade não encontrada." }, { status: 404 });
   }
+  // Quem só observa o mural (proprietário da plataforma) não recebe números nem equipes.
+  const context = tenant.context;
+  const inside = context.communityAccess !== "FEED_ONLY";
+  const perfil = inside ? await profileNumbers(context) : null;
   return Response.json(
     {
+      ...perfil,
       community: {
         id: Number(row.id),
         nome: String(row.nome || ""),
@@ -51,6 +57,74 @@ export async function GET() {
     },
     { headers: { "Cache-Control": "no-store" } },
   );
+}
+
+/**
+ * Totais, liderança e equipes do perfil. Os totais são só números; as equipes
+ * seguem a mesma regra da área de Ministérios: cada pessoa vê aquelas em que está.
+ */
+async function profileNumbers(context: NonNullable<Awaited<ReturnType<typeof getActiveTenantContext>>["context"]>) {
+  const db = getD1();
+  const cid = context.comunidadeId, uid = context.userId;
+  const has = (permission: string, module: string) =>
+    context.permissions.includes(permission as never) && (context.modules as string[]).includes(module);
+  const seesTeams = has("ministries.view", "ministries");
+  const everyTeam = hasGlobalMinistryManagement(context) || hasGlobalScheduleManagement(context) ? 1 : 0;
+  const [totals, teams, officials] = await Promise.all([
+    db.prepare(
+      `SELECT
+        (SELECT COUNT(*) FROM usuario_comunidades uc JOIN usuarios u ON u.id = uc.usuario_id AND u.ativo = 1 WHERE uc.comunidade_id = ?1 AND uc.status = 'ATIVO') AS pessoas,
+        (SELECT COUNT(*) FROM ministerios_comunidade WHERE comunidade_id = ?1 AND status = 'ATIVO') AS ministerios,
+        (SELECT COUNT(*) FROM celulas WHERE comunidade_id = ?1 AND escopo_confirmado = 1 AND ativo = 1) AS celulas,
+        (SELECT COUNT(*) FROM eventos_comunidade WHERE comunidade_id = ?1 AND status = 'PUBLICADO' AND datetime(COALESCE(termina_em, inicia_em)) >= datetime('now')) AS eventos`,
+    ).bind(cid).first<Record<string, number>>(),
+    seesTeams
+      ? db.prepare(
+          `SELECT m.id, m.nome, m.categoria, u.nome AS lider_nome,
+            (SELECT json_group_array(json_object('id', p.id, 'nome', p.nome, 'foto', p.foto_perfil, 'titulo', p.titulo, 'papel', p.papel)) FROM (
+              SELECT pessoa.id, pessoa.nome, pessoa.foto_perfil, oc.titulo, vinculo.papel
+              FROM ministerio_voluntarios mv
+              JOIN usuarios pessoa ON pessoa.id = mv.usuario_id AND pessoa.ativo = 1
+              JOIN usuario_comunidades vinculo ON vinculo.usuario_id = mv.usuario_id AND vinculo.comunidade_id = mv.comunidade_id AND vinculo.status = 'ATIVO'
+              LEFT JOIN oficiais_comunidade oc ON oc.usuario_comunidade_id = vinculo.id
+              WHERE mv.ministerio_id = m.id AND mv.comunidade_id = m.comunidade_id AND mv.ativo = 1
+              ORDER BY CASE WHEN mv.papel = 'LIDER' THEN 0 ELSE 1 END, pessoa.nome LIMIT 3) p) AS equipe
+           FROM ministerios_comunidade m
+           LEFT JOIN usuario_comunidades uc ON uc.usuario_id = m.responsavel_usuario_id AND uc.comunidade_id = m.comunidade_id AND uc.status = 'ATIVO'
+           LEFT JOIN usuarios u ON u.id = uc.usuario_id AND u.ativo = 1
+           WHERE m.comunidade_id = ?1 AND m.status = 'ATIVO'
+             AND (?2 = 1 OR m.responsavel_usuario_id = ?3 OR EXISTS (
+               SELECT 1 FROM ministerio_voluntarios own WHERE own.ministerio_id = m.id AND own.comunidade_id = m.comunidade_id AND own.usuario_id = ?3 AND own.ativo = 1))
+           ORDER BY m.nome, m.id LIMIT 60`,
+        ).bind(cid, everyTeam, uid).all<Record<string, unknown>>()
+      : null,
+    db.prepare(
+      `SELECT u.id, u.nome, u.foto_perfil AS foto, oc.titulo, uc.papel, uc.id AS vinculo
+       FROM oficiais_comunidade oc
+       JOIN usuario_comunidades uc ON uc.id = oc.usuario_comunidade_id AND uc.status = 'ATIVO'
+       JOIN usuarios u ON u.id = uc.usuario_id AND u.ativo = 1
+       WHERE uc.comunidade_id = ? AND TRIM(COALESCE(oc.titulo, '')) <> '' ORDER BY u.nome LIMIT 200`,
+    ).bind(cid).all<{ id: number; nome: string; foto: string | null; titulo: string; papel: string; vinculo: number }>(),
+  ]);
+  const seesRecords = context.permissions.includes("people.view");
+  return {
+    numeros: {
+      pessoas: Number(totals?.pessoas || 0),
+      ministerios: seesTeams ? Number(totals?.ministerios || 0) : null,
+      celulas: has("cells.view", "cells") ? Number(totals?.celulas || 0) : null,
+      eventos: has("events.view", "events") ? Number(totals?.eventos || 0) : null,
+    },
+    equipes: (teams?.results || []).map((team) => ({
+      id: Number(team.id), nome: String(team.nome || ""), categoria: String(team.categoria || ""),
+      lider: String(team.lider_nome || ""), pessoas: JSON.parse(String(team.equipe || "[]")),
+    })),
+    // Quem serve do diaconato para cima, do nível mais alto para o mais simples.
+    lideres: officials.results
+      .map((person) => ({ id: Number(person.id), nome: person.nome, foto: person.foto || "", titulo: person.titulo, papel: person.papel, nivel: hierarchyLevel(person.titulo, person.papel), ...(seesRecords ? { vinculo: Number(person.vinculo) } : {}) }))
+      .filter((person) => person.nivel > 1)
+      .sort((left, right) => right.nivel - left.nivel || left.nome.localeCompare(right.nome, "pt-BR"))
+      .slice(0, 24),
+  };
 }
 
 /**

@@ -10,7 +10,8 @@ export async function GET(request: Request) {
   if ("error" in access) return access.error;
   if (access.context.communityAccess === "FEED_ONLY") return Response.json({ error: "A Central não está disponível para este acesso." }, { status: 403 });
   const days = Number(address.searchParams.get("days") || 30);
-  if (![7, 30, 90].includes(days)) return Response.json({ error: "Escolha um período de 7, 30 ou 90 dias." }, { status: 400 });
+  // 3650 é o "Tudo" da tela: o que houver de registro, sem consulta aberta.
+  if (![7, 30, 90, 3650].includes(days)) return Response.json({ error: "Escolha um período de 7, 30 ou 90 dias." }, { status: 400 });
   const headers = { "Cache-Control": "private, no-store" };
   try {
     const data = await loadCommunityCentral(getD1(), access.context, { days, personal: address.searchParams.get("scope") === "me", noticesOnly: view === "notices" });

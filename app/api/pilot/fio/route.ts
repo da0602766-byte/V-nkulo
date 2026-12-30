@@ -31,6 +31,7 @@ type ItemFio = {
   origemId: number;
   manual: boolean;
   autor?: string;
+  pessoa?: { id: number; nome: string; foto: string | null; titulo: string | null; papel: string | null };
   visibilidade?: Visibilidade;
   podeRetirar?: boolean;
 };
@@ -293,9 +294,12 @@ export async function GET(request: Request) {
       .all<{ id: number; titulo: string; criado_em: string }>(),
     db
       .prepare(
-        `SELECT f.id, f.camada, f.titulo, f.detalhe, f.ocorre_em, f.visibilidade, f.autor_usuario_id, u.nome AS autor
+        `SELECT f.id, f.camada, f.titulo, f.detalhe, f.ocorre_em, f.visibilidade, f.autor_usuario_id, u.nome AS autor,
+          u.foto_perfil, uc.papel, oc.titulo AS titulo_oficial
          FROM fio_registros f
          LEFT JOIN usuarios u ON u.id = f.autor_usuario_id
+         LEFT JOIN usuario_comunidades uc ON uc.usuario_id = f.autor_usuario_id AND uc.comunidade_id = f.comunidade_id AND uc.status = 'ATIVO'
+         LEFT JOIN oficiais_comunidade oc ON oc.usuario_comunidade_id = uc.id
          WHERE f.comunidade_id = ?
            AND f.ativo = 1
            AND (f.visibilidade IN (${marcadores}) OR f.autor_usuario_id = ?)
@@ -307,6 +311,7 @@ export async function GET(request: Request) {
       .all<{
         id: number; camada: string; titulo: string; detalhe: string;
         ocorre_em: string; visibilidade: string; autor_usuario_id: number; autor: string | null;
+        foto_perfil: string | null; papel: string | null; titulo_oficial: string | null;
       }>(),
     permissions.includes("visitors.view")
       ? db
@@ -375,6 +380,7 @@ export async function GET(request: Request) {
       origemId: linha.id,
       manual: true,
       autor: linha.autor || undefined,
+      ...(linha.autor ? { pessoa: { id: linha.autor_usuario_id, nome: linha.autor, foto: linha.foto_perfil, titulo: linha.titulo_oficial, papel: linha.papel } } : {}),
       visibilidade: normalizarVisibilidade(linha.visibilidade),
       podeRetirar: podeRetirar(access.context, linha),
     });
@@ -582,13 +588,15 @@ async function sinais(db: ReturnType<typeof getD1>, context: TenantContext, hoje
         (SELECT COUNT(*) FROM fio_registros WHERE comunidade_id = ?1 AND autor_usuario_id = ?2 AND ativo = 1
           AND datetime(ocorre_em) BETWEEN datetime(?3) AND datetime(?4)) AS meus,
         (SELECT COUNT(*) FROM solicitacoes_comunidade WHERE comunidade_id = ?1 AND solicitante_id <> ?2 AND tipo = 'ORACAO'
-          AND status <> 'CONCLUIDA' AND datetime(criado_em) >= datetime('now', '-7 days')) AS oracoes`,
+          AND status <> 'CONCLUIDA' AND datetime(criado_em) >= datetime('now', '-7 days')) AS oracoes,
+        (SELECT json_group_array(ocorre_em) FROM (SELECT ocorre_em FROM fio_registros WHERE comunidade_id = ?1 AND autor_usuario_id = ?2 AND ativo = 1
+          AND datetime(ocorre_em) BETWEEN datetime(?3) AND datetime(?4) ORDER BY datetime(ocorre_em) LIMIT 12)) AS horas`,
     )
     .bind(context.comunidadeId, context.userId, hoje.inicio, hoje.fim)
-    .first<{ meus: number; oracoes: number }>();
+    .first<{ meus: number; oracoes: number; horas: string }>();
   const oracoes = Number(linha?.oracoes || 0);
   return Response.json(
-    { meus: Number(linha?.meus || 0), oracoes: oracoes >= 2 ? oracoes : 0 },
+    { meus: Number(linha?.meus || 0), oracoes: oracoes >= 2 ? oracoes : 0, horas: JSON.parse(linha?.horas || "[]") },
     { headers: { "Cache-Control": "private, no-store" } },
   );
 }

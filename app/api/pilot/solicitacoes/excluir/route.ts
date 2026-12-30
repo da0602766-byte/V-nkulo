@@ -17,7 +17,7 @@ export async function DELETE(request: Request) {
       OR (1=1 ${pastoral} AND NOT EXISTS(SELECT 1 FROM solicitacao_destinatarios d WHERE d.solicitacao_id=s.id)))) OR
     EXISTS(SELECT 1 FROM solicitacao_repositorio_itens i JOIN solicitacao_repositorios r ON r.id=i.repositorio_id AND r.comunidade_id=i.comunidade_id
       LEFT JOIN ministerios_comunidade m ON m.id=r.ministerio_id AND m.comunidade_id=r.comunidade_id
-      WHERE i.solicitacao_id=s.id AND i.comunidade_id=s.comunidade_id AND r.status='ATIVO' ${pastoral} AND (?=1 OR (m.status='ATIVO' AND m.responsavel_usuario_id=?))))`;
+      WHERE i.solicitacao_id=s.id AND i.comunidade_id=s.comunidade_id AND r.status='ATIVO' AND r.tipo IN ('ORACAO','VISITA') ${pastoral} AND (?=1 OR (m.status='ATIVO' AND m.responsavel_usuario_id=?))))`;
   const bindings=[id,community,user,manager?1:0,user,manager?1:0,user];
   const row=await db.prepare(`SELECT s.id FROM solicitacoes_comunidade s WHERE ${permitted}`).bind(...bindings).first();
   if(!row)return Response.json({error:'Pedido não encontrado ou sem permissão para excluir.'},{status:404});

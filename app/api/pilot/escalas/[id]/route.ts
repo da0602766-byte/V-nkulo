@@ -5,12 +5,14 @@ import {
 } from "../../../../lib/ministry-access";
 import {
   cleanAction,
+  parseArrivalTime,
   parseAssignmentPayload,
   parseCustomFieldAnswers,
   parseFioSteps,
   parseSchedulePayload,
   type MinistryCustomField,
 } from "../../../../lib/ministry-validation";
+import { rateLimit } from "../../../../lib/access-security";
 import { notifyUser } from "../../../../lib/pilot-notifications";
 import { assignScheduleSubstitute } from "../../../../lib/schedule-substitution";
 import { recordTenantAudit } from "../../../../lib/tenant-audit";
@@ -103,7 +105,41 @@ export async function PATCH(request: Request, context: Context) {
     return Response.json({ ok: true });
   }
 
+  // Desfaz o "não posso" enquanto ninguém assumiu o lugar.
+  if (action === "DESFAZER_RESPOSTA") {
+    if (!access.context.permissions.includes("schedules.respond")) {
+      return Response.json({ error: "Ação não permitida." }, { status: 403 });
+    }
+    if (schedule.status !== "PUBLICADA" || Date.parse(schedule.termina_em) < Date.now()) {
+      return Response.json({ error: "Esta escala não aceita mais respostas." }, { status: 409 });
+    }
+    const reopened = await db
+      .prepare(
+        `UPDATE escala_designacoes AS minha
+        SET status = 'PENDENTE', resposta_em = NULL, atualizado_em = CURRENT_TIMESTAMP
+        WHERE minha.escala_id = ? AND minha.comunidade_id = ? AND minha.usuario_id = ?
+          AND minha.ativo = 1 AND minha.status = 'INDISPONIVEL'
+          AND NOT EXISTS (
+            SELECT 1 FROM escala_designacoes outra
+            WHERE outra.escala_id = minha.escala_id AND outra.comunidade_id = minha.comunidade_id
+              AND outra.id > minha.id AND outra.ativo = 1
+              AND outra.status IN ('PENDENTE', 'CONFIRMADA')
+              AND outra.funcao = minha.funcao AND outra.equipe_id IS minha.equipe_id
+          )`,
+      )
+      .bind(id, access.context.comunidadeId, access.user.id)
+      .run();
+    if (!Number(reopened.meta.changes)) {
+      return Response.json({ error: "Outra pessoa já assumiu o seu lugar nesta escala." }, { status: 409 });
+    }
+    await audit("DESIGNACAO_RESPOSTA_DESFEITA", { escalaId: id });
+    return Response.json({ ok: true, status: "PENDENTE" });
+  }
+
   if (action === "RESPONDER") {
+    if (!(await rateLimit(request, "escala-resposta", `${access.context.comunidadeId}:${access.user.id}`, 20))) {
+      return Response.json({ error: "Muitas respostas seguidas. Aguarde alguns minutos." }, { status: 429 });
+    }
     if (!access.context.permissions.includes("schedules.respond")) {
       return Response.json({ error: "Ação não permitida." }, { status: 403 });
     }
@@ -165,13 +201,31 @@ export async function PATCH(request: Request, context: Context) {
       }
     } else {
       const substitutoVoluntarioId = Number(payload.substitutoVoluntarioId || 0);
-      if (!Number.isInteger(substitutoVoluntarioId) || substitutoVoluntarioId <= 0) {
+      // Quem não tem ninguém para indicar pode só avisar; a liderança é notificada
+      // e escolhe o substituto. A intenção precisa vir explícita no pedido.
+      if (payload.semSubstituto === true) {
+        const declined = await db
+          .prepare(
+            `UPDATE escala_designacoes
+            SET status = 'INDISPONIVEL', resposta_em = CURRENT_TIMESTAMP,
+              atualizado_em = CURRENT_TIMESTAMP
+            WHERE id = ? AND comunidade_id = ? AND usuario_id = ?
+              AND ativo = 1 AND status IN ('PENDENTE', 'CONFIRMADA')`,
+          )
+          .bind(assignment.id, access.context.comunidadeId, access.user.id)
+          .run();
+        if (!Number(declined.meta.changes)) {
+          return Response.json(
+            { error: "A designação foi alterada enquanto você respondia. Atualize a página." },
+            { status: 409 },
+          );
+        }
+      } else if (!Number.isInteger(substitutoVoluntarioId) || substitutoVoluntarioId <= 0) {
         return Response.json(
           { error: "Escolha quem poderá ficar no seu lugar antes de continuar." },
           { status: 400 },
         );
-      }
-      replacement = await assignScheduleSubstitute(db, {
+      } else replacement = await assignScheduleSubstitute(db, {
         comunidadeId: access.context.comunidadeId,
         escalaId: id,
         designacaoOriginalId: assignment.id,
@@ -179,7 +233,7 @@ export async function PATCH(request: Request, context: Context) {
         substitutoVoluntarioId,
         statusOriginal: "INDISPONIVEL",
       });
-      if ("error" in replacement) {
+      if (replacement && "error" in replacement) {
         return Response.json({ error: replacement.error }, { status: 409 });
       }
     }
@@ -302,7 +356,7 @@ export async function PATCH(request: Request, context: Context) {
           notifyUser(db, {
             userId: Number(manager.usuario_id),
             title: "Substituição necessária na escala",
-            message: `${access.user.nome} informou que não poderá participar e indicou ${replacement && !("error" in replacement) ? replacement.candidate.nome : "um substituto"}.`,
+            message: `${access.user.nome} informou que não poderá participar${replacement && !("error" in replacement) ? ` e indicou ${replacement.candidate.nome}` : ` de “${schedule.titulo}”. Escolha quem fica no lugar`}.`,
             entityId: id,
             area: "ESCALAS",
             destination: `/painel?view=ministerios&ministry=${schedule.ministerio_id}`,
@@ -335,6 +389,44 @@ export async function PATCH(request: Request, context: Context) {
       { error: "Você não administra esta escala." },
       { status: 403 },
     );
+  }
+
+  // Lembrete só para quem ainda não respondeu. No máximo um a cada 15 minutos
+  // por escala, para a equipe não receber avisos repetidos.
+  if (action === "LEMBRAR_PENDENTES") {
+    if (schedule.status !== "PUBLICADA" || Date.parse(schedule.termina_em) < Date.now()) {
+      return Response.json({ error: "Só escalas publicadas e futuras têm confirmação pendente." }, { status: 409 });
+    }
+    const pending = await db
+      .prepare(
+        `SELECT DISTINCT usuario_id FROM escala_designacoes
+        WHERE escala_id = ? AND comunidade_id = ? AND ativo = 1 AND status = 'PENDENTE'`,
+      )
+      .bind(id, access.context.comunidadeId)
+      .all<{ usuario_id: number }>();
+    if (!pending.results.length) {
+      return Response.json({ error: "Todo mundo já respondeu esta escala." }, { status: 409 });
+    }
+    if (!(await rateLimit(request, "escala-lembrete", `${access.context.comunidadeId}:${id}`, 1))) {
+      return Response.json({ error: "O lembrete acabou de ser enviado. Espere uns 15 minutos para mandar outro." }, { status: 429 });
+    }
+    const sent = await Promise.allSettled(
+      pending.results.map((person) =>
+        notifyUser(db, {
+          userId: Number(person.usuario_id),
+          title: "Confirme sua presença",
+          message: `A liderança aguarda sua resposta para “${schedule.titulo}”.`,
+          entityId: id,
+          area: "ESCALAS",
+          destination: `/painel?view=ministerios&ministry=${schedule.ministerio_id}&schedule=${id}`,
+          createdBy: String(access.user.id),
+        }),
+      ),
+    );
+    const lembrados = sent.filter((item) => item.status === "fulfilled").length;
+    if (!lembrados) return Response.json({ error: "Os lembretes não saíram agora. Tente novamente." }, { status: 503 });
+    await audit("ESCALA_LEMBRETE_ENVIADO", { escalaId: id, lembrados });
+    return Response.json({ ok: true, lembrados });
   }
 
   if (action === "PUBLICAR") {
@@ -709,7 +801,7 @@ export async function PATCH(request: Request, context: Context) {
     await db.batch([
       db.prepare(
         `UPDATE escalas_ministerio
-        SET titulo = ?, inicia_em = ?, termina_em = ?, local = ?,
+        SET titulo = ?, inicia_em = ?, termina_em = ?, local = ?, modelo_snapshot = ?,
           observacoes = ?, repertorio = ?, links_recursos = ?,
           responsavel_usuario_id = ?, equipe_id = ?, campos_respostas = ?, atualizado_por = ?,
           atualizado_em = CURRENT_TIMESTAMP
@@ -719,6 +811,7 @@ export async function PATCH(request: Request, context: Context) {
         parsed.iniciaEm,
         parsed.terminaEm,
         parsed.local,
+        JSON.stringify("chegada" in payload ? { ...modelSnapshot, chegada: parseArrivalTime(payload.chegada) } : modelSnapshot),
         parsed.observacoes,
         JSON.stringify(parsed.repertorio),
         JSON.stringify(parsed.links),

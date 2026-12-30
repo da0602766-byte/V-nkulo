@@ -3,14 +3,15 @@ export function wallClock(d: Date) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,16);
 }
 
-export function weeklyDates(start: string, end: string, count: number) {
+/** `every` é o intervalo em semanas: 1 toda semana, 2 de quinze em quinze dias. */
+export function weeklyDates(start: string, end: string, count: number, every = 1) {
   const a = new Date(start), b = new Date(end);
   if (!(a < b) || !Number.isInteger(count) || count < 1 || count > 8) return [];
   const dates: { iniciaEm: string; terminaEm: string }[] = [];
   for (let i = 0; i < count; i++) {
     const from = new Date(a), until = new Date(b);
-    from.setDate(a.getDate() + 7*i);
-    until.setDate(b.getDate() + 7*i);
+    from.setDate(a.getDate() + 7*i*every);
+    until.setDate(b.getDate() + 7*i*every);
     if (!(from < until) || (i && dates[i-1].terminaEm > from.toISOString())) return [];
     dates.push({ iniciaEm: from.toISOString(), terminaEm: until.toISOString() });
   }

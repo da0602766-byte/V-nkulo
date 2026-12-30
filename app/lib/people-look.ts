@@ -4,7 +4,7 @@ export type Person = {
   communityOwner?: boolean; canEditHierarchy?: boolean; canRemove?: boolean;
   membership_id: number; usuario_id: number; nome: string; email: string; telefone?: string | null; foto_perfil?: string | null;
   papel: string; oficial: number; titulo_oficial: string; permissoes: string; status: string; owner_verified?: number;
-  ministerios?: string; proximas_escalas?: number;
+  ministerios?: string; proximas_escalas?: number; funcao?: string;
 };
 
 export const PERMISSION_LABELS: Record<string, string> = {
