@@ -226,11 +226,22 @@ test('hierarquia: remover exige o acesso e quem volta entra como membro, sem o t
   const pastor=await f.at(4),bishop=await f.at(5),elder=await f.at(3,'hq:pas');
   const remove=(actor,target)=>f.send(PEOPLE,actor,{membershipId:target.membership,action:'REMOVE_COMMUNITY'},'DELETE');
   assert.equal((await remove(pastor,elder)).status,403);assert.equal((await remove(bishop,bishop)).status,409);
+  const ministry=Number(f.db.prepare("INSERT INTO ministerios_comunidade(comunidade_id,nome,responsavel_usuario_id) VALUES(1,'Louvor',?)").run(elder.id).lastInsertRowid);
+  const email=f.db.prepare('SELECT email FROM usuarios WHERE id=?').get(elder.id).email;
+  let number=0;
+  const cell=(leader,vice,by)=>Number(f.db.prepare("INSERT INTO celulas(comunidade_id,nome,responsavel,escopo_confirmado,lider_usuario_id,vice_lider_usuario_id,criado_por) VALUES(1,?,'Fictício',1,?,?,?)").run(`Célula ${number+=1}`,leader,vice,by).lastInsertRowid);
+  const cells=[cell(elder.id,bishop.id,'outra@audit.invalid'),cell(bishop.id,elder.id,'outra@audit.invalid'),cell(bishop.id,null,email.toUpperCase())];
+  f.db.prepare('INSERT INTO acessos_painel_pastoral(comunidade_id,usuario_id,concedido_por) VALUES(1,?,?)').run(elder.id,bishop.id);
   assert.equal((await remove(bishop,elder)).status,200);
   const entry=Number(f.db.prepare("INSERT INTO solicitacoes_entrada_comunidade(comunidade_id,usuario_id) VALUES(1,?)").run(elder.id).lastInsertRowid);
   assert.equal((await f.send(`/api/pilot/solicitacoes-entrada/${entry}`,pastor,{acao:'APROVAR'})).status,200);
   assert.deepEqual({...f.row(elder)},{papel:'MEMBRO',status:'ATIVO',titulo:null,permissoes:null});
   assert.equal((await f.context(elder.cookie)).hierarchy.level,0);
+  assert.equal(f.db.prepare('SELECT responsavel_usuario_id v FROM ministerios_comunidade WHERE id=?').get(ministry).v,null,'o ministério não volta junto');
+  const now=cells.map(id=>f.db.prepare('SELECT lider_usuario_id l,vice_lider_usuario_id v,criado_por c FROM celulas WHERE id=?').get(id));
+  assert.deepEqual(now.map(c=>({...c})),[{l:null,v:bishop.id,c:'outra@audit.invalid'},{l:bishop.id,v:null,c:'outra@audit.invalid'},{l:bishop.id,v:null,c:''}]);
+  for(const id of cells)assert.equal((await f.call(`/api/pilot/celulas/${id}`,{cookie:elder.cookie})).status,404,'histórico da célula fechado');
+  assert.equal(f.db.prepare('SELECT ativo v FROM acessos_painel_pastoral WHERE usuario_id=?').get(elder.id).v,0);
 });
 
 test('hierarquia: escalas do nível e escalas da própria equipe não se misturam',async t=>{

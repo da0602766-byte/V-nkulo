@@ -65,6 +65,21 @@ export async function PATCH(request: Request, context: Context) {
             WHERE usuario_id = ? AND comunidade_id = ? AND status <> 'ATIVO')`,
         )
         .bind(entry.usuario_id, access.context.comunidadeId),
+      // O mesmo vale para a liderança de ministérios e células e para o painel
+      // pastoral: ficavam no cadastro e voltavam a valer sozinhos.
+      ...[
+        "UPDATE ministerios_comunidade SET responsavel_usuario_id = NULL WHERE responsavel_usuario_id = ?1 AND comunidade_id = ?2",
+        "UPDATE celulas SET lider_usuario_id = NULL WHERE lider_usuario_id = ?1 AND comunidade_id = ?2",
+        "UPDATE celulas SET vice_lider_usuario_id = NULL WHERE vice_lider_usuario_id = ?1 AND comunidade_id = ?2",
+        "UPDATE celulas SET criado_por = '' WHERE lower(trim(criado_por)) = (SELECT lower(trim(email)) FROM usuarios WHERE id = ?1) AND comunidade_id = ?2",
+        "UPDATE acessos_painel_pastoral SET ativo = 0, atualizado_em = CURRENT_TIMESTAMP WHERE usuario_id = ?1 AND comunidade_id = ?2",
+      ].map((sql) =>
+        db
+          .prepare(
+            `${sql} AND NOT EXISTS (SELECT 1 FROM usuario_comunidades uc
+              WHERE uc.usuario_id = ?1 AND uc.comunidade_id = ?2 AND uc.status = 'ATIVO')`,
+          )
+          .bind(entry.usuario_id, access.context.comunidadeId)),
       db
         .prepare(
           `INSERT INTO usuario_comunidades
