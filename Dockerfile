@@ -51,19 +51,15 @@ COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/docker ./docker
 
 # Diretório do estado persistente: banco D1 (SQLite) e objetos R2.
-# Precisa ser um volume, caso contrário cada deploy descarta os dados.
-RUN mkdir -p /data/wrangler-state
+# Precisa vir de um mount, caso contrário cada deploy descarta os dados.
+ENV VINKULO_STATE_DIR=/data
+RUN mkdir -p /data
 
 EXPOSE 4175
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:4175/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-# O entrypoint grava dist/server/.dev.vars a partir do ambiente antes de subir.
-ENTRYPOINT ["/app/docker/entrypoint.sh"]
-
-CMD ["node", "node_modules/wrangler/bin/wrangler.js", "dev", \
-     "--config", "dist/server/wrangler.json", \
-     "--ip", "0.0.0.0", \
-     "--port", "4175", \
-     "--persist-to", "/data/wrangler-state"]
+# O entrypoint grava dist/server/.dev.vars a partir do ambiente e só então
+# executa o wrangler, para que o caminho do estado continue configurável.
+CMD ["/app/docker/entrypoint.sh"]

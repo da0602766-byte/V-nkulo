@@ -16,25 +16,34 @@ persiste o estado em disco.
 | Servidor | VPS KVM 2, Ubuntu 26.04 |
 | Container | `vinkulo-producao-app-1` |
 | Porta | `127.0.0.1:4175`, atrás do nginx do host |
-| Estado | volume Docker em `/data/wrangler-state` (`v3/d1`, `v3/r2`) |
+| Estado | bind mount do host em `/data` (`v3/d1`, `v3/r2`) |
 | Segredos | `dist/server/.dev.vars`, gerado no boot a partir do ambiente |
 
-> **O volume é o banco de dados.** Um deploy que aponte para um volume novo
-> sobe a aplicação com dados vazios. Por isso o compose falha de propósito
-> quando `VINKULO_STATE_VOLUME` não está definido.
+> **O diretório de persistência é o banco de dados.** Um deploy que aponte para
+> um diretório novo sobe a aplicação com dados vazios. Por isso o compose falha
+> de propósito quando `VINKULO_STATE_PATH` não está definido, e o script de
+> deploy recusa um caminho que não contenha `v3/`.
 
-## 1. Descobrir o volume atual
+## 1. Confirmar o diretório de persistência
 
 No VPS, antes de qualquer coisa:
 
 ```bash
 docker inspect vinkulo-producao-app-1 \
-  --format '{{range .Mounts}}{{.Type}} {{.Name}}{{.Source}} -> {{.Destination}}{{"\n"}}{{end}}'
+  --format '{{range .Mounts}}{{.Type}} {{.Source}} -> {{.Destination}}{{"\n"}}{{end}}'
 ```
 
-Guarde o nome do volume. Se a saída mostrar um *bind mount* (um caminho do host
-em vez de um nome), use esse caminho e ajuste o `docker-compose.yml` para um
-bind, em vez de um volume nomeado.
+Na produção atual a resposta é:
+
+```
+bind /srv/vinkulo-migracao/persistencia/producao -> /data
+```
+
+Confirme que esse caminho contém a árvore do wrangler:
+
+```bash
+ls /srv/vinkulo-migracao/persistencia/producao/v3
+```
 
 ## 2. Preparar o servidor
 
@@ -46,7 +55,7 @@ cp /caminho/do/repo/docker/env.producao.exemplo .env.producao
 
 Preencha:
 
-- `.env` → `VINKULO_STATE_VOLUME` com o nome do passo 1.
+- `.env` → `VINKULO_STATE_PATH` com o caminho do passo 1.
 - `.env.producao` → os segredos. `AUTH_SECRET` é obrigatório; os valores atuais
   estão no `.dev.vars` ou no `env_file` do compose antigo em
   `/docker/vinkulo-producao/`.
@@ -116,8 +125,10 @@ docker compose build && docker compose up -d
 Para restaurar o estado de um backup, com o serviço parado:
 
 ```bash
+cd /srv/vinkulo
 docker compose stop app
-docker run --rm -v "$VOLUME":/estado -v /srv/vinkulo/backups:/backup \
+ESTADO=/srv/vinkulo-migracao/persistencia/producao
+docker run --rm -v "$ESTADO":/estado -v /srv/vinkulo/backups:/backup \
   vinkulo:hostinger-producao \
   sh -c 'rm -rf /estado/* && tar xzf /backup/estado-<carimbo>.tar.gz -C /estado'
 docker compose up -d

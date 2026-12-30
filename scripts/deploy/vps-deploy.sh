@@ -2,9 +2,9 @@
 # Publica o Vínkulo no VPS. Executado pelo GitHub Actions via `ssh ... bash -s`,
 # então não depende de nada já existir no servidor além do Docker e do git.
 #
-# O estado de produção (banco D1 e objetos R2) vive num volume Docker. Este
-# script nunca remove volumes e faz uma cópia do estado antes de trocar a
-# imagem.
+# O estado de produção (banco D1 e objetos R2) vive num diretório do host,
+# montado no container. Este script nunca apaga esse diretório e faz uma cópia
+# dele antes de trocar a imagem.
 set -euo pipefail
 
 VINKULO_DIR="${VINKULO_DIR:?defina VINKULO_DIR}"
@@ -45,11 +45,17 @@ git checkout -f --detach FETCH_HEAD
 git clean -fdx -e /.env -e /.env.producao -e /backups
 log "fonte em $(git rev-parse --short HEAD)"
 
-VOLUME="$(grep -E '^VINKULO_STATE_VOLUME=' .env | tail -1 | cut -d= -f2- | tr -d '"'"'"'')"
-[ -n "${VOLUME}" ] || { erro "VINKULO_STATE_VOLUME vazio em ${VINKULO_DIR}/.env"; exit 78; }
+ESTADO="$(grep -E '^VINKULO_STATE_PATH=' .env | tail -1 | cut -d= -f2- | tr -d '"'"'"'')"
+[ -n "${ESTADO}" ] || { erro "VINKULO_STATE_PATH vazio em ${VINKULO_DIR}/.env"; exit 78; }
 
-if ! docker volume inspect "${VOLUME}" >/dev/null 2>&1; then
-  erro "o volume '${VOLUME}' não existe. Confirme o nome antes de publicar: um volume novo significa banco vazio."
+if [ ! -d "${ESTADO}" ]; then
+  erro "o diretório de estado '${ESTADO}' não existe. Confirme o caminho antes de publicar: um diretório novo significa banco vazio."
+  exit 78
+fi
+
+# O wrangler guarda tudo sob v3/. A ausência dessa pasta indica caminho errado.
+if [ ! -d "${ESTADO}/v3" ]; then
+  erro "'${ESTADO}' não contém v3/. Esse não parece ser o diretório de persistência do wrangler."
   exit 78
 fi
 
@@ -67,7 +73,7 @@ CARIMBO="$(date +%Y%m%d-%H%M%S)"
 if [ -n "${ANTERIOR}" ]; then
   log "copiando o estado para backups/estado-${CARIMBO}.tar.gz"
   docker run --rm \
-    -v "${VOLUME}":/estado:ro \
+    -v "${ESTADO}":/estado:ro \
     -v "${VINKULO_DIR}/backups":/backup \
     "${ANTERIOR}" \
     tar czf "/backup/estado-${CARIMBO}.tar.gz" -C /estado . \

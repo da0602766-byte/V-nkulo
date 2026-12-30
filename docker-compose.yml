@@ -1,9 +1,9 @@
 # Produção do Vínkulo no VPS da Hostinger.
 #
 # Os valores variáveis vêm de um arquivo .env ao lado deste compose, no
-# servidor. O mais importante é VINKULO_STATE_VOLUME: ele precisa apontar para o
-# volume que já guarda o banco D1 e os objetos R2 em produção, senão a aplicação
-# sobe com um banco vazio.
+# servidor. O mais importante é VINKULO_STATE_PATH: ele precisa apontar para o
+# diretório do host que já guarda o banco D1 e os objetos R2 em produção, senão
+# a aplicação sobe com um banco vazio.
 
 name: ${VINKULO_PROJECT:-vinkulo-producao}
 
@@ -21,7 +21,8 @@ services:
       - path: .env.producao
         required: false
     volumes:
-      - estado:/data/wrangler-state
+      # Bind mount para o diretório de persistência que já existe no servidor.
+      - ${VINKULO_STATE_PATH:?defina VINKULO_STATE_PATH no .env do servidor}:/data
     healthcheck:
       test:
         - CMD
@@ -37,7 +38,3 @@ services:
       options:
         max-size: 10m
         max-file: "5"
-
-volumes:
-  estado:
-    name: ${VINKULO_STATE_VOLUME:?defina VINKULO_STATE_VOLUME no .env do servidor}
