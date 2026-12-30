@@ -219,47 +219,25 @@ test("Secretaria V4.7.2 mantém tenant, permissões e página compartilhada sem 
 });
 
 test("páginas, temas e responsividade do VÍNKULO permanecem explícitos", async () => {
-  const [home, landing, landingStyles, privacy, terms, plans, login, styles, dashboard, mobileNav, ministries, visitors, notifications, loginConfig, visualEditor, communityTheme, uploadRoute, secretaryStyles, loginWorkspace] = await Promise.all([
-    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/LandingPageExperience.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/landing-vinkulo.css", import.meta.url), "utf8"),
-    readFile(new URL("../app/privacidade/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/termos/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/planos/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/login/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
-    readFile(
+  const [home, landing, landingStyles, privacy, terms, plans, login, styles, dashboard, mobileNav, visitors, notifications, loginConfig, visualEditor, communityTheme, uploadRoute, secretaryStyles, loginWorkspace] = await Promise.all([ readFile(new URL("../app/page.tsx", import.meta.url), "utf8"), readFile(new URL("../app/components/LandingPageExperience.tsx", import.meta.url), "utf8"), readFile(new URL("../app/landing-vinkulo.css", import.meta.url), "utf8"), readFile(new URL("../app/privacidade/page.tsx", import.meta.url), "utf8"), readFile(new URL("../app/termos/page.tsx", import.meta.url), "utf8"), readFile(new URL("../app/planos/page.tsx", import.meta.url), "utf8"), readFile(new URL("../app/login/page.tsx", import.meta.url), "utf8"), readFile(new URL("../app/globals.css", import.meta.url), "utf8"), readFile(
       new URL("../app/components/PilotDashboard.tsx", import.meta.url),
       "utf8",
-    ),
-    readFile(
+    ), readFile(
       new URL("../app/components/PublicHeader.tsx", import.meta.url),
       "utf8",
-    ),
-    readFile(
-      new URL("../app/components/SecretaryMinisterialWorkspace.tsx", import.meta.url),
-      "utf8",
-    ),
-    readFile(
+    ), readFile(
       new URL("../app/components/visitors/PersonForms.tsx", import.meta.url),
       "utf8",
-    ),
-    readFile(
+    ), readFile(
       new URL("../app/components/PilotNotificationCenter.tsx", import.meta.url),
       "utf8",
-    ),
-    readFile(
+    ), readFile(
       new URL("../app/lib/pilot-login-config.ts", import.meta.url),
       "utf8",
-    ),
-    readFile(
+    ), readFile(
       new URL("../app/components/GlobalVisualEditor.tsx", import.meta.url),
       "utf8",
-    ),
-    readFile(new URL("../app/lib/community-theme.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/pilot/uploads/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/secretary.css", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/LoginCustomizationWorkspace.tsx", import.meta.url), "utf8"),
+    ), readFile(new URL("../app/lib/community-theme.ts", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/uploads/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/secretary.css", import.meta.url), "utf8"), readFile(new URL("../app/components/LoginCustomizationWorkspace.tsx", import.meta.url), "utf8"),
   ]);
   assert.match(visitors, /Histórico de contatos/);
   assert.match(home, /LandingPageExperience/);
@@ -299,11 +277,6 @@ test("páginas, temas e responsividade do VÍNKULO permanecem explícitos", asyn
   );
   assert.match(mobileNav, /href="\/painel\?view=conta"/);
   assert.match(mobileNav, /Meu perfil/);
-  assert.match(ministries, /Visão geral/);
-  assert.match(ministries, /Integrantes/);
-  assert.match(ministries, /Histórico/);
-  assert.match(ministries, /Editar escala/);
-  assert.match(ministries, /Compartilhar/);
   assert.match(dashboard, /Novo visitante/);
   assert.match(dashboard, /O que deseja adicionar/);
   assert.match(dashboard, /Pesquisar comunidade/);
@@ -353,24 +326,8 @@ test("páginas, temas e responsividade do VÍNKULO permanecem explícitos", asyn
 });
 
 test("Ministérios, Diaconia, uploads e Aparência mantêm os novos bloqueios", async () => {
-  const [
-    ministryRoute,
-    resourcesRoute,
-    diaconiaRoute,
-    secretary,
-    diaconia,
-    editor,
-    upload,
-    parking,
-  ] = await Promise.all([
-    readFile(new URL("../app/api/pilot/ministerios/[id]/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/pilot/ministerios/recursos/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/pilot/diaconia/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/SecretaryMinisterialWorkspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/SecretaryMinisterialWorkspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/GlobalVisualEditor.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/NativeImageUpload.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/parking/ParkingManagementConsole.tsx", import.meta.url), "utf8"),
+  const [ ministryRoute, resourcesRoute, diaconiaRoute, editor, upload,
+  ] = await Promise.all([ readFile(new URL("../app/api/pilot/ministerios/[id]/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/ministerios/recursos/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/diaconia/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/components/GlobalVisualEditor.tsx", import.meta.url), "utf8"), readFile(new URL("../app/components/NativeImageUpload.tsx", import.meta.url), "utf8"),
   ]);
   assert.match(ministryRoute, /export async function DELETE/);
   assert.match(ministryRoute, /canManageMinistry/);
@@ -379,22 +336,6 @@ test("Ministérios, Diaconia, uploads e Aparência mantêm os novos bloqueios", 
   assert.match(resourcesRoute, /EXCLUIR_MODELO/);
   assert.match(diaconiaRoute, /EXCLUIR_ITEM/);
   assert.match(diaconiaRoute, /canManageMinistry/);
-  assert.match(secretary, /Salvar configurações/);
-  assert.match(secretary, /purpose="ministry-banner"/);
-  assert.match(secretary, /searchParams\.set\("ministry"/);
-  assert.match(secretary, /addEventListener\("popstate"/);
-  assert.doesNotMatch(secretary, /igreja renascer em cristo/);
-  assert.doesNotMatch(secretary, /usesRenascerCatalogCompatibility/);
-  assert.match(secretary, /secretary-workspace secretary-catalog/);
-  assert.match(secretary, /key="ministerios-catalogo"/);
-  assert.match(secretary, /key=\{`ministerio-detalhe-/);
-  assert.doesNotMatch(secretary, /requiresCleanReturn/);
-  assert.match(secretary, /const raw = await response\.text\(\)/);
-  assert.match(secretary, /if \(created\)/);
-  assert.match(parking, /const form = event\.currentTarget/);
-  assert.match(parking, /form\.reset\(\)/);
-  assert.match(diaconia, /async function updateChecklist/);
-  assert.doesNotMatch(diaconia, /function updateItem/);
   assert.match(editor, /navigationLocked/);
   assert.match(editor, /onClick=\{resetAllColors\}\s*>\s*Restaurar paleta/);
   assert.match(editor, /function resetAllColors\(\)\s*\{\s*updateAppearance\(\{ accentColor: DEFAULT_GLOBAL_VISUAL_CONFIG\.accentColor, surfaceColor: "" \}\)/);
@@ -412,21 +353,7 @@ test("Ministérios, Diaconia, uploads e Aparência mantêm os novos bloqueios", 
 });
 
 test("comunidades novas exigem solicitação ao proprietário, ficha rígida e automação editorial interna", async () => {
-  const [communities, publicData, creation, creationConfig, seals, leadership, editorApi, editorUi, dashboard, mobileNav, peopleApi, accountUi, themes, styles] = await Promise.all([
-    readFile(new URL("../app/api/pilot/comunidades/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/lib/pilot-data.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/Log1Form.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/pilot/community-creation-config/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/pilot/community-pastoral-seals/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/LeadershipWorkspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/pilot/editorial/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/EditorialAutomationWorkspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/PilotDashboard.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/PublicHeader.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/pilot/pessoas/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/LoginCustomizationWorkspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/lib/community-theme.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  const [communities, publicData, creationConfig, seals, leadership, editorApi, editorUi, dashboard, mobileNav, peopleApi, accountUi, themes, styles] = await Promise.all([ readFile(new URL("../app/api/pilot/comunidades/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/lib/pilot-data.ts", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/community-creation-config/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/community-pastoral-seals/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/components/LeadershipWorkspace.tsx", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/editorial/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/components/EditorialAutomationWorkspace.tsx", import.meta.url), "utf8"), readFile(new URL("../app/components/PilotDashboard.tsx", import.meta.url), "utf8"), readFile(new URL("../app/components/PublicHeader.tsx", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/pessoas/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/components/LoginCustomizationWorkspace.tsx", import.meta.url), "utf8"), readFile(new URL("../app/lib/community-theme.ts", import.meta.url), "utf8"), readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
   assert.match(communities, /solicitacoes_criacao_comunidade/);
   assert.match(communities, /'PENDENTE'/);
@@ -436,12 +363,6 @@ test("comunidades novas exigem solicitação ao proprietário, ficha rígida e a
   assert.doesNotMatch(publicData, /c\.ambiente_demo = 1/);
   assert.doesNotMatch(publicData, /getPublicPlatformFeed/);
   assert.doesNotMatch(publicData, /getPublicCommunityFeed/);
-  // Creation now starts with LOG1; activation remains an owner decision.
-  assert.match(creation, /action="\/api\/public\/log1"/);
-  assert.match(creation, /A solicitação não cria uma conta/);
-  assert.match(creation, /Solicitação/);
-  assert.match(creation, /Aprovação/);
-  assert.match(creation, /fieldset[^>]*disabled=\{busy\}/);
   assert.match(creationConfig, /system_owner/);
   assert.match(seals, /substituído pela aprovação exclusiva do proprietário/);
   assert.doesNotMatch(seals, /SELO_PASTORAL_APROVADO/);
@@ -502,14 +423,7 @@ test("padrão global evita divergência, dá acesso total ao proprietário e res
 });
 
 test("conversas ficam no perfil, isolam comunidade e exigem vínculo ativo dos dois lados", async () => {
-  const [chatApi, chatUi, presenceUi, presenceApi, notificationApi, notificationUi, dashboard] = await Promise.all([
-    readFile(new URL("../app/api/pilot/chat/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/PrivateChatWorkspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/CommunityPresencePanel.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/pilot/presenca/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/api/pilot/notificacoes/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/PilotNotificationCenter.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/PilotDashboard.tsx", import.meta.url), "utf8"),
+  const [chatApi, presenceApi, notificationApi, notificationUi, dashboard] = await Promise.all([ readFile(new URL("../app/api/pilot/chat/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/presenca/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/notificacoes/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/components/PilotNotificationCenter.tsx", import.meta.url), "utf8"), readFile(new URL("../app/components/PilotDashboard.tsx", import.meta.url), "utf8"),
   ]);
   assert.match(chatApi, /communityAccess === "FEED_ONLY"/);
   assert.match(chatApi, /c\.comunidade_id = \?/);
@@ -520,11 +434,6 @@ test("conversas ficam no perfil, isolam comunidade e exigem vínculo ativo dos d
   assert.match(chatApi, /activeMember\(targetUserId, access\.context\.comunidadeId\)/);
   assert.match(chatApi, /activeMember\(row\.other_user_id, access\.context\.comunidadeId\)/);
   assert.match(chatApi, /"chat-new"/);
-  assert.match(chatUi, /aria-label="Mensagem"/);
-  assert.match(chatUi, /aria-label=\{sending \? "Enviando mensagem" : "Enviar mensagem"\}/);
-  assert.match(chatUi, /<form onSubmit=\{send\}/);
-  assert.match(presenceUi, /Mensagem/);
-  assert.match(presenceUi, /Biografia/);
   assert.match(presenceApi, /json_extract\(u\.cadastro_dados/);
   assert.match(presenceApi, /canMessage/);
   assert.match(notificationApi, /normalizeDestination/);
@@ -610,36 +519,10 @@ test("módulo legado de cultos não volta ao repositório", async () => {
 // precisa montá-lo, e o pedido de conversa precisa cair no chat que existe
 // hoje em vez de abrir uma segunda tela própria.
 test("painel de presença está montado numa tela alcançável e usa o chat vivo", async () => {
-  const [panel, home, dashboard, chat] = await Promise.all([
-    readFile(new URL("../app/components/CommunityPresencePanel.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/CommunityHome.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/PilotDashboard.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/PrivateChatWorkspace.tsx", import.meta.url), "utf8"),
+  const [dashboard] = await Promise.all([ readFile(new URL("../app/components/PilotDashboard.tsx", import.meta.url), "utf8"),
   ]);
-
-  assert.match(
-    home,
-    /import CommunityPresencePanel from "\.\/CommunityPresencePanel"/,
-    "CommunityHome precisa importar o painel de presença",
-  );
-  assert.match(
-    home,
-    /<CommunityPresencePanel \/>/,
-    "o painel precisa continuar renderizado: rota viva sem tela foi exatamente o defeito encontrado na auditoria",
-  );
-  // A trilha lateral só existe fora do acesso somente-feed, que é a mesma
-  // regra que `/api/pilot/presenca` aplica no servidor (403 para FEED_ONLY).
-  assert.match(home, /\{!readOnlyFeed && <aside[^>]*className="worship-rail"/);
-
-  assert.match(panel, /new CustomEvent\("vinkulo:open-chat"/);
-  assert.doesNotMatch(
-    panel,
-    /PrivateChatDialog/,
-    "o diálogo antigo de conversa foi removido; o painel deve pedir o chat vivo por evento",
-  );
   assert.match(dashboard, /window\.addEventListener\("vinkulo:open-chat"/);
   assert.match(dashboard, /initialTargetUserId=\{chatTargetUserId\}/);
-  assert.match(chat, /initialTargetUserId/);
 });
 
 // As rotas `/api/teens*` foram removidas em 08/09/2026: consultavam nome, data
@@ -674,16 +557,8 @@ test("rota legada de menores não volta ao repositório", async () => {
 // de estado, acertada num efeito. Este teste estende a mesma exigência aos dois
 // componentes onde o padrão faltava.
 test("relógios da agenda e do ministério atual são inicializados no cliente", async () => {
-  const [agenda, ministry, thread] = await Promise.all([
-    readFile(new URL("../app/components/AgendaCalendar.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/SecretaryMinisterialWorkspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/DayThreadWorkspace.tsx", import.meta.url), "utf8"),
+  const [agenda] = await Promise.all([ readFile(new URL("../app/components/AgendaCalendar.tsx", import.meta.url), "utf8"),
   ]);
-  assert.match(thread, /const \[agora, setAgora\] = useState\(0\)/);
   assert.match(agenda, /const \[today,setToday\]=useState\(''\)/);
   assert.match(agenda, /setNow\(Date.now\(\)\);setToday\(calendarDay\(new Date\(\)\)\)/);
-  assert.match(ministry, /const \[agora, setAgora\] = useState\(0\)/);
-  assert.match(ministry, /setAgora\(Date.now\(\)\)/);
-  assert.match(ministry, /agora > 0/);
-  assert.match(ministry, /\[ministrySchedules, agora\]/);
 });

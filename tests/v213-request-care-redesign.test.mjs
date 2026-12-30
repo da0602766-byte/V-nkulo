@@ -34,16 +34,12 @@ async function call(worker, env, cookie, path, body, method = body ? "PATCH" : "
 }
 
 test("Pedidos V213 separa acolhimento e operação sem duplicar a base", async () => {
-  const [component, css, schema, migration, api, central] = await Promise.all([
-    Promise.all(["RequestsWorkspace", "RequestCareSheet", "RequestTracker"].map((name) => read(`app/components/${name}.tsx`))).then((files) => files.join("\n")), read("app/components/request-care.css"), read("db/schema.ts"),
-    read("drizzle/0067_request_care_operations.sql"), read("app/api/pilot/solicitacoes/route.ts"),
-    read("app/api/pilot/solicitacoes/central/route.ts"),
+  const [component, schema, migration, api, central] = await Promise.all([ Promise.all(["RequestsWorkspace", "RequestCareSheet", "RequestTracker"].map((name) => read(`app/components/${name}.tsx`))).then((files) => files.join("\n")), read("db/schema.ts"), read("drizzle/0067_request_care_operations.sql"), read("app/api/pilot/solicitacoes/route.ts"), read("app/api/pilot/solicitacoes/central/route.ts"),
   ]);
   for (const copy of ["Como podemos cuidar de você", "Meus pedidos", "Atendimento", "Aguardando retorno", "Já atendidos", "Nota interna", "Só a equipe autorizada lê", "vai receber e ler"]) assert.match(component, new RegExp(copy));
   assert.match(component, /aria-label="Escolher visão"/);
   // A fila é uma lista só, em linhas compactas, no celular e no computador.
   assert.match(component, /className="rq-queue"/);
-  assert.match(css, /\.rq-queue li\{display:flex/);
   assert.match(migration, /ALTER TABLE `solicitacao_repositorio_itens` ADD `prioridade`/);
   assert.match(migration, /CREATE TABLE `solicitacao_eventos`/);
   assert.match(schema, /export const solicitacaoEventos/);

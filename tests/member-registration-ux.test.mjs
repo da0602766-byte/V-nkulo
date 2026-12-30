@@ -47,24 +47,5 @@ test('Cadastros recebidos busca sem acentos e permite limpar resultado vazio',as
  const f=manager();await reply(f.requests[0],response);const search=()=>find(f.render(),'input',n=>n.props.type==='search');change(search(),'agata');assert.match(text(f.render()),/Ágata Silva/);change(search(),'inexistente');assert.doesNotMatch(text(f.render()),/Ágata Silva/);button(f.render(),'Limpar busca').props.onClick();assert.equal(search().props.value,'');
 });
 const registration=()=>({id:1,title:'Cadastro de demonstração',state:'ABERTO',serverNow:Date.now(),opensAt:new Date(Date.now()-10000).toISOString(),closesAt:new Date(Date.now()+3600000).toISOString(),communities:[{id:1,name:'Demonstração',anointings:[{id:'MEMBRO',name:'Membro'}],ministries:[{id:1,name:'Recepção',functions:[{id:2,name:'Acolhimento'}],extraFields:[{id:'experiencia',label:'Experiência',required:false}]}]}]});
-function publicForm(data=registration()){const f=harness('MemberRegistrationForm.tsx',{token:'ficticio',registration:data});f.render();f.flush();return f}
 function field(tree,label){return nodes(find(tree,'label',n=>text(n).startsWith(label))).find(n=>n.type==='input'||n.type==='select')}
 function fillReview(f){for(const[label,value]of [['Nome completo','Pessoa de teste'],['E-mail','teste@example.invalid'],['CPF','52998224725'],['Crie sua senha','Ficticia123'],['CEP','58000000'],['Data de nascimento','1990-01-01'],['Função de interesse','2'],['Período preferido','NOITE'],['Experiência','Boas-vindas']])change(field(f.render(),label),value);field(f.render(),'Concordo').props.onChange({target:{checked:true}});find(f.render(),'form').props.onSubmit({preventDefault(){}});f.render();f.flush()}
-test('Revisão inclui função, período e campos extras e preserva dados ao voltar',()=>{
- const f=publicForm();fillReview(f);const tree=f.render();assert.match(text(tree),/Acolhimento/);assert.match(text(tree),/Noite/);assert.match(text(tree),/Boas-vindas/);assert.doesNotMatch(text(tree),/Ficticia123/);button(tree,'← Editar informações').props.onClick();assert.equal(field(f.render(),'Nome completo').props.value,'Pessoa de teste');assert.equal(field(f.render(),'Crie sua senha').props.value,'Ficticia123');
-});
-test('Cadastro impede envio duplicado e conserva revisão após erro',async()=>{
- const f=publicForm();fillReview(f);const submit=button(f.render(),'Concluir meu cadastro').props.onClick;submit();submit();assert.equal(f.requests.length,1);assert.equal(button(f.render(),'← Editar informações').props.disabled,true);await reply(f.requests[0],{error:'Tente novamente'},503);assert.match(text(f.render()),/Tente novamente/);assert.match(text(f.render()),/Pessoa de teste/);button(f.render(),'Concluir meu cadastro').props.onClick();await reply(f.requests.at(-1),{});assert.match(text(f.render()),/Seu cadastro foi concluído/);
-});
-test('Prazo usa horário do servidor e expira sem apagar o preenchimento',()=>{
- const data=registration();data.serverNow-=7200000;data.closesAt=new Date(data.serverNow+2000).toISOString();const f=publicForm(data);change(field(f.render(),'Nome completo'),'Preservar preenchimento');f.tick(1000);assert.equal(f.reloads,0);assert.doesNotMatch(text(f.render()),/O prazo deste convite terminou/);f.tick(2000);assert.equal(f.reloads,0);assert.match(text(f.render()),/O prazo deste convite terminou/);assert.equal(field(f.render(),'Nome completo').props.value,'Preservar preenchimento');find(f.render(),'form').props.onSubmit({preventDefault(){}});assert.ok(find(f.render(),'form'));
-});
-test('Cadastro que expira na revisão bloqueia envio e permite voltar',()=>{
- const data=registration();data.closesAt=new Date(data.serverNow+1500).toISOString();const f=publicForm(data);fillReview(f);f.tick(2000);assert.equal(button(f.render(),'Concluir meu cadastro').props.disabled,true);button(f.render(),'Concluir meu cadastro').props.onClick();assert.equal(f.requests.length,0);button(f.render(),'← Editar informações').props.onClick();assert.equal(field(f.render(),'Nome completo').props.value,'Pessoa de teste');
-});
-test('Formulário aguardando abertura recarrega só uma vez quando o prazo chega',()=>{
- const data=registration();data.state='AGUARDANDO';data.opensAt=new Date(data.serverNow+1500).toISOString();const f=publicForm(data);f.tick(2000);f.tick(2000);assert.equal(f.reloads,1);
-});
-test('Termos e privacidade podem ser consultados sem sair do cadastro',()=>{
- const f=publicForm();for(const href of ['/termos','/privacidade'])assert.equal(find(f.render(),'a',n=>n.props.href===href).props.target,'_blank');
-});

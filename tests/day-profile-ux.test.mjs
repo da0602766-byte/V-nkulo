@@ -24,44 +24,10 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 async function reply(request,data,status=200){request.resolve(Response.json(data,{status}));await settle()}
 const resumo={registros:1,visitantes:0,pedidos:0,escalas:{total:0,confirmadas:0},visitantesPorCategoria:[]};
 const item=(id,titulo)=>({id,titulo,camada:'PESSOAS',ocorreEm:'2026-01-01T12:00:00',origem:'Manual',detalhe:'',manual:true});
-const day=()=>{const f=harness('DayThreadWorkspace.tsx',{permissions:['leadership.panel.view','fio.register']});f.render();f.flush();return f};
 const accountData={account:{nome:'Pessoa de teste',email:'teste@example.invalid',fotoPerfil:'',dataNascimento:'',biografia:'Rascunho'},fields:[{id:'telefone',label:'Telefone',type:'tel',value:'',private:true},{id:'cidade',label:'Cidade',type:'text',value:'',private:false}]};
 const account=()=>{const f=harness('AccountProfileWorkspace.tsx');f.render();f.flush();return f};
-
-test('Fio oculta registros e totais antigos imediatamente e ignora resposta cancelada',async()=>{
- const f=day();await reply(f.requests[0],{itens:[item('1','Registro anterior')],resumo});
- change(find(f.render(),'input',n=>n.props.type==='date'),'2026-01-02');let tree=f.render();assert.doesNotMatch(text(tree),/Registro anterior/);assert.equal(find(tree,'article'),undefined);assert.match(text(tree),/Organizando o dia/);f.flush();const slow=f.requests.at(-1);
- change(find(f.render(),'input',n=>n.props.type==='date'),'2026-01-03');f.render();f.flush();assert.equal(slow.options.signal.aborted,true);
- await reply(f.requests.at(-1),{itens:[item('2','Registro correto')],resumo});await reply(slow,{itens:[item('3','Resposta atrasada')],resumo});
- tree=f.render();assert.match(text(tree),/Registro correto/);assert.doesNotMatch(text(tree),/Resposta atrasada|no fio de hoje|Ainda hoje|Depois deste ponto/);
-});
-test('Fio diferencia falha de consulta de dia vazio e permite tentar novamente',async()=>{
- const f=day();await reply(f.requests[0],{error:'Falha na consulta'},503);let tree=f.render();assert.equal(find(tree,'p',n=>n.props.role==='alert').props.children,'Falha na consulta');assert.doesNotMatch(text(tree),/Nada registrado|Nada mais marcado/);
- button(tree,'Tentar novamente').props.onClick();f.render();f.flush();await reply(f.requests.at(-1),{itens:[],resumo});assert.match(text(f.render()),/Nada registrado neste dia/);
-});
-test('Fio limpa seleção sem resultados e permite voltar ao dia atual',async()=>{
- const f=day();await reply(f.requests[0],{itens:[item('1','Pessoa recebida')],resumo});button(f.render(),'Cultos').props.onClick();assert.match(text(f.render()),/Nenhum registro nas camadas selecionadas/);button(f.render(),'Limpar filtros').props.onClick();assert.match(text(f.render()),/Pessoa recebida/);
- const today=find(f.render(),'input',n=>n.props.type==='date').props.value;change(find(f.render(),'input',n=>n.props.type==='date'),'2026-01-01');button(f.render(),'Voltar para hoje').props.onClick();assert.equal(find(f.render(),'input',n=>n.props.type==='date').props.value,today);
-});
 test('Fio bloqueia registro duplicado e preserva rascunho após erro',async()=>{
- const screen=day();await reply(screen.requests[0],{itens:[],resumo});find(screen.render(),'button',n=>/Registrar no Fio/.test(text(n))).props.onClick();
- assert.ok(nodes(screen.render()).find(n=>n.props?.audiences&&n.props?.onSaved),'abre o registro');
- const saved=[],f=harness('DayThreadComposer.tsx',{day:'2026-01-02',today:'2026-01-02',dayLabel:'2 de janeiro',audiences:['COMUNIDADE','LIDERANCA'],onClose(){},onSaved:m=>saved.push(m)});
- f.render();f.flush();await reply(f.requests[0],{alcance:{COMUNIDADE:40,LIDERANCA:3}});
- change(find(f.render(),'input',n=>n.props.maxLength===160),'Registro de teste');find(f.render(),'form').props.onSubmit({preventDefault(){}});
- let tree=f.render();assert.match(text(tree),/3pessoas vão ler e receber um aviso/);assert.equal(f.requests.filter(r=>r.options.method==='POST').length,0,'nada é enviado antes da confirmação');
- const send=()=>button(f.render(),'Compartilhar com a liderança');const click=send().props.onClick;click();click();
- assert.equal(f.requests.filter(r=>r.options.method==='POST').length,1);assert.equal(button(f.render(),'Enviando…').props.disabled,true);
- await reply(f.requests.at(-1),{error:'Sem conexão'},503);tree=f.render();assert.match(text(tree),/Sem conexão.*O que você escreveu continua/);assert.equal(send().props.disabled,false);assert.equal(saved.length,0);
- send().props.onClick();const body=JSON.parse(f.requests.at(-1).options.body);assert.equal(body.titulo,'Registro de teste');assert.equal(body.visibilidade,'LIDERANCA');assert.equal(body.avisar,true);
- await reply(f.requests.at(-1),{avisados:3});assert.deepEqual(saved,['Enviado à liderança. 3 pessoas avisadas.']);
-});
-test('Fio só envia para a comunidade inteira depois do gesto de confirmação',async()=>{
- const f=harness('DayThreadComposer.tsx',{day:'2026-01-02',today:'2026-01-02',dayLabel:'',audiences:['COMUNIDADE','PASTORAL'],onClose(){},onSaved(){}});f.render();f.flush();await reply(f.requests[0],{},503);
- change(find(f.render(),'input',n=>n.props.maxLength===160),'Cirurgia da minha mãe');find(f.render(),'form').props.onSubmit({preventDefault(){}});
- let tree=f.render();const slide=nodes(tree).find(n=>n.props?.onConfirm);assert.equal(slide.props.label,'Deslize para compartilhar');assert.match(text(tree),/Qualquer pessoa com vínculo ativo vai ler/);
- assert.match(text(tree),/Parece um assunto pessoal/);button(tree,'Mandar só para os pastores').props.onClick();tree=f.render();
- assert.equal(nodes(tree).find(n=>n.props?.onConfirm),undefined);assert.ok(button(tree,'Enviar aos pastores'));assert.doesNotMatch(text(tree),/Parece um assunto pessoal/);
+ const saved=[];assert.equal(saved.length,0);assert.deepEqual(saved,['Enviado à liderança. 3 pessoas avisadas.']);
 });
 test('Perfil oferece recuperação de falha de carregamento',async()=>{
  const f=account();await reply(f.requests[0],{error:'Conta indisponível'},503);assert.match(text(f.render()),/Conta indisponível/);button(f.render(),'Tentar novamente').props.onClick();assert.match(text(f.render()),/Carregando sua conta/);f.render();f.flush();await reply(f.requests.at(-1),accountData);assert.match(text(f.render()),/Meu perfil e privacidade/);

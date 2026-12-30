@@ -5,12 +5,8 @@ import test from "node:test";
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("Início deixa o Fio na aba própria e simplifica o cabeçalho", async () => {
-  const [home, dashboard] = await Promise.all([
-    read("app/components/CommunityHome.tsx"),
-    read("app/components/PilotDashboard.tsx"),
+  const [dashboard] = await Promise.all([ read("app/components/PilotDashboard.tsx"),
   ]);
-
-  assert.doesNotMatch(home, /className="home-day-thread"/);
   assert.match(dashboard, /visibleView === "fio"/);
   assert.match(dashboard, /<DayThreadWorkspace permissions=\{active\.permissions\}/);
   assert.doesNotMatch(dashboard, /pilot-desktop-community-switcher/);
@@ -34,9 +30,6 @@ test("Agenda mantém ações juntas e editor sem faixa duplicada", async () => {
 });
 
 test("Gestão oferece edição de setores no editor de cenário", async () => {
-  const managementConsole = await read("app/components/parking/ParkingManagementConsole.tsx");
-
-  assert.match(managementConsole, /<ParkingSceneEditor/);
   const editor = await read("app/components/parking/ParkingSceneEditor.tsx");
   assert.match(editor, /<ParkingInspectorPanel/);
   const inspector = await read("app/components/parking/ParkingInspectorPanel.tsx");

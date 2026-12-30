@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import postcss from "postcss";
 
-const files = ["app/globals.css", "app/feed-worship.css", "app/community-surfaces.css", "app/components/feed/feed-interactions.css"];
+const files = ["app/globals.css", "app/feed-worship.css", "app/community-surfaces.css"];
 const styles = files.map((path) => postcss.parse(readFileSync(new URL(`../${path}`, import.meta.url), "utf8")));
 
 // These rules target the actual open reaction picker. Their selectors use only

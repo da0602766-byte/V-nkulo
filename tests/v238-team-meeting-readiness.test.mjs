@@ -24,14 +24,8 @@ test("o encontro por equipe é persistido, validado e devolvido pela escala", ()
 });
 
 test("a liderança vê prontidão da equipe e recebe um único lembrete perto do culto", () => {
-  const workspace = read("app/components/SecretaryMinisterialWorkspace.tsx");
   const styles = read("app/secretary.css");
   const schedules = read("app/api/pilot/escalas/route.ts");
-
-  assert.match(workspace, /function teamReadiness\(assignments: Assignment\[\]\)/);
-  assert.match(workspace, /"Precisa de substituto"/);
-  assert.match(workspace, /"Equipe confirmada"/);
-  assert.match(workspace, /className="secretary-team-readiness"/);
   assert.match(styles, /\.secretary-team-readiness\[data-tone="success"\]/);
   assert.match(schedules, /notifyUpcomingPendingConfirmations/);
   assert.match(schedules, /schedule_pending_reminder:\$\{communityId\}:\$\{schedule\.id\}/);

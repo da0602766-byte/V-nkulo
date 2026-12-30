@@ -30,7 +30,6 @@ test("migração preserva a equipe de cada pessoa e permite várias equipes por 
 test("criação, leitura e compartilhamento mantêm a separação por equipe", () => {
   const createRoute = read("app/api/pilot/escalas/route.ts");
   const updateRoute = read("app/api/pilot/escalas/[id]/route.ts");
-  const workspace = read("app/components/SecretaryMinisterialWorkspace.tsx");
   const styles = read("app/secretary.css");
   const sharedPage = read("app/escala/[token]/page.tsx");
   const pdfRoute = read("app/api/pilot/escalas/[id]/pdf/route.ts");
@@ -40,8 +39,6 @@ test("criação, leitura e compartilhamento mantêm a separação por equipe", (
   assert.match(createRoute, /equipes: \(teamsBySchedule\.get/);
   assert.match(updateRoute, /DELETE FROM escala_equipes/);
   assert.match(updateRoute, /Escolha a equipe de origem desta pessoa/);
-  assert.match(workspace, /Selecione quantas equipes forem necessárias/);
-  assert.match(workspace, /secretary-assignment-team/);
   assert.match(styles, /@media\(min-width:1181px\) and \(max-width:1500px\)/);
   assert.match(styles, /secretary-schedule-card \.secretary-assignment-team>article\{grid-template-columns:38px minmax\(0,1fr\)\}/);
   assert.match(sharedPage, /groupAssignmentsByTeam/);

@@ -20,7 +20,7 @@ const local = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset()
 const reminderText = (value: string) => { const date = moment(value), days = Math.round((new Date(date).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000), hour = date.getMinutes() ? date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : `${date.getHours()}h`; return `${days === 0 ? "Hoje" : days === 1 ? "Amanhã" : date.toLocaleDateString("pt-BR", { day: "numeric", month: "short" }).replace(".", "")}, ${hour}`; };
 
 /** Post-its: anotações que só a própria pessoa vê, com lista e lembrete. */
-export default function Notes({ openSignal }: { openSignal: number }) {
+export default function Notes({ openSignal, full = false }: { openSignal: number; full?: boolean }) {
   const [notes, setNotes] = useState<StickyNote[] | null>(null);
   const [options, setOptions] = useState<Options>({ eventos: [], visitantes: [] });
   const [error, setError] = useState("");
@@ -57,6 +57,10 @@ export default function Notes({ openSignal }: { openSignal: number }) {
       {note.checklist.length > 0 && <div className={k("pic2")}>{note.checklist.slice(0, all ? 16 : 2).map((item) => <button key={item.id} type="button" role="checkbox" aria-checked={item.concluido} className={k(item.concluido && "on")} onClick={() => void check(note, item.id)}><i><Ic n="check" s={12} /></i><span className={k("cut")}>{item.texto}</span></button>)}</div>}
       <span className={k("pif xs")}>{note.lembreteEm ? <><Ic n="bell" s={13} />{note.lembreteEnviadoEm ? "Lembrete enviado" : reminderText(note.lembreteEm)}</> : note.checklist.length ? `${done} de ${note.checklist.length}` : note.visitanteNome || note.eventoTitulo || "Só você vê"}</span></article>;
   };
+  const editor = editing && <Editor key={editing === "novo" ? "novo" : editing.id} note={editing === "novo" ? null : editing} options={options} onClose={() => setEditing(null)} onRemove={remove}
+    onSaved={(note, isNew) => { setNotes((current) => isNew ? [note, ...(current || [])] : (current || []).map((item) => item.id === note.id ? note : item)); setEditing(null); say({ i: "note", t: isNew ? "Post-it guardado" : "Post-it atualizado", s: note.lembreteEm ? `Lembrete: ${reminderText(note.lembreteEm)}` : "Só você vê" }); }} />;
+  if (full) return <>{error && !notes ? <Empty i="alert" t="Seus post-its não abriram" s={error}><Btn c="s sml" onClick={() => void load()}>Tentar de novo</Btn></Empty> : !notes ? <Wait label="Buscando seus post-its" rows={3} />
+    : <><div className={k("pis all")}>{notes.map(card)}<button type="button" className={k("pin2")} aria-label="Novo post-it" onClick={() => setEditing("novo")}><Ic n="plus" s={24} /></button></div>{!notes.length && <p className={k("mute")} style={{ marginTop: 14 }}>Ligue uma anotação a um visitante e receba um lembrete na hora certa.</p>}</>}{editor}</>;
   return <Block t="Seus post-its" link={notes && notes.length > 0 && <button type="button" className={k("link")} onClick={() => setAll(true)}>Ver todos</button>}>
     {error && !notes ? <p className={k("mute sm")}>{error} <button type="button" className={k("link")} onClick={() => void load()}>Tentar de novo</button></p> : !notes ? <Wait label="Buscando seus post-its" rows={1} />
       : <div className={k("pis")}>{notes.slice(0, 3).map(card)}<button type="button" className={k("pin2")} aria-label="Novo post-it" onClick={() => setEditing("novo")}><Ic n="plus" s={24} /></button></div>}

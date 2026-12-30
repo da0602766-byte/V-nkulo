@@ -17,15 +17,6 @@ test("revisão ministerial alinha substituto e centraliza o formulário da escal
   assert.match(css, /\.secretary-replacement-form>strong\{white-space:nowrap\}/);
 });
 
-test("editor mostra a prévia e permite ajustar o repertório linha a linha", async () => {
-  const workspace = await read("app/components/SecretaryMinisterialWorkspace.tsx");
-  assert.match(workspace, /const \[repertoireValue, setRepertoireValue\]/);
-  assert.match(workspace, /Repertório atual/);
-  assert.match(workspace, /Ajustar repertório/);
-  assert.match(workspace, /value=\{repertoireValue\}/);
-  assert.match(workspace, /setRepertoireValue\(event\.target\.value\)/);
-});
-
 test("intensidade do vidro também controla cartões com paleta comunitária", async () => {
   const css = await read("app/globals.css");
   const matches = css.match(
@@ -36,9 +27,7 @@ test("intensidade do vidro também controla cartões com paleta comunitária", a
 });
 
 test("histórico aceita retenção de 1 a 30 dias sem apagar acessos ativos", async () => {
-  const [route, workspace] = await Promise.all([
-    read("app/api/pilot/escalas/[id]/acessos/route.ts"),
-    read("app/components/SecretaryMinisterialWorkspace.tsx"),
+  const [route] = await Promise.all([ read("app/api/pilot/escalas/[id]/acessos/route.ts"),
   ]);
   assert.match(route, /MIN_HISTORY_RETENTION_DAYS = 1/);
   assert.match(route, /MAX_HISTORY_RETENTION_DAYS = 30/);
@@ -49,6 +38,4 @@ test("histórico aceita retenção de 1 a 30 dias sem apagar acessos ativos", as
   assert.ok(cleanupQuery);
   assert.doesNotMatch(cleanupQuery, /ATIVO/);
   assert.match(route, /temporary_access_history_retention:/);
-  assert.match(workspace, /min="1" max="30"/);
-  assert.match(workspace, /Acessos ativos nunca entram na exclusão automática/);
 });

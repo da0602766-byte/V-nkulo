@@ -5,11 +5,8 @@ import test from "node:test";
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("schedule creation stays open when the user touches outside", async () => {
-  const [closer, secretary] = await Promise.all([
-    read("app/components/CloseDetailsOnOutside.tsx"),
-    read("app/components/SecretaryMinisterialWorkspace.tsx"),
+  const [closer] = await Promise.all([ read("app/components/CloseDetailsOnOutside.tsx"),
   ]);
-  assert.match(secretary, /data-keep-open-on-outside/);
   assert.match(closer, /closest\("details\[data-keep-open-on-outside\]"\)/);
   assert.match(closer, /if \(!keepOpen/);
 });

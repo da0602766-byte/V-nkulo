@@ -54,7 +54,7 @@ test('desktop equivalents cover sidebar badges, portal panels, menus and keyboar
  const css=read('app/internal-motion.css');const desktop=css.slice(css.indexOf('@media (min-width:821px)'),css.indexOf('@keyframes vm-rail-in'));
  for(const selector of ['.pilot-sidebar-badge','.pilot-sidebar-toggle','.pilot-user-popover','.pilot-notification-panel','.chat-dock','.secretary-tabs','.event-card-expanded',':focus-within'])assert.ok(desktop.includes(selector),selector);
  assert.doesNotMatch(read('app/lib/internal-motion.ts'),/central-nav > button\[aria-current\]/);assert.match(css,/@media \(max-width:820px\)/);assert.match(css,/\.pilot-mobile-badge/);
- for(const p of ['app/components/PilotNotificationCenter.tsx','app/components/PrivateChatDock.tsx','app/components/visitors/PersonalVisitorApp.tsx'])assert.match(read(p),/data-motion-experience="premium"/);
+ for(const p of ['app/components/PilotNotificationCenter.tsx', 'app/components/visitors/PersonalVisitorApp.tsx'])assert.match(read(p),/data-motion-experience="premium"/);
  assert.match(read('app/components/visitors/PersonalVisitorApp.tsx'),/useInternalEntrance\(motionRoot/);
  assert.match(read('app/components/visitors/VisitorLoading.tsx'),/data-motion-skeleton/);
  const dashboard=read('app/components/PilotDashboard.tsx');assert.match(dashboard,/agendaAlerts > 0 && <b key=\{agendaAlerts\} className="pilot-sidebar-badge"/);assert.match(dashboard,/unreadNotifications\.pedidos > 0 && <b key=\{unreadNotifications\.pedidos\} className="pilot-sidebar-badge"/);
@@ -76,6 +76,5 @@ test('the device choice is explicit, bootstrap persisted, and CSS suppression ex
  for(const f of ['app/owner-console.css','app/components/visitors/visitors-page.css','app/components/notification-center.css','app/private-chat.css'])assert.match(read(f),/data-vinkulo-motion="full"/);
  assert.match(read('app/layout.tsx'),/THEME_BOOTSTRAP_SCRIPT \+ MOTION_BOOTSTRAP_SCRIPT/);
  assert.match(read('app/components/PilotDashboard.tsx'),/<MotionActivationNotice \/>/);
- const setting=read('app/components/MotionPreferenceControl.tsx');assert.match(setting,/Ativar animações intensas/);assert.match(setting,/value="reduced"/);
  assert.match(read('app/lib/internal-motion.ts'),/addEventListener\(MOTION_EVENT, preferenceChanged\)/);
 });

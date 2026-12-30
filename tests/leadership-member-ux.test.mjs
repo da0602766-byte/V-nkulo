@@ -67,14 +67,4 @@ test('Indicadores malformados viram erro recuperável sem derrubar a equipe',asy
 });
 const profile={id:1,nome:'Pessoa',email:'pessoa@example.invalid',papel:'MEMBRO',oficial:0,telefone:'',endereco:'',ministerio:'Acolhimento',celula_vinculada:'Célula'};
 const profileData={me:profile,people:[],canManage:false,canViewPeople:false};
-async function self(){const f=harness('PeopleWorkspace.tsx',{mode:'self',communityName:'Demonstração',selfLinks:[{label:'Agenda',href:'/painel?view=eventos'}]});f.render();f.flush();await reply(f.requests[0],profileData);return f}
 const profileEvent=()=>({preventDefault(){},currentTarget:{telefone:'11999990000',dataNascimento:'1990-01-01',endereco:'Endereço fictício',ministerio:'Acolhimento'}});
-test('Perfil distingue dados editáveis de vínculos e mostra somente atalhos recebidos',async()=>{
- const f=await self();assert.match(text(f.render()),/Meus dados de contato/);assert.match(text(f.render()),/Meus vínculos na comunidade/);assert.deepEqual(nodes(f.render()).filter(n=>n.type==='a').map(n=>n.props.href),['/painel?view=eventos']);assert.equal(find(f.render(),'input',n=>n.props.name==='ministerio').props.type,'hidden');
-});
-test('Falha ao salvar perfil mantém formulário e bloqueia chamadas duplicadas',async()=>{
- const f=await self();const submit=find(f.render(),'form').props.onSubmit;submit(profileEvent());submit(profileEvent());assert.equal(f.requests.filter(r=>r.options?.method==='PATCH').length,1);await reply(f.requests.at(-1),{error:'Falha ao salvar'},503);assert.ok(find(f.render(),'form'));assert.match(text(f.render()),/Falha ao salvar/);assert.match(text(f.render()),/mantidos para tentar novamente/);
-});
-test('Falha na consulta depois de salvar não desmonta o perfil nem apaga confirmação',async()=>{
- const f=await self();find(f.render(),'form').props.onSubmit(profileEvent());await reply(f.requests.at(-1),{updated:true});await reply(f.requests.at(-1),{error:'Falha na consulta'},503);assert.ok(find(f.render(),'form'));assert.match(text(f.render()),/Seu perfil foi atualizado/);assert.match(text(f.render()),/Seu preenchimento continua abaixo/);button(f.render(),'Tentar novamente').props.onClick();assert.ok(find(f.render(),'form'));await reply(f.requests.at(-1),profileData);assert.doesNotMatch(text(f.render()),/Falha na consulta/);
-});

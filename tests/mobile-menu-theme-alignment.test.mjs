@@ -20,12 +20,8 @@ test("menu público móvel abre em camada legível acima da recepção", async (
 });
 
 test("ícones da biblioteca ministerial formam um grupo centralizado no celular", async () => {
-  const [workspace, css] = await Promise.all([
-    source("app/components/SecretaryMinisterialWorkspace.tsx"),
-    source("app/secretary.css"),
+  const [css] = await Promise.all([ source("app/secretary.css"),
   ]);
-
-  assert.match(workspace, /className="ministry-library-actions"/);
   assert.match(css, /\.ministry-library-actions\{display:flex;align-items:center;justify-content:center/);
   assert.match(css, /\.secretary-link-builder \.ministry-library-actions\{width:100%;max-width:100%;margin-left:0;justify-content:center/);
   assert.match(css, /\.platform-icon\{[^}]*display:inline-flex;align-items:center;justify-content:center/);

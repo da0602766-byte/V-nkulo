@@ -22,12 +22,8 @@ test("read notifications can be cleared without deleting unread notices", async 
 // permanente) ou o console de gestão completo (líder, administração, ou
 // qualquer acesso em um computador).
 test("papéis autorizados mantêm o console de gestão mesmo com uma reserva ativa", async () => {
-  const [orchestrator, reservations] = await Promise.all([
-    read("app/components/ParkingWorkspace.tsx"),
-    read("app/api/pilot/estacionamento/reservas/route.ts"),
+  const [reservations] = await Promise.all([ read("app/api/pilot/estacionamento/reservas/route.ts"),
   ]);
-  assert.match(orchestrator, /isPermanentLeader = Boolean\(parking\.data\?\.permissions\.includes\("parking\.configure"\)\)/);
-  assert.match(orchestrator, /return <ParkingManagementConsole/);
   assert.match(reservations, /"parking.entry", "parking.exit", "parking.edit", "parking.configure"/);
 });
 

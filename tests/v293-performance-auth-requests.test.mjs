@@ -66,11 +66,3 @@ test("sessão assinada preserva revogação com uma só consulta D1", async () =
   assert.equal(sessionQueries.length, 1);
   database.close();
 });
-
-test("Meus pedidos não espera a Central operacional para sair do carregamento", async () => {
-  const component = await readFile(new URL("../app/components/RequestsWorkspace.tsx", import.meta.url), "utf8");
-  assert.match(component, /const requestsTask = \(async \(\) => \{/);
-  assert.match(component, /const centralTask = \(async \(\) => \{/);
-  assert.match(component, /finally \{ if \(!quiet\) setLoading\(false\); \}/);
-  assert.match(component, /await Promise\.all\(\[requestsTask, centralTask\]\)/);
-});

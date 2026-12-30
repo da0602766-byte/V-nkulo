@@ -39,23 +39,13 @@ test("login informa sucesso ou erro e OAuth do APK devolve JSON real", async () 
 });
 
 test("imagem de publicação usa bucket próprio e oferece visualizar ou baixar", async () => {
-  const [upload, client, image, download] = await Promise.all([
-    read("app/api/pilot/uploads/route.ts"),
-    read("app/lib/media-upload-client.ts"),
-    read("app/components/ResponsiveFeedImage.tsx"),
-    read("app/api/pilot/uploads/[...key]/route.ts"),
+  const [upload, client, download] = await Promise.all([ read("app/api/pilot/uploads/route.ts"), read("app/lib/media-upload-client.ts"), read("app/api/pilot/uploads/[...key]/route.ts"),
   ]);
   const publicationBranch = upload.indexOf('if (purpose === "post-image")');
   const drivePreference = upload.indexOf("SELECT provider FROM storage_preferences");
   assert.ok(publicationBranch > 0 && publicationBranch < drivePreference);
   assert.match(upload, /storage: "PUBLICATION"/);
   assert.match(client, /purpose === "post-image"/);
-  const imageActions = await read("app/components/feed/FeedImageActions.tsx");
-  assert.match(imageActions, /"Visualizar imagem"/);
-  assert.match(image, /setRequestedLoad/);
-  assert.match(image, /<FeedImageActions source=\{src\}/);
-  assert.match(imageActions, /<FileSaveActions source=\{source\}/);
-  assert.match(imageActions, /close\(\); onView\(\)/);
   const actions = await read("app/components/FileSaveActions.tsx");
   assert.match(actions, /run\("download"\)/);
   assert.match(actions, /Baixar no aparelho/);

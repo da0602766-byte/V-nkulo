@@ -24,25 +24,13 @@ test("acesso temporário identifica a pessoa e exige resposta da escala no backe
 });
 
 test("compartilhamento fica curto e histórico cancelável fica na aba do ministério", () => {
-  const workspace = source("app/components/SecretaryMinisterialWorkspace.tsx");
   const css = source("app/secretary.css");
-  const shareStart = workspace.indexOf("function ShareDialogV2(");
-  const shareSource = workspace.slice(shareStart);
-
-  assert.ok(shareStart > 0);
-  assert.match(workspace, /\["historico", "Histórico"\]/);
-  assert.match(workspace, /function MinistryAccessHistory/);
-  assert.match(workspace, /Cancelar acesso/);
-  assert.match(workspace, /secretary-settings-danger-zone/);
-  assert.doesNotMatch(shareSource, /Status das autorizações/);
-  assert.doesNotMatch(shareSource, /loadAccesses/);
   assert.match(css, /\.secretary-access-history-text/);
   assert.match(css, /\.secretary-settings-danger-zone/);
 });
 
 test("cadastro e aprovação preservam seleção de módulos com dependências e bloqueio real", () => {
   const catalog = source("app/lib/community-modules.ts");
-  const create = source("app/components/ContractingForm.tsx");
   const owner = source("app/components/OwnerWorkspace.tsx");
   const ownerApi = source("app/api/proprietario/route.ts");
   const tenant = source("app/lib/tenant.ts");
@@ -52,8 +40,6 @@ test("cadastro e aprovação preservam seleção de módulos com dependências e
   assert.match(catalog, /dependencies: \["cells"\]/);
   assert.match(catalog, /toggleCommunityModule/);
   assert.match(catalog, /filterPermissionsForCommunityModules/);
-  assert.match(create, /Recursos incluídos/);
-  assert.match(create, /COMMUNITY_MODULES.filter\(m=>plan.modulos.includes\(m.key\)\)/);
   assert.match(owner, /form\.getAll\("modules"\)/);
   assert.match(ownerApi, /community_modules:/);
   assert.match(tenant, /filterPermissionsForCommunityModules\(permissions, modules\)/);

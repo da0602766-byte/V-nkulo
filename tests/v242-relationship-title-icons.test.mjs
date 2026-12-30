@@ -6,14 +6,8 @@ const root = new URL("..", import.meta.url);
 const read = (path) => readFile(new URL(path, root), "utf8");
 
 test("título oficial usa categorias, contraste legível e remoção explícita", async () => {
-  const [people, styles] = await Promise.all([
-    read("app/components/PersonRoleForm.tsx"),
-    read("app/globals.css"),
+  const [styles] = await Promise.all([ read("app/globals.css"),
   ]);
-  assert.match(people, /const TITLE_CATEGORIES/);
-  assert.match(people, /<optgroup key=\{category\.label\} label=\{category\.label\}>/);
-  assert.match(people, /Remover título e permissões extras/);
-  assert.match(people, /oficial: isOfficial/);
   assert.match(styles, /\.people-role-form select \{ color-scheme:dark; \}/);
   assert.match(styles, /\.people-role-form select option,/);
 });

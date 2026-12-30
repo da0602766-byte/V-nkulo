@@ -16,6 +16,7 @@ import { loadSetup } from "../lib/community-setup";
 import { getSessionState } from "../lib/local-auth";
 import { getActiveTenantContext } from "../lib/tenant";
 import { getCommunityTheme } from "../lib/community-theme-storage";
+import { visitorArea } from "../lib/visitor-area";
 
 export const dynamic = "force-dynamic";
 
@@ -59,14 +60,9 @@ export default async function PilotPanelPage({
   if (setup) return <Setup data={setup} />;
   const query = await searchParams;
   const requestedView = String(query.view || "inicio");
-  if (requestedView === "visitantes") {
-    const next = new URLSearchParams();
-    for (const [key,value] of Object.entries(query)) if (key !== "view" && typeof value === "string") next.set(key,value);
-    redirect('/painel/visitantes' + (next.size ? '?' + next.toString() : ''));
-  }
   const initialView = VALID_VIEWS.has(requestedView) ? requestedView : "inicio";
   const db = getD1();
-  const [feed, features, parkingEnabled, communityTheme, promocao, introducao] =
+  const [feed, features, parkingEnabled, communityTheme, promocao, introducao, visitors] =
     await Promise.all([
       // Other workspaces do not render the feed. CommunityHome fetches it on
       // mount when the user later navigates back to the overview.
@@ -82,6 +78,7 @@ export default async function PilotPanelPage({
         session.user.id,
       ),
       getIntroductionState(db, session.user.id, tenant.context.comunidadeId),
+      visitorArea(tenant.context),
     ]);
   return (
     <>
@@ -96,6 +93,7 @@ export default async function PilotPanelPage({
         userPhotoUrl={session.user.foto_perfil || ""}
         systemOwner={Boolean(session.user.system_owner)}
         initialView={initialView}
+        visitors={visitors}
         communityTheme={communityTheme}
       />
       <Welcome

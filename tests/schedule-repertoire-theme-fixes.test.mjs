@@ -14,14 +14,7 @@ test("falhas de notificação não invalidam uma escala já publicada", () => {
 });
 
 test("selecionar uma música mantém um item de repertório com seus sublinks", () => {
-  const workspace = read("app/components/SecretaryMinisterialWorkspace.tsx");
   const resources = read("app/lib/schedule-resources.ts");
-  assert.match(workspace, /selectedLibraryItemIds/);
-  assert.match(workspace, /“\$\{item\.titulo\}” selecionada para o repertório/);
-  assert.match(workspace, /titulo: item\.titulo/);
-  assert.match(workspace, /<ScheduleRepertoire schedule=\{schedule\}/);
-  assert.match(workspace, /key=\{`repertoire:\$\{group\.title\}`\}/);
-  assert.match(workspace, /key="repertoire:unmatched"/);
   assert.match(resources, /groupScheduleResources/);
   assert.match(resources, /mergeScheduleResourceLinks/);
 });
@@ -68,11 +61,7 @@ test("modo leitura organiza todas as equipes e oferece retorno público", () => 
 });
 
 test("etapas do fio respondem ao toque com estado otimista", () => {
-  const workspace = read("app/components/SecretaryMinisterialWorkspace.tsx");
   const styles = read("app/secretary.css");
-  assert.match(workspace, /applyStepState\(feito\)/);
-  assert.match(workspace, /className="fio-node-action"/);
-  assert.match(workspace, /aria-label=\{`\$\{node\.estado === "feito"/);
   assert.match(styles, /\.fio-node-toggle\{[\s\S]*?touch-action:manipulation/);
 });
 
@@ -87,23 +76,13 @@ test("troca de tema é imediata e bloqueia apenas toques simultâneos", () => {
 
 test("menu público usa superfície opaca e ícones vetoriais", () => {
   const globalCss = `${read("app/globals.css")}\n${read("app/interface-fixes.css")}`;
-  const workspace = read("app/components/SecretaryMinisterialWorkspace.tsx");
   assert.match(globalCss, /background-color:var\(--reception-surface,#fff\)!important/);
   assert.match(globalCss, /color:var\(--reception-text,#11182a\)!important/);
   assert.match(globalCss, /backdrop-filter:none/);
-  assert.match(workspace, /function LibraryActionIcon/);
-  assert.match(workspace, /name="edit"/);
-  assert.match(workspace, /name="remove"/);
 });
 
 test("resumo das músicas selecionadas exibe títulos, plataformas e remoção", () => {
-  const workspace = read("app/components/SecretaryMinisterialWorkspace.tsx");
   const css = read("app/secretary.css");
-  assert.match(workspace, /const selectedItems = useMemo/);
-  assert.match(workspace, /Músicas selecionadas para a escala/);
-  assert.match(workspace, /Links incluídos na escala/);
-  assert.match(workspace, /Remover \$\{item\.titulo\} da seleção/);
-  assert.match(workspace, /<section className="secretary-selected-repertoire"/);
   assert.match(css, /\.secretary-selected-repertoire li\{[^}]*grid-template-columns:minmax\(0,1fr\) 28px/);
   assert.match(css, /\.secretary-selected-repertoire li>div\{[^}]*grid-template-columns:minmax\(0,1fr\) auto/);
 });

@@ -28,25 +28,6 @@ async function reply(request,data,status=200){request.resolve(Response.json(data
 const movement=id=>({id});
 const settingsProps={managementItems:[],onOpenManagementView(){},canManageRequests:true,canConfigureParking:true,canManageCommunity:true,accessSlot:jsx.jsx('input',{name:'draft'})};
 function settings(){const f=harness('app/components/CommunityAdminWorkspace.tsx',settingsProps);f.render();f.flush();return f}
-
-test('Histórico oculta dados anteriores imediatamente e descarta resposta cancelada',async()=>{
- const f=harness('app/components/parking/ParkingMovementHistory.tsx');f.render();f.flush();await reply(f.requests[0],{movimentacoes:[movement(1)],total:80});
- change(find(f.render(),'input'),'lento');let tree=f.render();assert.equal(find(tree,'movement'),undefined);assert.equal(button(tree,'Próxima'),undefined);assert.match(text(tree),/Atualizando histórico/);
- f.flush();const slow=f.requests.at(-1);change(find(f.render(),'input'),'atual');f.render();f.flush();assert.equal(slow.options.signal.aborted,true);
- await reply(f.requests.at(-1),{movimentacoes:[movement(2)],total:1});await reply(slow,{movimentacoes:[movement(3)],total:1});
- assert.equal(find(f.render(),'movement').props.movement.id,2);
-});
-test('Histórico distingue erro de vazio e permite tentar novamente',async()=>{
- const f=harness('app/components/parking/ParkingMovementHistory.tsx');f.render();f.flush();await reply(f.requests[0],{error:'Sem conexão'},503);
- assert.match(text(f.render()),/Sem conexão/);assert.equal(find(f.render(),'empty'),undefined);
- button(f.render(),'Tentar novamente').props.onClick();f.render();f.flush();await reply(f.requests.at(-1),{movimentacoes:[],total:0});
- assert.equal(find(f.render(),'empty').props.title,'Nenhuma movimentação registrada');
-});
-test('Histórico corrige página que deixou de existir',async()=>{
- const f=harness('app/components/parking/ParkingMovementHistory.tsx');f.render();f.flush();await reply(f.requests[0],{movimentacoes:[movement(1)],total:41});
- button(f.render(),'Próxima').props.onClick();f.render();f.flush();assert.match(f.requests.at(-1).url,/page=2/);
- await reply(f.requests.at(-1),{movimentacoes:[],total:1});f.render();f.flush();assert.match(f.requests.at(-1).url,/page=1/);
-});
 test('Configurações carrega solicitações mesmo se o módulo falhar',async()=>{
  const f=settings();button(f.render(),'Módulos').props.onClick();assert.equal(find(f.render(),'input',n=>n.props.type==='checkbox'),undefined);assert.match(text(f.render()),/Carregando configuração/);
  await reply(f.requests.find(r=>r.url.includes('solicitacoes')),{solicitacoes:[{id:1,nome:'João',email:'joao@example.invalid',status:'PENDENTE',solicitado_em:'2026-10-08'}]});

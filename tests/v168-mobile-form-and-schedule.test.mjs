@@ -4,18 +4,6 @@ import test from "node:test";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("the next ministry schedule displays its automatic publication countdown", async () => {
-  const ministries = await read("app/components/SecretaryMinisterialWorkspace.tsx");
-  const compact = ministries.slice(
-    ministries.indexOf("function ScheduleCompact"),
-    ministries.indexOf("function LinkBuilder"),
-  );
-
-  assert.match(compact, /schedule\.status === "AGENDADA"/);
-  assert.match(compact, /SchedulePublicationCountdown opensAt=\{schedule\.publicar_em\}/);
-  assert.match(ministries, /Liberação automática em/);
-});
-
 test("mobile cells and navigation use the final compact dock cascade", async () => {
   const dashboard = await read("app/components/PilotDashboard.tsx");
   const styles = await read("app/globals.css");

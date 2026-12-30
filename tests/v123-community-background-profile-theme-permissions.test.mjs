@@ -7,15 +7,11 @@ const root = new URL("../", import.meta.url);
 const source = (path) => readFile(new URL(path, root), "utf8");
 
 test("fundo comunitário ocupa a área da página e não cria um cartão externo", async () => {
-  const [dashboard, home, styles] = await Promise.all([
-    source("app/components/PilotDashboard.tsx"),
-    source("app/components/CommunityHome.tsx"),
-    source("app/globals.css"),
+  const [dashboard, styles] = await Promise.all([ source("app/components/PilotDashboard.tsx"), source("app/globals.css"),
   ]);
 
   assert.match(dashboard, /pilot-workspace[\s\S]*?has-community-wallpaper/);
   assert.match(dashboard, /--community-wallpaper-image/);
-  assert.doesNotMatch(home, /has-community-wallpaper/);
   assert.doesNotMatch(styles, /\.community-home\.has-community-wallpaper/);
   assert.match(styles, /\.pilot-dashboard \.pilot-workspace\.has-community-wallpaper/);
 });

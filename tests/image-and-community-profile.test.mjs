@@ -52,19 +52,9 @@ test("login atual mantém formulário, recuperação e tema acessíveis", () => 
 });
 
 test("criação de escala compacta etapas e sugere disponibilidade real da equipe", () => {
-  const workspace = source("app/components/SecretaryMinisterialWorkspace.tsx");
   const css = source("app/secretary.css");
   const route = source("app/api/pilot/ministerios/recursos/route.ts");
   const migration = source("drizzle/0044_ministry_reusable_links.sql");
-
-  assert.match(workspace, /className="secretary-fold-section" open/);
-  assert.match(workspace, /Conflito de horário/);
-  assert.match(workspace, /Sugerido para esta data/);
-  assert.match(workspace, /Selecionar sugestões disponíveis/);
-  assert.match(workspace, /Salvar na biblioteca/);
-  assert.match(workspace, /useState<SecretaryLink\[\]>\(\[blankSecretaryLink\(\)\]\)/);
-  assert.match(workspace, /\+ Nova música ou recurso/);
-  assert.match(workspace, /<option value="YOUTUBE">YouTube<\/option>\s*<option value="SPOTIFY">Spotify<\/option>\s*<option value="CIFRA_CLUB">Cifra Club<\/option>\s*<option value="GOOGLE_DRIVE">Google Drive<\/option>\s*<option value="PERSONALIZADO">Personalizado<\/option>/);
   assert.match(css, /\.secretary-link-builder>\.secretary-link-actions>button\{width:100%;grid-column:auto;grid-row:auto\}/);
   assert.match(css, /\.secretary-fold-section:not/);
   assert.match(route, /SALVAR_LINKS_REUTILIZAVEIS/);

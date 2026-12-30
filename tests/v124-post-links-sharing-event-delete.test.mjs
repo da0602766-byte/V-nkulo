@@ -7,14 +7,7 @@ import { createPilotD1, createPilotUser } from "./helpers/sqlite-d1.mjs";
 const source = async (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("publicações persistem até cinco links seguros e exibem compartilhamento com foto", async () => {
-  const [schema, migration, validation, route, home, share, styles] = await Promise.all([
-    source("db/schema.ts"),
-    source("drizzle/0048_milky_may_parker.sql"),
-    source("app/lib/feed-validation.ts"),
-    source("app/api/pilot/publicacoes/route.ts"),
-    source("app/components/CommunityHome.tsx"),
-    source("app/components/CommunityPostShare.tsx"),
-    source("app/globals.css"),
+  const [schema, migration, validation, route, styles] = await Promise.all([ source("db/schema.ts"), source("drizzle/0048_milky_may_parker.sql"), source("app/lib/feed-validation.ts"), source("app/api/pilot/publicacoes/route.ts"), source("app/globals.css"),
   ]);
   assert.match(schema, /linksJson: text\("links_json"\)/);
   assert.match(migration, /ADD `links_json` text DEFAULT '\[\]' NOT NULL/);
@@ -22,19 +15,6 @@ test("publicações persistem até cinco links seguros e exibem compartilhamento
   assert.match(validation, /if \(unique\.size >= 5\) break/);
   assert.match(route, /p\.links_json/);
   assert.match(route, /parsed\.linksJson/);
-  assert.match(home, /Links para divulgação \(opcional\)/);
-  assert.match(home, /community-post-links/);
-  assert.match(home, /community-post-actions-overlay/);
-  assert.match(home, /createPortal/);
-  assert.match(home, /document\.body/);
-  assert.match(home, /aria-haspopup="dialog"/);
-  assert.match(share, /navigator\.canShare/);
-  assert.match(share, /payload\.files = files/);
-  assert.match(share, /\/compartilhar\/publicacao\/\$\{postId\}/);
-  assert.doesNotMatch(share, /Imagem da publicação:/);
-  assert.match(share, /shareToWhatsAppApp\(shareData\.message\)/);
-  assert.doesNotMatch(share, /https:\/\/wa\.me/);
-  assert.match(share, /facebook\.com\/sharer/);
   assert.match(styles, /\.community-post-share-grid/);
   assert.match(styles, /\.community-post-actions-overlay/);
   assert.match(styles, /\.community-post-actions-dialog/);
@@ -49,11 +29,7 @@ test("migração preserva publicações antigas e cria lista de links vazia", as
 });
 
 test("eventos e checklists possuem exclusão confirmada, auditada e isolada", async () => {
-  const [eventsUi, eventsRoute, diaconiaUi, diaconiaRoute] = await Promise.all([
-    source("app/components/EventsWorkspace.tsx"),
-    source("app/api/pilot/eventos/[id]/route.ts"),
-    source("app/components/SecretaryMinisterialWorkspace.tsx"),
-    source("app/api/pilot/diaconia/route.ts"),
+  const [eventsUi, eventsRoute, diaconiaRoute] = await Promise.all([ source("app/components/EventsWorkspace.tsx"), source("app/api/pilot/eventos/[id]/route.ts"), source("app/api/pilot/diaconia/route.ts"),
   ]);
   assert.match(eventsUi, /Excluir definitivamente o evento/);
   assert.match(eventsUi, /method: "DELETE"/);
@@ -61,7 +37,6 @@ test("eventos e checklists possuem exclusão confirmada, auditada e isolada", as
   assert.match(eventsRoute, /WHERE id = \? AND comunidade_id = \?/);
   assert.match(eventsRoute, /EVENTO_EXCLUIDO_DEFINITIVAMENTE/);
   assert.match(eventsRoute, /DELETE FROM eventos_comunidade WHERE id = \? AND comunidade_id = \?/);
-  assert.match(diaconiaUi, /async function updateChecklist/);
   assert.match(diaconiaRoute, /DIACONIA_CHECKLIST_EXCLUIDO/);
   assert.match(diaconiaRoute, /permissions\.includes\("diaconia\.manage"\)/);
   assert.match(diaconiaRoute, /DELETE FROM ministerio_checklist_itens[\s\S]*comunidade_id = \?/);

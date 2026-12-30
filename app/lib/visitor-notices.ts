@@ -20,15 +20,15 @@ export function buildVisitorNotices(people:CarePerson[], categories:CareCategory
     const add=(group:CareReason['group'],text:string)=>reasons.push({group,text});
     const dated=(date:string|undefined,label:string)=>{
       const d=day(date);if(!d||!Number.isFinite(Date.parse(d)))return;
-      const distance=days(today,d), formatted=d.split('-').reverse().join('/');
+      const distance=days(today,d), formatted=d.slice(5).split('-').reverse().join('/');
       if(distance<0)add('atrasado',`${label} atrasado · ${formatted}`);
       else if(distance===0)add('hoje',`${label} para hoje`);
       else if(distance<=7)add('proximos',`${label} em ${formatted}`);
     };
-    dated(person.prazo,'Prazo da próxima ação');
+    dated(person.prazo,'Prazo');
     if(canViewFollowups){
       dated(person.retorno,'Retorno');
-      if(!person.ultimo&&person.status==='Novo')add('cuidado','Primeiro contato ainda não registrado');
+      if(!person.ultimo&&person.status==='Novo')add('cuidado','Sem o primeiro contato');
       let reference=day(person.entrada);
       if(person.ultimo){
         const raw=person.ultimo;const timestamp=new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(raw)?raw:`${raw.replace(' ','T')}Z`);
@@ -36,16 +36,16 @@ export function buildVisitorNotices(people:CarePerson[], categories:CareCategory
       }
       if(days(reference,today)>=15)add('cuidado','Sem contato há 15 dias ou mais');
     }
-    if(!person.responsavel?.trim()&&!categories.find(c=>c.nome===person.categoria)?.responsavel?.trim())add('cuidado','Sem responsável pelo acompanhamento');
-    if(person.apoio==='Sim')add('cuidado','Solicitou apoio social · verificar atendimento');
-    if(person.proximaAcao&&!person.prazo)add('cuidado','Próxima ação sem prazo');
-    if(person.prazo&&!person.proximaAcao)add('cuidado','Prazo definido sem descrever a próxima ação');
+    if(!person.responsavel?.trim()&&!categories.find(c=>c.nome===person.categoria)?.responsavel?.trim())add('cuidado','Sem responsável');
+    if(person.apoio==='Sim')add('cuidado','Precisa de apoio');
+    if(person.proximaAcao&&!person.prazo)add('cuidado','Próximo passo sem prazo');
+    if(person.prazo&&!person.proximaAcao)add('cuidado','Prazo sem próximo passo');
     if(!person.categoria)add('cadastro','Sem categoria');
-    if(!person.telefone?.trim())add('cadastro',person.email?.trim()?'Sem telefone · e-mail disponível':'Sem telefone nem e-mail');
-    if(!person.celula)add('integracao','Vínculo com célula a confirmar');
-    if(!person.ministerio)add('integracao','Vínculo com ministério a confirmar');
+    if(!person.telefone?.trim())add('cadastro',person.email?.trim()?'Sem telefone, tem e-mail':'Sem telefone nem e-mail');
+    if(!person.celula)add('integracao','Célula a confirmar');
+    if(!person.ministerio)add('integracao','Ministério a confirmar');
     if(person.discipulado!=='Sim')add('integracao','Discipulado a confirmar');
-    if(person.batizado==='Sim'&&person.certificado!=='Sim')add('integracao','Certificado de batismo a confirmar');
+    if(person.batizado==='Sim'&&person.certificado!=='Sim')add('integracao','Certificado a confirmar');
     reasons.sort((a,b)=>noticeGroups.findIndex(g=>g.id===a.group)-noticeGroups.findIndex(g=>g.id===b.group));
     const priority=Math.min(...reasons.map(r=>noticeGroups.findIndex(g=>g.id===r.group)));
     return {person,reasons,priority};

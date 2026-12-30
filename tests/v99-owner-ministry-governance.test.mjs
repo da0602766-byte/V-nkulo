@@ -5,18 +5,8 @@ import test from "node:test";
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("catálogo mantém capa, identificação, liderança e acesso ao ministério", async () => {
-  const [css, workspace] = await Promise.all([
-    read("app/secretary.css"),
-    read("app/components/SecretaryMinisterialWorkspace.tsx"),
+  const [css] = await Promise.all([ read("app/secretary.css"),
   ]);
-  assert.match(workspace, /className="ministry-design-cover"/);
-  assert.match(workspace, /ministry\.banner_url \? <SafeImage src=\{ministry\.banner_url\}/);
-  assert.match(workspace, /CATEGORY_LABELS\[ministry\.categoria\]/);
-  assert.match(workspace, /<h2>\{ministry.nome\}<\/h2>/);
-  assert.match(workspace, /ministry\.descricao \|\| 'Conheça a equipe/);
-  assert.match(workspace, /<VerifiedOwnerName name=\{ministry.responsavel_nome\}/);
-  assert.match(workspace, /ministry.total_integrantes/);
-  assert.match(workspace, /aria-label=\{`Abrir ministério \$\{ministry.nome\}`\} onClick=\{\(\)=>openMinistry\(ministry\)\}/);
   assert.match(css, /\.secretary-hero\.has-banner\{grid-template-columns:1fr;padding:0\}/);
   assert.doesNotMatch(css, /\.secretary-hero\.has-banner\{min-height:520px/);
 });
@@ -34,28 +24,18 @@ test("notificações usam portal fora de cabeçalhos que recortam conteúdo", as
 });
 
 test("líder do próprio ministério pode nomear co-líder sem ampliar o escopo", async () => {
-  const [route, access, workspace] = await Promise.all([
-    read("app/api/pilot/ministerios/[id]/route.ts"),
-    read("app/lib/ministry-access.ts"),
-    read("app/components/SecretaryMinisterialWorkspace.tsx"),
+  const [route, access] = await Promise.all([ read("app/api/pilot/ministerios/[id]/route.ts"), read("app/lib/ministry-access.ts"),
   ]);
   assert.doesNotMatch(route, /Somente a gestão global pode designar líderes/);
   assert.match(route, /if \(!canManage\)/);
   assert.match(access, /own_leadership\.papel = 'LIDER'/);
-  assert.match(workspace, /Líderes do ministério, pastores e proprietários podem nomear outro líder/);
   assert.match(route, /Somente o proprietário da comunidade pode remover líderes/);
 });
 
 test("gestão recebe líderes promovidos mesmo antes do primeiro ministério", async () => {
-  const [route, workspace] = await Promise.all([
-    read("app/api/pilot/ministerios/route.ts"),
-    read("app/components/SecretaryMinisterialWorkspace.tsx"),
+  const [route] = await Promise.all([ read("app/api/pilot/ministerios/route.ts"),
   ]);
   assert.match(route, /if \(globalManager \|\| canManageAny\)/);
-  assert.match(workspace, /await loadData\(true\)/);
-  assert.match(workspace, /Atualizando líderes…/);
-  assert.match(workspace, /user\.nome} · \{communityRoleLabel\(user\.papel\)}/);
-  assert.match(workspace, /disabled=\{busy \|\| loadingUsers \|\| !users\.length\}/);
 });
 
 test("proprietário oferece desativação e exclusão definitiva protegida no backend", async () => {

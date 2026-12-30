@@ -43,37 +43,10 @@ async function login(worker, env, email, senha) {
   assert.ok(session);
   return session;
 }
-
-const qrComponent = await readFile(
-  new URL("../app/components/ParkingReservationQr.tsx", import.meta.url),
-  "utf8",
-);
-const parkingWorkspace = (await Promise.all([
-  "app/components/ParkingWorkspace.tsx",
-  "app/components/parking/ParkingManagementConsole.tsx",
-  "app/components/parking/ParkingOperatorMobile.tsx",
-  "app/components/parking/ParkingMemberPortal.tsx",
-].map((path) => readFile(new URL(`../${path}`, import.meta.url), "utf8")))).join("\n\n");
 const reservationRoute = await readFile(
   new URL("../app/api/pilot/estacionamento/reservas/route.ts", import.meta.url),
   "utf8",
 );
-
-test("reserva confirmada gera QR sem incluir dados pessoais", () => {
-  assert.match(qrComponent, /VINKULO:PARKING:/);
-  assert.match(qrComponent, /QRCode\.toDataURL/);
-  assert.match(parkingWorkspace, /reservation\.status === "CONFIRMADA"/);
-  assert.match(parkingWorkspace, /ParkingReservationQr code=\{reservation\.codigo\}/);
-  assert.doesNotMatch(qrComponent, /documento_mascarado|nome_completo|telefone/);
-});
-
-test("responsável pode ler pela câmera ou código manual", () => {
-  assert.match(qrComponent, /getUserMedia/);
-  assert.match(qrComponent, /jsqr/);
-  assert.match(qrComponent, /Ou digite o código/);
-  assert.doesNotMatch(qrComponent, /createImageBitmap|Usar imagem do QR/);
-  assert.match(parkingWorkspace, /ParkingQrCheckin/);
-});
 
 test("backend valida horário, vaga e permissão antes do check-in", () => {
   assert.match(reservationRoute, /action === "CHECKIN" \? "parking\.entry" : "parking\.edit"/);

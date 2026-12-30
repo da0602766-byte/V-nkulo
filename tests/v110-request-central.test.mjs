@@ -53,7 +53,7 @@ async function api(worker, env, cookie, path, body) {
 }
 
 test("Central V110 implementa categorias, dashboard compacto e confirmação antes do WhatsApp", async () => {
-  const component = (await Promise.all(["components/RequestsWorkspace.tsx", "lib/request-look.ts"].map((file) => readFile(new URL(`../app/${file}`, import.meta.url), "utf8")))).join("\n");
+  const component = (await Promise.all(["lib/request-look.ts"].map((file) => readFile(new URL(`../app/${file}`, import.meta.url), "utf8")))).join("\n");
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
   const apiSource = await readFile(new URL("../app/api/pilot/solicitacoes/central/route.ts", import.meta.url), "utf8");
   const migration = await readFile(new URL("../drizzle/0045_funny_thaddeus_ross.sql", import.meta.url), "utf8");

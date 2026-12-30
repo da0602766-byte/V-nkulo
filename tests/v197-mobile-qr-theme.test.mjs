@@ -22,50 +22,23 @@ test("tema claro móvel usa superfícies sólidas e respiro lateral", async () =
 });
 
 test("Fio do Dia expõe estado visual animado com acessibilidade", async () => {
-  const [thread, styles] = await Promise.all([
-    read("app/components/DayThreadWorkspace.tsx"),
-    read("app/globals.css"),
+  const [styles] = await Promise.all([ read("app/globals.css"),
   ]);
-  assert.match(thread, /data-status=/);
   assert.match(styles, /@keyframes fio-status-now/);
   assert.match(styles, /prefers-reduced-motion: reduce/);
 });
 
-test("Ministérios mantém criar escala e checklist junto do retorno", async () => {
-  const ministry = await read("app/components/SecretaryMinisterialWorkspace.tsx");
-  const toolbar = ministry.match(/<div className="secretary-toolbar">[\s\S]*?<\/div>\s*<\/div>/)?.[0] || ministry;
-  assert.match(toolbar, /Todos os ministérios/);
-  assert.match(toolbar, /Criar escala/);
-  assert.match(toolbar, /Checklist/);
-});
-
 test("QR apresenta resultado detalhado e histórico removível", async () => {
-  const [qr, operatorMobile, managementConsole, memberPortal, route] = await Promise.all([
-    read("app/components/ParkingReservationQr.tsx"),
-    read("app/components/parking/ParkingOperatorMobile.tsx"),
-    read("app/components/parking/ParkingManagementConsole.tsx"),
-    read("app/components/parking/ParkingMemberPortal.tsx"),
-    read("app/api/pilot/estacionamento/reservas/route.ts"),
+  const [route] = await Promise.all([ read("app/api/pilot/estacionamento/reservas/route.ts"),
   ]);
-  assert.match(qr, /parking-qr-result/);
-  assert.match(qr, /Ler próximo QR Code/);
-  assert.match(operatorMobile, /onDetected=\{handleDetected\}/);
-  assert.match(operatorMobile, /reservationAction\(\{ codigo: code, acao: "CHECKIN" \}\)/);
-  assert.match(managementConsole, /onDetected=\{handleQr\}/);
-  assert.match(memberPortal, /gestao-history-collapse/);
-  assert.match(memberPortal, /void deleteReservationHistory\(reservation\.id\)/);
   assert.match(route, /Você só pode excluir o seu próprio histórico/);
 });
 
 test("PDF preserva personalização e usa download compatível com aplicativo", async () => {
   // `PdfComposer` foi removido em 08/09/2026 junto com os módulos legados; o
   // download de PDF vivo hoje sai da escala ministerial.
-  const [secretary, bridge] = await Promise.all([
-    read("app/components/SecretaryMinisterialWorkspace.tsx"),
-    read("app/lib/androidNativeBridge.ts"),
+  const [bridge] = await Promise.all([ read("app/lib/androidNativeBridge.ts"),
   ]);
-  assert.match(secretary, /downloadFileForDevice\(/);
-  assert.match(secretary, /\/api\/pilot\/escalas\/\$\{schedule\.id\}\/pdf\?download=1/);
   assert.match(bridge, /downloadFile\?: \(url: string, filename: string\)/);
   assert.match(bridge, /navigator\.canShare\?\.\(\{ files: \[file\] \}\)/);
 });

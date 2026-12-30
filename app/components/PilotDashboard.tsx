@@ -4,6 +4,7 @@ import { preloadWorkspace } from '../lib/workspace-preload';
 import { OPEN_AREA_EVENT, cancelAction, startAction, type OpenAreaDetail } from "../lib/open-area";
 import SafeImage from "./SafeImage";
 import VinkuloLoading from "./VinkuloLoading";
+import type { VisitorArea } from "../lib/visitor-area";
 import dynamic from "next/dynamic";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PilotFeatureState } from "../lib/pilot-data";
@@ -56,6 +57,7 @@ const People = dynamic(() => import("../vk/people/People"), { loading: moduleLoa
 const MyArea = dynamic(() => import("../vk/people/People").then((module) => module.MyArea), { loading: moduleLoading });
 const Chat = dynamic(() => import("../vk/chat/Chat"), { loading: moduleLoading });
 const Requests = dynamic(() => import("../vk/requests/Requests"), { loading: moduleLoading });
+const Visitors = dynamic(() => import("../vk/visitors/Visitors"), { loading: moduleLoading });
 const Cells = dynamic(() => import("../vk/cells/Cells"), { loading: moduleLoading });
 
 
@@ -187,6 +189,7 @@ type PilotDashboardProps = {
   userPhotoUrl: string;
   systemOwner: boolean;
   initialView: string;
+  visitors: VisitorArea;
   communityTheme: CommunityTheme;
 };
 
@@ -211,6 +214,7 @@ function PilotDashboardContent({
   userPhotoUrl,
   systemOwner,
   initialView,
+  visitors,
   communityTheme: themeAtStart,
 }: PilotDashboardProps) {
   const draftNavigation = useWorkspaceDraftNavigation();
@@ -272,12 +276,6 @@ function PilotDashboardContent({
       window.removeEventListener("online", revalidate);
     };
   }, [accessInvalidated, active.comunidadeId, active.userId, allowDeparture, permissionScope, switching]);
-  const [openingVisitors, setOpeningVisitors] = useState(false);
-  useEffect(() => {
-    const reset = () => setOpeningVisitors(false);
-    window.addEventListener('pageshow', reset);
-    return () => window.removeEventListener('pageshow', reset);
-  }, []);
   const [fontScale, setFontScale] = useState(1);
   const [fontScaleHydrated, setFontScaleHydrated] = useState(false);
   const [about, setAbout] = useState({ communityId: 0, text: "", city: "" });
@@ -525,7 +523,7 @@ function PilotDashboardContent({
     return () => { stop(); window.clearTimeout(first); window.removeEventListener("pageshow", syncFromAddress); };
   }, [managing]);
 
-  const permitted = (id: View) => id === "inicio" || id === "conta" || id === "comunidades" || (id === "mensagens" && canChat) || allowedMenu.some((item) => item.id === id);
+  const permitted = (id: View) => id === "inicio" || id === "conta" || id === "comunidades" || id === "visitantes" || (id === "mensagens" && canChat) || allowedMenu.some((item) => item.id === id);
   const accessDeniedView = !permitted(view);
   const visibleView: View = accessDeniedView ? "inicio" : view;
 
@@ -535,12 +533,6 @@ function PilotDashboardContent({
     // O menu e as ligações antigas também pedem as partes da Gestão pelo nome.
     if (isOldManagement(nextView)) { visit(fromOldAddress(nextView, null, ""), "push"); return; }
     if ((nextView as string) === "avisos") { window.dispatchEvent(new CustomEvent("vinkulo:open-notifications")); return; }
-    if (nextView === "visitantes") {
-      if (openingVisitors) return;
-      setOpeningVisitors(true);
-      window.setTimeout(() => navigateDocument("/painel/visitantes" + (focus?.event === "vinkulo:new-visitor" ? "?novo=1" : "")), 60);
-      return;
-    }
     if (nextView === "solicitacoes") {
       window.setTimeout(() => window.dispatchEvent(new CustomEvent("vinkulo:requests-opened")), 320);
     }
@@ -560,7 +552,7 @@ function PilotDashboardContent({
     const inner = [...address.searchParams.keys()].filter((name) => name !== "view");
     if (address.searchParams.get("view") === nextView && !inner.length) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     visit({ ...Object.fromEntries(inner.map((name) => [name, null])), view: nextView }, INNER_VIEWS[nextView] ? "push" : "fade");
-  }, [openingVisitors]);
+  }, []);
 
   // O mural e o Fio convidam a pessoa para outra área. O convite vale só para as
   // áreas que já estão no menu dela; as permissões continuam no servidor.
@@ -675,7 +667,6 @@ function PilotDashboardContent({
       } as CSSProperties}
     >
       <CloseDetailsOnOutside />
-      {openingVisitors && <VinkuloLoading label="Abrindo Visitantes…" />}
       {switching && <VinkuloLoading label="Entrando na comunidade…" />}
       <div className={k("app")}>
         <Rail areas={areas} at={visibleView} go={(id) => openView(id as View)} warm={(id) => preloadWorkspace(id)}>
@@ -697,7 +688,7 @@ function PilotDashboardContent({
               />
             )}
             {accessDeniedView ? <Page title="Acesso negado"><div role="alert"><Empty i="lock" t="Esta área não está liberada para você" s="O seu perfil nesta comunidade não tem permissão para este recurso.">{homeActions}</Empty></div></Page> :
-            <WorkspaceDeck<View> active={visibleView} onNavigate={openView} allowed={[...allowedMenu.map((item) => item.id), "conta", "comunidades", "inicio", "mensagens"]}>
+            <WorkspaceDeck<View> active={visibleView} onNavigate={openView} allowed={[...allowedMenu.map((item) => item.id), "conta", "comunidades", "inicio", "mensagens", "visitantes"]}>
               {(visibleView) => <WorkspaceErrorBoundary resetKey={`${active.comunidadeId}:${visibleView}`}>
                 {visibleView === "inicio" && <Page title={communityName}>
                   <Central
@@ -721,7 +712,7 @@ function PilotDashboardContent({
                     onPerson={(id) => visit({ view: "pessoas", pessoa: id }, "push")}
                   /></Page>}
                 {visibleView === "fio" && <Page title="Fio do dia"><Fio key={active.comunidadeId} permissions={active.permissions} hierarchyActive={Boolean(active.hierarchy)} areas={allowedMenu.map((item) => item.id)} /></Page>}
-                {visibleView === "visitantes" && <a className={k("link")} href="/painel/visitantes">Abrir Visitantes</a>}
+                {visibleView === "visitantes" && <Visitors key={`${active.comunidadeId}:${active.userId}`} communityId={active.comunidadeId} userId={active.userId} userName={userName} permissions={active.permissions} area={visitors} />}
                 {visibleView === "eventos" && <Page title="Calendário"><Calendar key={active.comunidadeId} slug={active.comunidadeSlug} canChat={canChat} can={{ manage: can("events.manage"), answer: can("events.rsvp"), park: hasArea("estacionamento"), schedules: hasArea("ministerios") }} /></Page>}
                 {visibleView === "ministerios" && <Ministries key={active.comunidadeId} preferenceKey={`${active.comunidadeId}:${active.userId}`} permissions={active.permissions} communityName={communityName} userId={active.userId} canPeople={allowedMenu.some((item) => item.id === "pessoas")} canChat={canChat} />}
                 {visibleView === "solicitacoes" && <Requests key={active.comunidadeId} communityId={active.comunidadeId} />}

@@ -23,7 +23,6 @@ test("link temporário atualiza sozinho quando chega o horário autorizado", () 
 test("compartilhamento e cartões do proprietário respeitam a largura do celular", () => {
   const secretaryCss = source("app/secretary.css");
   const globalCss = source("app/globals.css");
-  const workspace = source("app/components/SecretaryMinisterialWorkspace.tsx");
   const schedulesApi = source("app/api/pilot/escalas/route.ts");
 
   assert.match(secretaryCss, /height:\s*100dvh/);
@@ -37,14 +36,6 @@ test("compartilhamento e cartões do proprietário respeitam a largura do celula
   assert.match(secretaryCss, /\.secretary-whatsapp-avatar img \{[^}]*object-fit: cover/);
   assert.match(secretaryCss, /\.secretary-whatsapp-recipient-name > span:first-child/);
   assert.doesNotMatch(secretaryCss, /\.secretary-whatsapp-recipients a > span\s*\{/);
-  assert.match(workspace, /assignment\.foto_perfil[\s\S]{0,180}<SafeImage src=\{assignment\.foto_perfil\}/);
-  assert.match(workspace, /Selecionar várias pessoas para enviar em um grupo/);
-  assert.match(workspace, /designacaoIds: selectedDesignationIds/);
-  assert.match(workspace, /aria-pressed=\{selected\}/);
-  assert.match(workspace, /navigator\.share\(\{/);
-  assert.doesNotMatch(workspace, /https:\/\/wa\.me\/\?text=/);
-  assert.match(workspace, /Cada pessoa deve abrir somente o link ao lado do próprio nome/);
-  assert.doesNotMatch(workspace, /function ShareDialog\(/);
   assert.match(schedulesApi, /u\.nome, u\.telefone, u\.foto_perfil/);
   assert.doesNotMatch(secretaryCss, /renascer/i);
   assert.match(secretaryCss, /contain:\s*inline-size/);

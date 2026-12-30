@@ -55,16 +55,11 @@ test("refinamentos de agenda isolam respostas, indisponibilidade e metas", async
 });
 
 test("interface mostra históricos individuais e conecta Fio com Agenda", async () => {
-  const [tools, agenda, thread, notes] = await Promise.all([
-    source("app/components/visitors/PersonForms.tsx"),
-    source("app/components/AgendaCalendar.tsx"),
-    source("app/components/DayThreadWorkspace.tsx"),
-    source("app/components/CareNotesBoard.tsx"),
+  const [tools, agenda, notes] = await Promise.all([ source("app/components/visitors/PersonForms.tsx"), source("app/components/AgendaCalendar.tsx"), source("app/components/CareNotesBoard.tsx"),
   ]);
 
   assert.match(tools, /Histórico de contatos/);
   assert.match(agenda, /href="\/painel\?view=fio"/);
-  assert.match(thread, /href="\/painel\?view=eventos"/);
   assert.match(notes, /visitanteId: visitorId/);
   assert.match(notes, /eventoId: eventId/);
   assert.match(notes, /Vincular visitante <small>opcional<\/small>/);

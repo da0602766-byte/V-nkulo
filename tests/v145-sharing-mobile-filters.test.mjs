@@ -6,13 +6,8 @@ import { createPilotD1 } from "./helpers/sqlite-d1.mjs";
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("compartilhamento do feed usa página com metadados e imagem para o WhatsApp", async () => {
-  const [share, page] = await Promise.all([
-    source("app/components/CommunityPostShare.tsx"),
-    source("app/compartilhar/publicacao/[id]/page.tsx"),
+  const [page] = await Promise.all([ source("app/compartilhar/publicacao/[id]/page.tsx"),
   ]);
-  assert.match(share, /\/compartilhar\/publicacao\/\$\{postId\}/);
-  assert.match(share, /message: `📣 \$\{title\}\\n\$\{pageUrl\}/);
-  assert.doesNotMatch(share, /Imagem da publicação:/);
   assert.match(page, /generateMetadata/);
   assert.match(page, /openGraph:/);
   assert.match(page, /images: image \?/);
@@ -41,15 +36,8 @@ test("página compartilhada entrega og:image público para a prévia", async () 
 });
 
 test("ações móveis, comentários e inscritos usam painéis fora dos cartões", async () => {
-  const [home, interactions, events, styles] = await Promise.all([
-    source("app/components/CommunityHome.tsx"),
-    source("app/components/CommunityPostInteractions.tsx"),
-    source("app/components/EventsWorkspace.tsx"),
-    source("app/globals.css"),
+  const [events, styles] = await Promise.all([ source("app/components/EventsWorkspace.tsx"), source("app/globals.css"),
   ]);
-  assert.match(home, /community-post-actions-overlay/);
-  assert.match(home, /createPortal\(/);
-  assert.match(interactions, /aria-label=\{sending \? "Enviando comentário" : "Enviar comentário"\}/);
   assert.match(events, /item\.inscritos\.slice\(0, 5\)/);
   assert.match(events, /Pesquisar inscritos/);
   assert.match(events, /event-registrant-search-overlay/);

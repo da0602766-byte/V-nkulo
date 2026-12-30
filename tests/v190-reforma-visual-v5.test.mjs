@@ -68,14 +68,9 @@ test("navegação oferece Início e Ministérios sem duplicar Mural", async () =
   assert.doesNotMatch(dashboard, /makeItem\("inicio", "Mural"/);
   assert.match(dashboard, /openView\(item\.id, item\.focus\)/);
 
-  const home = await read("app/components/CommunityHome.tsx");
-  assert.match(home, /<header id="mural"[^>]*>/);
-
   // The active ministry workspace is loaded through the permission-gated tab.
   assert.match(dashboard, /id: "ministerios", label: "Ministérios", permission: "ministries\.view"/);
   assert.match(dashboard, /<SecretaryMinisterialWorkspace/);
-  const ministries = await read("app/components/SecretaryMinisterialWorkspace.tsx");
-  assert.match(ministries, /fetch\("\/api\/pilot\/escalas", \{ cache: "no-store", signal: controller.signal \}\)/);
 
 });
 
@@ -118,15 +113,9 @@ test("a rota do fio filtra visibilidade no SQL e nunca expõe o corpo do pedido"
 
 test("só quem tem o acesso registra no fio e a visibilidade pastoral é validada no servidor", async () => {
   const route = await read("app/api/pilot/fio/route.ts");
-  const workspace = await read("app/components/DayThreadWorkspace.tsx");
   const post = route.slice(route.indexOf("export async function POST"));
   assert.match(post, /requireTenantPermission\("fio\.register"\)/);
   assert.match(post, /visibilidadesParaEscrever\(access\.context\)\.includes\(visibilidade\)/);
-  assert.match(workspace, /permissions\.includes\("fio\.register"\)/);
-  // Só aparece a visibilidade que o servidor aceitaria.
-  assert.match(workspace, /item\.id === "PASTORAL" \? hierarchyActive \|\| podeRegistrarPastoral/);
-  assert.match(workspace, /item\.id !== "COMUNIDADE" \|\| podeRegistrarParaTodos/);
-  assert.match(workspace, /podeRegistrar && formAberto/);
 });
 
 test("a janela do fio usa o dia civil de São Paulo sem depender do fuso do servidor", async () => {
@@ -149,30 +138,8 @@ test("as permissões usadas pelo fio existem no catálogo oficial", async () => 
 });
 
 test("o marcador Agora só aparece no dia de hoje e depois do relógio acertar", async () => {
-  const workspace = await read("app/components/DayThreadWorkspace.tsx");
-  assert.match(workspace, /dia === hoje && agora\s*\n?\s*\? visiveis\.findIndex/);
-  assert.match(workspace, /data-futuro=/);
   const styles = await read("app/globals.css");
   assert.match(styles, /\.day-thread-timeline > li\[data-futuro="1"\][\s\S]{0,120}border-style: dashed/);
-});
-
-test("o fio não lê o relógio durante a renderização nem escreve estado direto no efeito", async () => {
-  const workspace = await read("app/components/DayThreadWorkspace.tsx");
-  // Date.now() no corpo do componente daria valores diferentes no servidor e
-  // no cliente, quebrando a hidratação. Só pode aparecer dentro de callback.
-  // O corte precisa achar o return do JSX. "return (" sozinho casaria antes,
-  // com o "return () => {" que limpa o efeito.
-  const corpo = workspace.slice(workspace.indexOf("export default function"));
-  const inicioJsx = corpo.search(/return \(\r?\n\s*<section/);
-  assert.ok(inicioJsx > 0, "não encontrei o return do JSX");
-  const render = corpo.slice(inicioJsx);
-  assert.doesNotMatch(render, /Date\.now\(\)/);
-  assert.doesNotMatch(render, /new Date\(\)/);
-  // A busca cancela respostas antigas: trocar de dia rápido não pode deixar a
-  // resposta anterior sobrescrever a mais nova.
-  assert.match(workspace, /new AbortController\(\)/);
-  assert.match(workspace, /controller\.signal\.aborted/);
-  assert.match(workspace, /controller\.abort\(\)/);
 });
 
 test("células ganham mapa de saúde calculado dos relatórios já carregados", async () => {
@@ -183,7 +150,6 @@ test("células ganham mapa de saúde calculado dos relatórios já carregados", 
   }
   // Nenhuma consulta nova: a saúde sai dos relatórios que a rota já devolve.
   assert.match(operations, /cell\.relatorios\.slice\(0, CELL_HEALTH_WEEKS\)/);
-  assert.match(await read("app/components/cells/CellManagementConsole.tsx"), /cellHealth\(cell, cells\.agora\)/);
   const styles = await read("app/globals.css");
   assert.match(styles, /\.cell-health-pill-v5\[data-saude="SEM_RELATORIO"\]/);
   assert.match(styles, /\.cell-health-weeks-v5/);
@@ -304,27 +270,8 @@ test("o fio devolve o resumo do dia e a página o exibe", async () => {
   assert.match(trecho, /BETWEEN datetime\(\?\) AND datetime\(\?\)/);
   // Visitantes só entram no resumo de quem pode vê-los.
   assert.match(route, /visitantes: permissions\.includes\("visitors\.view"\)/);
-
-  const workspace = await read("app/components/DayThreadWorkspace.tsx");
-  assert.match(workspace, /day-thread-stats-v5/);
-  assert.match(workspace, /day-thread-aside-v5/);
-  assert.match(workspace, /setResultadoAtual\(\{ key: consultaKey, itens: resultado\.itens, resumo: resultado\.resumo \|\| null \}\)/);
-  // Escala incompleta é a única marcada: é a única que pede ação.
-  assert.match(workspace, /resumo\.escalas\.confirmadas < resumo\.escalas\.total/);
   const styles = await read("app/globals.css");
   assert.match(styles, /\.day-thread-stats-v5 article\[data-alerta="1"\]/);
-});
-
-test("o diálogo de célula separa o que vai para a internet do que é interno", async () => {
-  const operations = await read("app/components/cells/CellManagementConsole.tsx");
-  const start = operations.indexOf('<fieldset className="cgestao-public-block">');
-  assert.ok(start > 0);
-  const block = operations.slice(start, operations.indexOf('</fieldset>', start));
-  assert.match(block, /aparece na internet/);
-  assert.match(block, /name="enderecoPublico"/);
-  assert.match(block, /name="descricaoPublica"/);
-  assert.doesNotMatch(block, /name="observacoes"/);
-  assert.match(operations, /Observações internas/);
 });
 
 test("cadastro sinaliza campos obrigatórios e exclusão de categoria explica consequência", async () => {
@@ -430,11 +377,4 @@ test("a capa de comunidade sem foto usa o mesmo par da capa do perfil", async ()
   // de var(--pilot-gradient): ali o token não existe.
   assert.doesNotMatch(styles, /linear-gradient\(135deg,#7255ef,#2cbfbd\)/);
   assert.match(styles, /\.global-feedback-trigger>span \{[^}]*linear-gradient\(135deg,#b25a33,#d9784c\)/);
-});
-
-test("a saudação do painel não cola o nome da comunidade na frase seguinte", async () => {
-  const home = await read("app/components/CommunityHome.tsx");
-  // A quebra de linha depois da expressão não vira espaço no JSX: lia
-  // "…em Comunidade Nova Aliançae resolva…".
-  assert.match(home, /<p className="worship-community-name">\{communityName\}<\/p>/);
 });

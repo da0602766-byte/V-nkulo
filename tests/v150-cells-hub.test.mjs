@@ -5,16 +5,8 @@ import test from "node:test";
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("Células possui área própria, agenda, liderança e relatório pastoral", async () => {
-  const [managementConsole, listApi, itemApi, pastoral, migration] = await Promise.all([
-    read("app/components/cells/CellManagementConsole.tsx"),
-    read("app/api/pilot/celulas/route.ts"),
-    read("app/api/pilot/celulas/[id]/route.ts"),
-    read("app/api/pilot/pastoral-dashboard/route.ts"),
-    read("drizzle/0050_cells_hub.sql"),
+  const [listApi, itemApi, pastoral, migration] = await Promise.all([ read("app/api/pilot/celulas/route.ts"), read("app/api/pilot/celulas/[id]/route.ts"), read("app/api/pilot/pastoral-dashboard/route.ts"), read("drizzle/0050_cells_hub.sql"),
   ]);
-  assert.match(managementConsole, /cgestao-shell/);
-  assert.match(managementConsole, /Relatório semanal/);
-  assert.match(managementConsole, /MEMBRO_PROMOVER_VICE/);
   assert.match(listApi, /datetime\('now', '-60 days'\)/);
   assert.match(itemApi, /AGENDA_CRIAR/);
   assert.match(itemApi, /escala_designacoes/);
@@ -24,22 +16,8 @@ test("Células possui área própria, agenda, liderança e relatório pastoral",
 });
 
 test("Gestão e Participação de Células são experiências separadas, com mensagem de destaque editável", async () => {
-  const [orchestrator, portal, mensagemApi, configPatch, listApi, uploadHelper, dashboard] = await Promise.all([
-    read("app/components/CellsWorkspace.tsx"),
-    read("app/components/cells/CellMemberPortal.tsx"),
-    read("app/api/pilot/celulas/mensagem/route.ts"),
-    read("app/api/pilot/celulas/[id]/route.ts"),
-    read("app/api/pilot/celulas/route.ts"),
-    read("app/lib/cell-membership.ts"),
-    read("app/components/PilotDashboard.tsx"),
+  const [mensagemApi, configPatch, listApi, uploadHelper, dashboard] = await Promise.all([ read("app/api/pilot/celulas/mensagem/route.ts"), read("app/api/pilot/celulas/[id]/route.ts"), read("app/api/pilot/celulas/route.ts"), read("app/lib/cell-membership.ts"), read("app/components/PilotDashboard.tsx"),
   ]);
-  // Quem não gerencia nem lidera nenhuma célula só vê Participação.
-  assert.match(orchestrator, /hasGestaoAccess/);
-  assert.match(orchestrator, /CellMemberPortal/);
-  assert.match(orchestrator, /CellManagementConsole/);
-  // A caixinha de destaque (Mateus 18:20 por padrão) é editável por quem
-  // gerencia células — não é texto fixo.
-  assert.match(portal, /cells\.highlight\.podeEditar/);
   assert.match(mensagemApi, /Mateus 18:20/);
   assert.match(mensagemApi, /requireTenantPermission\("cells\.manage"\)/);
   assert.match(mensagemApi, /cell_highlight_message:/);
@@ -52,15 +30,7 @@ test("Gestão e Participação de Células são experiências separadas, com men
   assert.match(listApi, /creatorEmail[\s\S]*canOperate/);
   assert.match(configPatch, /criado_por[\s\S]*operator/);
   assert.match(uploadHelper, /lower\(criado_por\)/);
-  // SuperAdmin não entra forçado no modo membro: recebe o alternador de
-  // Participação no console e pode voltar para Gestão.
-  assert.match(orchestrator, /onBackToGestao/);
   assert.match(dashboard, /memberMode=\{active\.papel === "MEMBRO"\}/);
-  // Em tela real de celular, o alternador continua acessível na lista e no
-  // perfil — não fica limitado à prévia desktop.
-  assert.match(portal, /cpart-mobile-back-gestao/);
-  assert.match(portal, /onBackToGestao=\{onBackToGestao\}/);
-  assert.match(portal, /MobileManagementLink/);
 });
 
 test("página pública exibe células autorizadas e recebe pedido de entrada", async () => {

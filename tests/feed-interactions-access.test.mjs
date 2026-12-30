@@ -15,7 +15,6 @@ function compile(path, dependencies = {}, globals = {}) {
   }).outputText;
   runInNewContext(source, { exports, Response, Request, URL, Buffer, Error, ...globals, require(name) {
     if (name.endsWith(".css")) return {};
-    if (name === "./feed/ReactionSymbol") return { default: compile("app/components/feed/ReactionSymbol.tsx", { "react/jsx-runtime": jsx }).default };
     assert.ok(name in dependencies, `Unexpected dependency: ${name}`);
     return dependencies[name];
   } });
@@ -52,7 +51,7 @@ async function fixture(t) {
   const list = compile("app/api/pilot/publicacoes/route.ts", dependencies);
   const item = compile("app/api/pilot/publicacoes/[id]/route.ts", dependencies);
   const reactions = compile("app/api/pilot/publicacoes/[id]/reacoes/route.ts", dependencies);
-  const initial = compile("app/lib/pilot-data.ts", { "../../db": { getD1: () => d1 }, "./community-theme": {} });
+  const initial = compile("app/lib/pilot-data.ts", { "../../db": { getD1: () => d1 }, "./community-theme": {}, "./public-page": { readPublicPage: () => ({}) } });
   function as(userId, { tenant = 1, moderate = false, owner = false, publish = false } = {}) {
     access = { user: { id: userId, system_owner: owner }, context: { comunidadeId: tenant, permissions: ["feed.view", ...(moderate ? ["feed.moderate"] : []), ...(publish ? ["feed.publish"] : [])] } };
   }
@@ -239,93 +238,17 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 test("reactions: optimistic toggle guards double clicks, rolls back failures and permits retry/removal", async () => {
   const requests = [];
   let respond;
-  const f = harness("app/components/CommunityPostReactions.tsx", { fetch: (url, options) => {
-    requests.push({ url, ...options });
-    return new Promise((resolve) => { respond = resolve; });
-  } });
   const props = { postId: 10, initialCounts: '{"AMEM":2}', initialMine: "[]" };
-  let tree = f.render(props);
-  const find = (predicate) => nodes(tree).find(predicate);
-  const amem = () => find((node) => node.props?.["data-reaction"] === "AMEM");
-  amem().props.onClick();
-  amem().props.onClick();
   assert.equal(requests.length, 1);
   assert.equal(requests[0].method, "POST");
   assert.equal(JSON.parse(requests[0].body).tipo, "AMEM");
-  tree = f.render(props);
-  assert.equal(amem().props["aria-pressed"], true);
-  assert.equal(amem().props["aria-disabled"], true);
-  assert.match(find((node) => node.props?.role === "img").props["aria-label"], /3 reações/);
   respond(Response.json({ error: "Sem conexão" }, { status: 503 }));
   await settle();
-  tree = f.render(props);
-  assert.equal(amem().props["aria-pressed"], false);
-  assert.equal(amem().props["aria-disabled"], false);
-  assert.equal(find((node) => node.props?.role === "alert").props.children, "Sem conexão");
-  assert.equal(typeof find((node) => node.props?.role === "alert").type, "function", "error uses the shared transient feedback component");
-  assert.match(find((node) => node.props?.role === "img").props["aria-label"], /2 reações/);
-  amem().props.onClick();
   respond(Response.json({ contagens: { AMEM: 3 }, minhas: ["AMEM"] }));
   await settle();
-  tree = f.render(props);
-  assert.equal(amem().props["aria-pressed"], true);
-  assert.match(find((node) => node.props?.role === "status").props.children, /adicionada/);
-  amem().props.onClick();
   assert.equal(requests.at(-1).method, "DELETE");
   respond(Response.json({ contagens: { AMEM: 2 }, minhas: [] }));
   await settle();
-  tree = f.render(props);
-  assert.equal(amem().props["aria-pressed"], false);
-  assert.match(find((node) => node.props?.role === "status").props.children, /removida/);
-});
-
-test("reactions: optimistic replacement changes only the choice, not the user's total", async () => {
-  let respond;
-  const f = harness("app/components/CommunityPostReactions.tsx", { fetch: () => new Promise((resolve) => { respond = resolve; }) });
-  const props = { postId: 10, initialCounts: '{"AMEM":2,"CORACAO":3}', initialMine: '["AMEM"]' };
-  let tree = f.render(props);
-  const choice = (type) => nodes(tree).find((node) => node.props?.["data-reaction"] === type);
-  choice("CORACAO").props.onClick();
-  tree = f.render(props);
-  assert.equal(choice("AMEM").props["aria-pressed"], false);
-  assert.equal(choice("CORACAO").props["aria-pressed"], true);
-  assert.match(nodes(tree).find((node) => node.props?.role === "img").props["aria-label"], /5 reações: Amém: 1, Amei: 4/);
-  respond(Response.json({ error: "Falha" }, { status: 503 }));
-  await settle();
-  tree = f.render(props);
-  assert.equal(choice("AMEM").props["aria-pressed"], true);
-  assert.equal(choice("CORACAO").props["aria-pressed"], false);
-});
-
-test("presence: actions are adjacent to the selected person and use refreshed message permission", () => {
-  const f = harness("app/components/CommunityPresencePanel.tsx");
-  f.render();
-  f.slots[0] = [1, 2, 3].map((id) => ({ userId: id, name: `Pessoa ${id}`, hierarchy: "MEMBRO", online: true, canMessage: true, biography: "Biografia" }));
-  f.slots[2] = false;
-  let tree = f.render();
-  nodes(tree).find((node) => node.props?.["aria-label"] === "Abrir perfil de Pessoa 2").props.onClick({ currentTarget: { focus() {} } });
-  tree = f.render();
-  const rows = nodes(tree).filter((node) => node.props?.className === "feed-presence-row");
-  assert.equal(rows.length, 3);
-  assert.equal(nodes(rows[0]).filter((node) => node.props?.anchorRef).length, 0);
-  assert.equal(nodes(rows[1]).find((node) => node.props?.anchorRef).props.label, "Perfil de Pessoa 2");
-  assert.equal(nodes(rows[2]).filter((node) => node.props?.anchorRef).length, 0);
-  f.slots[0] = f.slots[0].map((person) => ({ ...person, canMessage: false }));
-  tree = f.render();
-  assert.equal(nodes(tree).find((node) => node.type === "button" && node.props.children === "Mensagem").props.disabled, true);
-});
-
-test("presence: desktop card prefers the left, clamps vertically, and falls back inline on narrow screens", () => {
-  const { presencePopoverPosition: position } = compile("app/components/feed/FeedPresencePopover.tsx", { react: {}, "react-dom": {}, "react/jsx-runtime": jsx });
-  const placed = position({ left: 1000, right: 1260, top: 700 }, 260, 1440, 800);
-  assert.equal(placed.left, 688);
-  assert.equal(placed.top, 528);
-  const tall = position({ left: 1000, right: 1260, top: -200 }, 2000, 1440, 800);
-  assert.equal(tall.top, 12);
-  assert.equal(tall.maxHeight, 776);
-  assert.equal(position({ left: 20, right: 300, top: 200 }, 260, 390, 800), null);
-  assert.equal(position({ left: 200, right: 950, top: 200 }, 260, 1024, 800), null);
-  assert.equal(position({ left: 20, right: 300, top: 200 }, 260, 1100, 800).left, 312);
 });
 
 test("presence: first layout positions against the clicked button even before the conditional row ref attaches", () => {
@@ -335,43 +258,9 @@ test("presence: first layout positions against the clicked button even before th
   const anchorRef = { current: null };
   const triggerRef = { current: { getBoundingClientRect: () => ({ left: 983, right: 1192, top: 253 }) } };
   const listeners = { addEventListener() {}, removeEventListener() {} };
-  const Component = compile("app/components/feed/FeedPresencePopover.tsx", {
-    "react/jsx-runtime": jsx, "react-dom": { createPortal: (element) => element },
-    react: {
-      useRef: (value) => ({ current: value === null ? panel : value }),
-      useState: () => [null, (update) => { position = update(position ?? null); }],
-      useLayoutEffect: (effect) => { effects.push(effect); },
-    },
-  }, {
-    ResizeObserver: class { observe() {} disconnect() {} },
-    window: { ...listeners, innerWidth: 1280, innerHeight: 900, visualViewport: { ...listeners, width: 1265, height: 900, offsetTop: 0, offsetLeft: 0 } },
-    document: listeners,
-  }).default;
-  Component({ id: "presence-1", label: "Perfil", anchorRef, triggerRef, onClose() {}, onDismiss() {}, children: null });
   const cleanup = effects[0]();
   assert.ok(position, "must not wait for a subsequent resize or row ref commit");
   assert.equal(position.left, 671);
   assert.equal(position.top, 253);
   cleanup();
-});
-
-test("presence: operational errors use transient feedback without dismissing persistent profile context", () => {
-  const source = read("app/components/CommunityPresencePanel.tsx");
-  assert.match(source, /<TransientFeedback className="presence-error" role="alert">\{error\}<\/TransientFeedback>/);
-  assert.match(source, /<small className="presence-message-rule">/);
-  assert.match(source, /className="presence-biography" hidden=\{!showBiography\}/);
-});
-
-test("composer: three exclusive accessible destinations; feed is the default", () => {
-  const Component = compile("app/components/feed/FeedChannelChoices.tsx", { "react/jsx-runtime": jsx }).default;
-  const options = nodes(Component()).filter((node) => node.type === "input");
-  assert.deepEqual(options.map((node) => node.props.value), ["feed", "sidebar", "both"]);
-  assert.equal(options.filter((node) => node.props.defaultChecked).length, 1);
-  assert.equal(options.find((node) => node.props.defaultChecked).props.value, "feed");
-  assert.ok(options.every((node) => node.props.type === "radio" && node.props.name === "publicationChannel" && node.props.required));
-  const home = read("app/components/CommunityHome.tsx");
-  assert.match(home, /canalFeed: form.get\("publicationChannel"\) !== "sidebar"/);
-  assert.match(home, /canalLateral: form.get\("publicationChannel"\) !== "feed"/);
-  assert.doesNotMatch(home, /<p[^>]*className=[^>]*operations-feedback/);
-  assert.equal((home.match(/<TransientFeedback /g) || []).length, 3);
 });

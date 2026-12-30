@@ -163,7 +163,7 @@ export function AccountSheet({ me, email, role, community, communities, switchin
       <div className={k("list")}>{others.map((item) => <button key={item.id} type="button" className={k("item li")} disabled={switching} onClick={() => onSwitch(item.id)}><Av p={{ nome: item.name, id: item.id }} z={40} /><span className={k("g")}><b className={k("b")}>{item.name}</b></span><Ic n="swap" s={18} c="mute" /></button>)}
         {!others.length && <p className={k("mute")} role="status" style={{ padding: "10px 0" }}>Nenhuma comunidade encontrada.</p>}</div></>}
     <div className={k("stack")} style={{ marginTop: 14, gap: 0 }}>
-      <Item i="gear" t="Meu perfil e conta" s="Foto, dados, senha e privacidade" onClick={() => { close(); onAccount(); }} />
+      <Item i="gear" t="Meu perfil e conta" s="Foto, dados e arquivos" onClick={() => { close(); onAccount(); }} />
       {onNotes && <Item i="people" t="Meus vínculos" s="Seus dados, equipes e células nesta comunidade" onClick={() => { close(); onNotes(); }} />}
       <Item i="sun" t="Aparência" s="Tema, tamanho do texto e animações" onClick={onAppearance} />
       {owner && <Item i="shield" t="Área do proprietário" s="Gestão da plataforma" href="/proprietario" />}
