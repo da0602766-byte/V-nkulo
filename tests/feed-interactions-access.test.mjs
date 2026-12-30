@@ -5,6 +5,7 @@ import test from "node:test";
 import ts from "typescript";
 import * as jsx from "react/jsx-runtime";
 import { createPilotD1, createPilotUser } from "./helpers/sqlite-d1.mjs";
+import * as hierarchy from "../app/lib/community-hierarchy.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 function compile(path, dependencies = {}, globals = {}) {
@@ -40,6 +41,8 @@ async function fixture(t) {
       [`${prefix}tenant`]: { requireTenantPermission: async (permission) => { assert.equal(permission, "feed.view"); return access; } },
       [`${prefix}tenant-audit`]: { recordTenantAudit: async (...args) => audit.push(args) },
       [`${prefix}feed-validation`]: {},
+      [`${prefix}community-hierarchy.mjs`]: hierarchy,
+      [`${prefix}community-hierarchy-storage`]: { getCommunityHierarchy: async () => null },
       [`${prefix}pilot-notifications`]: {},
       [`${prefix}feed-cursor`]: cursor,
       [`${prefix}editorial-scheduler`]: { publishDueEditorialEntries: async () => {} },

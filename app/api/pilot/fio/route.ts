@@ -1,6 +1,7 @@
 import { getD1 } from "../../../../db";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
-import { requireTenantPermission } from "../../../lib/tenant";
+import { requireTenantPermission, type TenantContext } from "../../../lib/tenant";
+import { rateLimit } from "../../../lib/access-security";
 
 // O Fio do dia é uma leitura de várias fontes que já existem, ordenada pela
 // hora em que cada coisa aconteceu. Só os registros manuais nascem aqui — o
@@ -121,18 +122,30 @@ function normalizarVisibilidade(valor: unknown): Visibilidade {
 // Quem lê o quê. Um registro marcado para a pastoral não aparece para a
 // liderança comum, e o de liderança não aparece para membro — a filtragem é
 // feita no SQL, não na interface, para não depender de botão escondido.
-function visibilidadesVisiveis(permissions: string[]): Visibilidade[] {
+function visibilidadesVisiveis({ permissions, hierarchy }: Pick<TenantContext, "permissions" | "hierarchy">): Visibilidade[] {
   const visiveis: Visibilidade[] = ["COMUNIDADE"];
   if (permissions.includes("people.view") || permissions.includes("leadership.panel.view")) {
     visiveis.push("LIDERANCA");
   }
-  if (
+  if (hierarchy ? hierarchy.access.includes("pas") : (
     permissions.includes("pastoral.panel.view") ||
     permissions.includes("community.admin.view")
-  ) {
+  )) {
     visiveis.push("PASTORAL");
   }
   return visiveis;
+}
+
+// Escrever para quem cuida é sempre permitido a quem registra: contar algo à
+// liderança ou aos pastores não abre a leitura do que os outros contaram. Para
+// a comunidade inteira, vale a mesma permissão de publicar no mural.
+function visibilidadesParaEscrever(context: Pick<TenantContext, "permissions" | "hierarchy">): Visibilidade[] {
+  if (!context.hierarchy) return visibilidadesVisiveis(context);
+  return [
+    ...(context.permissions.includes("feed.publish") || context.permissions.includes("leadership.panel.view") ? ["COMUNIDADE" as const] : []),
+    "LIDERANCA",
+    "PASTORAL",
+  ];
 }
 
 export async function GET(request: Request) {
@@ -231,7 +244,7 @@ export async function GET(request: Request) {
 
   // Pedidos abertos no dia — só a contagem, nunca o corpo. O que é
   // confidencial não vaza para o fio de quem não pode abrir o pedido.
-  const visiveis = visibilidadesVisiveis(permissions);
+  const visiveis = visibilidadesVisiveis(access.context);
   const marcadores = visiveis.map(() => "?").join(",");
   const [pedidos, publicacoes, registros, visitantesPorCategoria, escalasDoDia] = await Promise.all([
     db
@@ -262,12 +275,12 @@ export async function GET(request: Request) {
          LEFT JOIN usuarios u ON u.id = f.autor_usuario_id
          WHERE f.comunidade_id = ?
            AND f.ativo = 1
-           AND f.visibilidade IN (${marcadores})
+           AND (f.visibilidade IN (${marcadores}) OR f.autor_usuario_id = ?)
            AND datetime(f.ocorre_em) BETWEEN datetime(?) AND datetime(?)
          ORDER BY datetime(f.ocorre_em) ASC
          LIMIT ?`,
       )
-      .bind(comunidadeId, ...visiveis, inicio, fim, MAX_ITENS)
+      .bind(comunidadeId, ...visiveis, userId, inicio, fim, MAX_ITENS)
       .all<{
         id: number; camada: string; titulo: string; detalhe: string;
         ocorre_em: string; autor: string | null;
@@ -371,10 +384,16 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const access = await requireTenantPermission("leadership.panel.view");
+  const access = await requireTenantPermission("fio.register");
   if ("error" in access) return access.error;
-  const { comunidadeId, userId, permissions } = access.context;
+  const { comunidadeId, userId } = access.context;
   const db = getD1();
+  if (!await rateLimit(request, "fio-registro", String(userId), 30)) {
+    return Response.json(
+      { error: "Você registrou muita coisa em pouco tempo. Aguarde alguns minutos." },
+      { status: 429, headers: { "Retry-After": "900" } },
+    );
+  }
 
   let corpo: Record<string, unknown>;
   try {
@@ -393,7 +412,7 @@ export async function POST(request: Request) {
   const detalhe = String(corpo.detalhe || "").trim().slice(0, MAX_DETALHE);
   const camada = normalizarCamada(corpo.camada);
   const visibilidade = normalizarVisibilidade(corpo.visibilidade);
-  if (!visibilidadesVisiveis(permissions).includes(visibilidade)) {
+  if (!visibilidadesParaEscrever(access.context).includes(visibilidade)) {
     return Response.json(
       { error: "Seu perfil não pode registrar conteúdo com essa visibilidade." },
       { status: 403 },

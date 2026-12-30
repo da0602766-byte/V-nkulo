@@ -3,6 +3,9 @@ import { getD1 } from "../../../../db";
 import { notifyUser } from "../../../lib/pilot-notifications";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { accessHolderSql } from "../../../lib/community-hierarchy.mjs";
+import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
+import { canManageRequests, canReadPastoral } from "../../../lib/request-access";
 import { routeRequestToRepository } from "../../../lib/request-repositories";
 
 const TYPES = new Set([
@@ -144,7 +147,7 @@ async function loadOperationalGeneralList(db: ReturnType<typeof getD1>, access: 
            WHERE sd.solicitacao_id = s.id AND sd.comunidade_id = s.comunidade_id
              AND sd.usuario_id = ?
          )
-         OR (? = 1 AND NOT EXISTS (
+         OR (? = 1 ${canReadPastoral(access.context) ? "" : "AND s.tipo <> 'ACONSELHAMENTO' AND s.visibilidade <> 'PASTORAL'"} AND NOT EXISTS (
            SELECT 1 FROM solicitacao_destinatarios legacy
            WHERE legacy.solicitacao_id = s.id
          ))
@@ -198,11 +201,7 @@ export async function GET(request: Request) {
   if (access.context.communityAccess === "FEED_ONLY") {
     return Response.json({ error: "Ação não permitida." }, { status: 403 });
   }
-  const canManage = access.context.permissions.some((permission) =>
-    ["pastoral.panel.view", "community.settings.manage", "platform.admin.view", "community.admin.view", "requests.manage"].includes(
-      permission,
-    ),
-  );
+  const canManage = canManageRequests(access.context);
   const db = getD1();
   const requestAddress = new URL(request.url);
   if(requestAddress.searchParams.get("feedPrayer")==="1") {
@@ -274,7 +273,7 @@ export async function GET(request: Request) {
              WHERE sd.solicitacao_id = s.id AND sd.comunidade_id = s.comunidade_id
                AND sd.usuario_id = ?
            )
-           OR (? = 1 AND NOT EXISTS (
+           OR (? = 1 ${canReadPastoral(access.context) ? "" : "AND s.tipo <> 'ACONSELHAMENTO' AND s.visibilidade <> 'PASTORAL'"} AND NOT EXISTS (
              SELECT 1 FROM solicitacao_destinatarios legacy
              WHERE legacy.solicitacao_id = s.id
            ))
@@ -356,7 +355,7 @@ export async function GET(request: Request) {
              WHERE sd.solicitacao_id = s.id AND sd.comunidade_id = s.comunidade_id
                AND sd.usuario_id = ?
            )
-           OR (? = 1 AND NOT EXISTS (
+           OR (? = 1 ${canReadPastoral(access.context) ? "" : "AND s.tipo <> 'ACONSELHAMENTO' AND s.visibilidade <> 'PASTORAL'"} AND NOT EXISTS (
              SELECT 1 FROM solicitacao_destinatarios legacy
              WHERE legacy.solicitacao_id = s.id
            ))
@@ -430,9 +429,7 @@ export async function POST(request: Request) {
     );
   }
   const db = getD1();
-  const canBroadcast = access.context.permissions.some((permission) =>
-    ["pastoral.panel.view", "community.settings.manage", "platform.admin.view", "community.admin.view", "requests.manage"].includes(permission),
-  );
+  const canBroadcast = canManageRequests(access.context);
   const resolved = hasExplicitAudience
     ? await resolveAudience({
         db,
@@ -486,6 +483,7 @@ export async function POST(request: Request) {
       db,
       access.context.comunidadeId,
       repositoryId,
+      visibilidade === "PASTORAL",
     );
     for (const recipient of careRecipients) resolved.userIds.add(recipient);
   }
@@ -574,9 +572,7 @@ export async function PATCH(request: Request) {
     }
     return confirmAnsweredPrayer(access, body);
   }
-  const canManage = access.context.permissions.some((permission) =>
-    ["pastoral.panel.view", "community.settings.manage", "platform.admin.view", "community.admin.view", "requests.manage"].includes(permission),
-  );
+  const canManage = canManageRequests(access.context);
   if (!canManage || access.context.communityAccess === "FEED_ONLY") {
     return Response.json({ error: "Ação não permitida." }, { status: 403 });
   }
@@ -597,10 +593,10 @@ export async function PATCH(request: Request) {
              WHERE sd.solicitacao_id = s.id AND sd.comunidade_id = s.comunidade_id
                AND sd.usuario_id = ?
            )
-           OR NOT EXISTS (
+           OR (1 = 1 ${canReadPastoral(access.context) ? "" : "AND s.tipo <> 'ACONSELHAMENTO' AND s.visibilidade <> 'PASTORAL'"} AND NOT EXISTS (
              SELECT 1 FROM solicitacao_destinatarios legacy
              WHERE legacy.solicitacao_id = s.id
-           )
+           ))
          )`,
     )
     .bind(id, access.context.comunidadeId, access.user.id, access.user.id)
@@ -833,14 +829,18 @@ async function resolveLegacyAudience({
     ? ["PASTOR", "ADMIN_COMUNIDADE"]
     : ["LIDER", "PASTOR", "ADMIN_COMUNIDADE"];
   const placeholders = roles.map(() => "?").join(", ");
+  // Com hierarquia, "pastoral" vai só para quem lê assuntos pastorais, e
+  // "gestores" para quem atende pedidos. Sem ela, valem os papéis de sempre.
+  const hierarchy = await getCommunityHierarchy(communityId, db);
+  const holders = accessHolderSql(hierarchy?.levels, visibility === "PASTORAL" ? "pas" : "ped", `uc.papel IN (${placeholders})`);
   const managers = await db
     .prepare(
       `SELECT u.id FROM usuario_comunidades uc
        JOIN usuarios u ON u.id = uc.usuario_id
        WHERE uc.comunidade_id = ? AND uc.status = 'ATIVO' AND u.ativo = 1
-         AND uc.papel IN (${placeholders})`,
+         AND ${holders}`,
     )
-    .bind(communityId, ...roles)
+    .bind(communityId, ...(hierarchy ? [] : roles))
     .all<{ id: number }>();
   for (const manager of managers.results) userIds.add(Number(manager.id));
   return { userIds } as const;
@@ -850,7 +850,13 @@ async function resolveRepositoryRecipients(
   db: ReturnType<typeof getD1>,
   communityId: number,
   repositoryId: number,
+  pastoral: boolean,
 ) {
+  const hierarchy = await getCommunityHierarchy(communityId, db);
+  const holders = accessHolderSql(hierarchy?.levels, pastoral ? "pas" : "ped", `uc.papel IN ('PASTOR', 'ADMIN_COMUNIDADE')`);
+  // Um pedido só para os pastores não segue para o responsável do ministério.
+  const ministryAndGrants = hierarchy && pastoral ? "" : `OR m.responsavel_usuario_id = u.id
+       OR instr(',' || COALESCE(oc.permissoes, '') || ',', ',requests.manage,') > 0`;
   const recipients = await db.prepare(
     `SELECT DISTINCT u.id
      FROM usuarios u
@@ -861,9 +867,8 @@ async function resolveRepositoryRecipients(
      LEFT JOIN ministerios_comunidade m ON m.id = r.ministerio_id
        AND m.comunidade_id = r.comunidade_id
      WHERE u.ativo = 1 AND (
-       uc.papel IN ('PASTOR', 'ADMIN_COMUNIDADE')
-       OR m.responsavel_usuario_id = u.id
-       OR instr(',' || COALESCE(oc.permissoes, '') || ',', ',requests.manage,') > 0
+       ${holders}
+       ${ministryAndGrants}
      )`,
   ).bind(communityId, repositoryId).all<{ id: number }>();
   return recipients.results.map((recipient) => Number(recipient.id));

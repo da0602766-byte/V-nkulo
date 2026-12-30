@@ -5,6 +5,8 @@ import { scheduleWebPushDelivery } from './push-delivery-queue';
 import type { ModuleAccess } from './mobile-modules';
 import type { MobileModule, ModulePayload } from './mobile-module-contract';
 import { OWN_CHECKLIST } from './mobile-module-snapshot';
+import { accessHolderSql } from './community-hierarchy.mjs';
+import { getCommunityHierarchy } from './community-hierarchy-storage';
 
 export async function commitModuleOperation(module: MobileModule, access: ModuleAccess, operation: string, p: ModulePayload) {
   const db=getD1(), c=access.context.comunidadeId, u=access.user.id, hash=await privateHash('mobile-module-payload',JSON.stringify({module,p}));
@@ -15,6 +17,8 @@ export async function commitModuleOperation(module: MobileModule, access: Module
   const sql=(s:string,...args:(string|number|null)[])=>db.prepare(s).bind(...args);
   const statements=[sql(`INSERT OR IGNORE INTO mobile_module_receipts(usuario_id,comunidade_id,operation_id,payload_hash,module,result) VALUES(?,?,?,?,?,'PENDING')`,...key,module)];
   let resultExpression='CAST(last_insert_rowid() AS TEXT)', resultArgs:(string|number)[]=[];
+  const hierarchy=module==='requests'?await getCommunityHierarchy(c,db):null;
+  const holds=(access:string,legacy:string)=>accessHolderSql(hierarchy?.levels,access,legacy);
   if(module==='requests') {
     statements.push(sql(`INSERT INTO solicitacoes_comunidade(comunidade_id,solicitante_id,tipo,titulo,descricao,visibilidade,contato_autorizado)
       SELECT ?,?,?,?,?,?,0 WHERE ${pending}`,c,u,p.tipo,p.titulo,p.descricao,p.visibilidade,...key));
@@ -63,9 +67,9 @@ export async function commitModuleOperation(module: MobileModule, access: Module
     statements.push(sql(`INSERT OR IGNORE INTO solicitacao_destinatarios(solicitacao_id,comunidade_id,usuario_id)
       SELECT receipt.result_id,?,users.id FROM (${confirmed}) receipt JOIN usuarios users
       JOIN usuario_comunidades uc ON uc.usuario_id=users.id AND uc.comunidade_id=? AND uc.status='ATIVO'
-      WHERE users.ativo=1 AND (users.id=? OR (?='PASTORAL' AND uc.papel IN ('PASTOR','ADMIN_COMUNIDADE'))
-      OR (?='GESTORES' AND uc.papel IN ('LIDER','PASTOR','ADMIN_COMUNIDADE'))
-      OR (? IN ('ORACAO','VISITA') AND (uc.papel IN ('PASTOR','ADMIN_COMUNIDADE') OR EXISTS(
+      WHERE users.ativo=1 AND (users.id=? OR (?='PASTORAL' AND ${holds("pas", "uc.papel IN ('PASTOR','ADMIN_COMUNIDADE')")})
+      OR (?='GESTORES' AND ${holds("ped", "uc.papel IN ('LIDER','PASTOR','ADMIN_COMUNIDADE')")})
+      OR (? IN ('ORACAO','VISITA') ${hierarchy && p.visibilidade === "PASTORAL" ? "AND 0" : ""} AND (${holds("ped", "uc.papel IN ('PASTOR','ADMIN_COMUNIDADE')")} OR EXISTS(
         SELECT 1 FROM solicitacao_repositorios r JOIN ministerios_comunidade m ON m.id=r.ministerio_id AND m.comunidade_id=r.comunidade_id
         WHERE r.comunidade_id=? AND r.tipo=? AND m.responsavel_usuario_id=users.id) OR EXISTS(
         SELECT 1 FROM oficiais_comunidade oc WHERE oc.usuario_comunidade_id=uc.id AND instr(','||COALESCE(oc.permissoes,'')||',',',requests.manage,')>0))))`,

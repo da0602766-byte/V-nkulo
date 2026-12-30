@@ -1,7 +1,7 @@
 import { normalizeOfficialPermissions } from "./tenant-policy.mjs";
 import { normalizeBrazilianPhone } from "./brazilian-validation";
 
-const OFFICIAL_TITLES = [
+export const OFFICIAL_TITLES = [
   "ASPIRANTE",
   "LÍDER",
   "DIÁCONO",
@@ -13,6 +13,8 @@ const OFFICIAL_TITLES = [
   "MISSIONÁRIA",
   "PASTOR",
   "PASTORA",
+  "BISPO",
+  "BISPA",
   "SECRETÁRIO",
   "SECRETÁRIA",
   "COORDENADOR DE MINISTÉRIO",

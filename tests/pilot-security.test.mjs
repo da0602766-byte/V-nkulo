@@ -208,7 +208,7 @@ test("Secretaria V4.7.2 mantém tenant, permissões e página compartilhada sem 
       ),
     ]);
   assert.match(schedules, /access\.context\.comunidadeId/);
-  assert.match(schedules, /canManageMinistry/);
+  assert.match(schedules, /canScheduleMinistry/);
   assert.match(schedules, /notifyUser/);
   assert.match(shareAction, /GERAR_LINK_COMPARTILHAVEL/);
   assert.match(shareAction, /status !== "PUBLICADA"/);

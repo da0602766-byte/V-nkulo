@@ -12,6 +12,15 @@ import {
 } from "./tenant-policy.mjs";
 import { getSessionUser } from "./local-auth";
 import { getSubscription, filterPlanPermissions } from './commerce';
+import { getCommunityHierarchy } from "./community-hierarchy-storage";
+import {
+  HIERARCHY_ACCESS,
+  HIERARCHY_KEYS,
+  accessForLevel,
+  applyHierarchyPermissions,
+  hierarchyLevel,
+  parseAccessExceptions,
+} from "./community-hierarchy.mjs";
 import {
   getTemporaryAccessByToken,
   TEMPORARY_ACCESS_COOKIE,
@@ -39,6 +48,7 @@ export type TenantMembership = {
   oficial: boolean;
   tituloOficial: string;
   customPermissions: string[];
+  accessExceptions: string[];
   isCommunityOwner: boolean;
   communityAccess: "OWNER" | "MEMBER" | "FEED_ONLY";
 };
@@ -52,6 +62,8 @@ export type TenantContext = {
   papel: string;
   permissions: string[];
   visitorPersonalAccess?: boolean;
+  /** Só existe quando a assinante definiu a hierarquia desta comunidade. */
+  hierarchy?: { level: number; access: string[] } | null;
   modules: CommunityModuleKey[];
   isSuperadmin: boolean;
   isOwner: boolean;
@@ -157,6 +169,9 @@ export async function listTenantMemberships(
     customPermissions: Boolean(row.oficial)
       ? normalizeOfficialPermissions(row.permissoes)
       : [],
+    accessExceptions: Boolean(row.oficial)
+      ? parseAccessExceptions(row.permissoes)
+      : [],
     isCommunityOwner:
       Number(row.proprietario_usuario_id) === Number(user.id),
     communityAccess: user.system_owner ? "OWNER" : "MEMBER",
@@ -194,7 +209,7 @@ export async function getActiveTenantContext(
   // Não reutilize o resultado entre requisições: mudanças de acesso são imediatas.
   const fullAccess = membership.communityAccess !== "FEED_ONLY";
   const [diaconiaPermissions, networkPermissions, parkingAssignment, parkingLeaderPermissions,
-    subscription, configuredModules, visitorSharing] = await Promise.all([
+    subscription, configuredModules, visitorSharing, storedHierarchy] = await Promise.all([
     fullAccess ? getDiaconiaPermissions(user.id, membership.comunidadeId) : Promise.resolve([]),
     fullAccess ? getNetworkPermissions(user.id, membership.comunidadeId) : Promise.resolve([]),
     fullAccess ? getActiveParkingAssignment(user.id, membership.comunidadeId) : Promise.resolve(null),
@@ -202,7 +217,24 @@ export async function getActiveTenantContext(
     getSubscription(membership.comunidadeId),
     getCommunityModules(membership.comunidadeId),
     fullAccess ? visitorShareRole(membership.comunidadeId, user.id) : Promise.resolve(null),
+    fullAccess ? getCommunityHierarchy(membership.comunidadeId) : Promise.resolve(null),
   ]);
+  // A hierarquia da assinante substitui a parte do papel que ela governa, antes
+  // de qualquer extensão. Sem hierarquia salva nada muda. Quem administra
+  // mantém o que já podia; só a assinante e a plataforma leem o que é pastoral.
+  let hierarchy: { level: number; access: string[] } | null = null;
+  if (storedHierarchy) {
+    const level = hierarchyLevel(membership.tituloOficial, papel);
+    const everything = isCommunityOwner || Boolean(user.system_owner);
+    const administrator = papel === "ADMIN_COMUNIDADE";
+    const access = everything
+      ? [...HIERARCHY_KEYS]
+      : administrator
+        ? HIERARCHY_KEYS.filter((key) => key !== "pas" || membership.accessExceptions.includes("pas"))
+        : accessForLevel(storedHierarchy.levels, level, membership.accessExceptions);
+    if (!everything && !administrator) permissions = applyHierarchyPermissions(permissions, access);
+    hierarchy = { level, access };
+  }
   if (membership.communityAccess !== "FEED_ONLY") {
     for (const permission of visitorSharePermissions(visitorSharing)) {
       if (!permissions.includes(permission)) permissions.push(permission);
@@ -306,6 +338,12 @@ export async function getActiveTenantContext(
     permissions.push("pastoral.panel.view");
   }
   if (fullAccess && permissions.includes("dashboard.view")) permissions.push("reports.view");
+  // Registrar no Fio deixou de depender do painel da liderança: liberar o
+  // registro para um nível não pode abrir o painel junto.
+  permissions = permissions.filter((permission) => permission !== "fio.register");
+  if (fullAccess && (hierarchy ? hierarchy.access.includes("fio") : permissions.includes("leadership.panel.view"))) {
+    permissions.push("fio.register");
+  }
   if (user.system_owner) {
     permissions.push("community.lifecycle.review");
   }
@@ -316,14 +354,32 @@ export async function getActiveTenantContext(
 
   // Opening an official's own workspace does not grant access to the existing
   // community/owner list. Keep this capability before the Drive list ACL filter.
-  const visitorPersonalAccess = membership.oficial &&
-    membership.customPermissions.some(p => ['visitors.view', 'visitors.create', 'visitors.edit'].includes(p) && permissions.includes(p));
-  if (membership.oficial && !isCommunityOwner && !user.system_owner && !['PASTOR','ADMIN_COMUNIDADE'].includes(papel)) {
+  const visitorPersonalAccess = (membership.oficial &&
+    membership.customPermissions.some(p => ['visitors.view', 'visitors.create', 'visitors.edit'].includes(p) && permissions.includes(p))) ||
+    Boolean(hierarchy?.access.includes('vis') && permissions.includes('visitors.create'));
+  if (hierarchy && !isCommunityOwner && !user.system_owner && papel !== 'ADMIN_COMUNIDADE') {
+    // Cadastrar visitantes abre só a lista da própria pessoa. A lista da
+    // comunidade exige o acesso de acompanhamento ou o compartilhamento.
+    const shared = new Set(visitorSharePermissions(visitorSharing));
+    const follows = hierarchy.access.includes('aco');
+    const manager = follows && papel === 'PASTOR';
+    permissions = permissions.filter(p => !/^(visitors\.|visitor\.categories\.|followups\.)/.test(p) || manager || shared.has(p) ||
+      (follows && ['visitors.view', 'followups.view', 'followups.manage'].includes(p)) ||
+      (p === 'visitor.categories.manage' && visitorSharing === 'EDIT'));
+  } else if (membership.oficial && !isCommunityOwner && !user.system_owner && !['PASTOR','ADMIN_COMUNIDADE'].includes(papel)) {
     const shared = new Set(visitorSharePermissions(visitorSharing));
     // Editing contacts alone does not grant category administration. Preserve
     // that separate permission only while this list is explicitly shared EDIT.
     const manageCategories = visitorSharing === 'EDIT' && permissions.includes('visitor.categories.manage');
     permissions = permissions.filter(p => !/^(visitors\.|visitor\.categories\.|followups\.)/.test(p) || shared.has(p) || (p === 'visitor.categories.manage' && manageCategories));
+  }
+
+  if (hierarchy) {
+    const enabledModules = new Set<string>(modules);
+    hierarchy.access = hierarchy.access.filter((key) => {
+      const required = (HIERARCHY_ACCESS as Record<string, { module?: string }>)[key]?.module;
+      return !required || enabledModules.has(required);
+    });
   }
 
   const context: TenantContext = {
@@ -335,6 +391,7 @@ export async function getActiveTenantContext(
       papel,
       permissions,
       visitorPersonalAccess,
+      hierarchy,
       modules,
       isSuperadmin:
         Boolean(user.system_owner),

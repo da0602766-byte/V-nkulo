@@ -2,9 +2,18 @@ import { getRuntimeEnv } from '../../db/runtime-env';
 import type { TenantContext } from './tenant';
 
 export type VisitorShareRole = 'READ' | 'EDIT';
+/**
+ * Quem responde pela lista de visitantes da comunidade. Com a hierarquia, um
+ * pastor sem "Acompanhar pessoas" não pode reabrir a lista para si mesmo, nem
+ * levá-la para o próprio Google, pelo caminho do compartilhamento.
+ */
+export function isVisitorManager(context: TenantContext) {
+  if (context.temporaryAccess) return false;
+  return context.isOwner || context.isCommunityOwner || ['ADMIN_COMUNIDADE', 'SUPERADMIN'].includes(context.papel) ||
+    (context.papel === 'PASTOR' && (!context.hierarchy || context.hierarchy.access.includes('aco')));
+}
 export function canManageVisitorSharing(context: TenantContext) {
-  return !context.temporaryAccess && context.permissions.includes('visitors.view') &&
-    (context.isOwner || context.isCommunityOwner || ['PASTOR', 'ADMIN_COMUNIDADE'].includes(context.papel));
+  return context.permissions.includes('visitors.view') && isVisitorManager(context);
 }
 
 export async function visitorShareRole(communityId: number, userId: number): Promise<VisitorShareRole | null> {

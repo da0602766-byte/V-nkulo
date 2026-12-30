@@ -1,5 +1,7 @@
 import { getD1 } from "../../../../db";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { accessHolderSql } from "../../../lib/community-hierarchy.mjs";
+import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
 import { notifyUser } from "../../../lib/pilot-notifications";
 import { hasCalendarConflict } from "../../../lib/calendar-conflict";
 
@@ -253,10 +255,11 @@ export async function POST(request: Request) {
     .first<{ id: number }>();
 
   if (criado?.id && approvalStatus === "PENDENTE") {
+    const hierarchy = await getCommunityHierarchy(comunidadeId, db);
     const managers = await db.prepare(
       `SELECT DISTINCT u.id FROM usuarios u JOIN usuario_comunidades uc ON uc.usuario_id = u.id
        WHERE uc.comunidade_id = ? AND uc.status = 'ATIVO' AND u.ativo = 1
-         AND uc.papel IN ('PASTOR','ADMIN_COMUNIDADE','SUPERADMIN')`,
+         AND ${accessHolderSql(hierarchy?.levels, "eve", "uc.papel IN ('PASTOR','ADMIN_COMUNIDADE','SUPERADMIN')")}`,
     ).bind(comunidadeId).all<{ id: number }>();
     await Promise.all(managers.results.filter((item) => item.id !== userId).map((item) => notifyUser(db, {
       userId: item.id, title: "Compromisso aguardando aprovação", message: `${access.user.nome} solicitou publicação de “${titulo}” na agenda.`, entityId: criado.id,

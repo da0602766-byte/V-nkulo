@@ -1,4 +1,6 @@
 import { createSystemNotification } from "./system-notifications";
+import { accessHolderSql } from "./community-hierarchy.mjs";
+import { getCommunityHierarchy } from "./community-hierarchy-storage";
 
 type Database = Parameters<typeof createSystemNotification>[0];
 
@@ -36,6 +38,7 @@ export async function notifyCommunityManagers(
     createdBy: string;
   },
 ) {
+  const hierarchy = await getCommunityHierarchy(input.communityId, db);
   const recipients = await db
     .prepare(
       `SELECT DISTINCT u.id
@@ -51,7 +54,7 @@ export async function notifyCommunityManagers(
             WHERE uc.usuario_id = u.id
               AND uc.comunidade_id = c.id
               AND uc.status = 'ATIVO'
-              AND uc.papel IN ('PASTOR', 'ADMIN_COMUNIDADE', 'SUPERADMIN')
+              AND ${accessHolderSql(hierarchy?.levels, "ent", "uc.papel IN ('PASTOR', 'ADMIN_COMUNIDADE', 'SUPERADMIN')")}
           )
         )`,
     )

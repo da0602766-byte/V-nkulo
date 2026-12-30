@@ -3,6 +3,7 @@ import { getD1 } from "../../../db";
 import { getRuntimeEnv } from "../../../db/runtime-env";
 import { deleteDriveFile, getDriveAccessToken, readStorageReference } from "../../lib/google-integration";
 import { DEFAULT_COMMUNITY_THEME } from "../../lib/community-theme";
+import { parseHierarchyLevels } from "../../lib/community-hierarchy.mjs";
 import { getSessionUser, isSystemOwnerAccount } from "../../lib/local-auth";
 import { createSystemNotification } from "../../lib/system-notifications";
 import {
@@ -551,6 +552,7 @@ export async function PATCH(request: Request) {
       { status: 400 },
     );
   }
+  const hierarchy = parseHierarchyLevels(currentSheet.hierarchy);
   const baseSlug = slugify(nome) || "comunidade";
   let slug = baseSlug;
   for (let suffix = 2; suffix < 1000; suffix += 1) {
@@ -605,6 +607,15 @@ export async function PATCH(request: Request) {
          FROM comunidades WHERE slug = ?`,
       )
       .bind(JSON.stringify(modules), String(access.user.id), slug),
+    ...(hierarchy
+      ? [db
+          .prepare(
+            `INSERT OR IGNORE INTO configuracoes (chave, valor, atualizado_por, atualizado_em)
+             SELECT 'community_hierarchy:' || id, ?, ?, CURRENT_TIMESTAMP
+             FROM comunidades WHERE slug = ?`,
+          )
+          .bind(JSON.stringify({ version: 1, levels: hierarchy }), String(current.solicitante_id), slug)]
+      : []),
     db
       .prepare(
         `INSERT OR IGNORE INTO solicitacao_repositorios

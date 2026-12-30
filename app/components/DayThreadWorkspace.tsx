@@ -99,7 +99,7 @@ export default function DayThreadWorkspace({
   const [novoDetalhe, setNovoDetalhe] = useState("");
   const [novaCamada, setNovaCamada] = useState<ItemFio["camada"]>("PESSOAS");
   const [novaVisibilidade, setNovaVisibilidade] = useState("LIDERANCA");
-  const podeRegistrar = permissions.includes("leadership.panel.view");
+  const podeRegistrar = permissions.includes("fio.register");
   const podeRegistrarPastoral =
     permissions.includes("pastoral.panel.view") ||
     permissions.includes("community.admin.view");

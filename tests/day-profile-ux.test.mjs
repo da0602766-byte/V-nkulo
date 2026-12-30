@@ -24,7 +24,7 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 async function reply(request,data,status=200){request.resolve(Response.json(data,{status}));await settle()}
 const resumo={registros:1,visitantes:0,pedidos:0,escalas:{total:0,confirmadas:0},visitantesPorCategoria:[]};
 const item=(id,titulo)=>({id,titulo,camada:'PESSOAS',ocorreEm:'2026-01-01T12:00:00',origem:'Manual',detalhe:'',manual:true});
-const day=()=>{const f=harness('DayThreadWorkspace.tsx',{permissions:['leadership.panel.view']});f.render();f.flush();return f};
+const day=()=>{const f=harness('DayThreadWorkspace.tsx',{permissions:['leadership.panel.view','fio.register']});f.render();f.flush();return f};
 const accountData={account:{nome:'Pessoa de teste',email:'teste@example.invalid',fotoPerfil:'',dataNascimento:'',biografia:'Rascunho'},fields:[{id:'telefone',label:'Telefone',type:'tel',value:'',private:true},{id:'cidade',label:'Cidade',type:'text',value:'',private:false}]};
 const account=()=>{const f=harness('AccountProfileWorkspace.tsx');f.render();f.flush();return f};
 

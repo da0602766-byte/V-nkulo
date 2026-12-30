@@ -3,6 +3,9 @@ import { ensureRequestRepositorySuggestions, normalizeWhatsappNumber } from "../
 import { notifyUser } from "../../../../lib/pilot-notifications";
 import { recordTenantAudit } from "../../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../../lib/tenant";
+import { accessHolderSql } from "../../../../lib/community-hierarchy.mjs";
+import { getCommunityHierarchy } from "../../../../lib/community-hierarchy-storage";
+import { canManageRequests, canReadPastoral } from "../../../../lib/request-access";
 
 const REPOSITORY_TYPES = new Set(["ORACAO", "VISITA"]);
 const PRAYER_STATUSES = new Set(["ABERTO", "EM_ORACAO", "EM_ACOMPANHAMENTO", "AGUARDANDO_RETORNO", "FINALIZADO", "ORACAO_ATENDIDA"]);
@@ -83,11 +86,18 @@ const REPO_CATEGORY_SQL: Record<string, string> = {
   CONCLUIDOS: "ri.finalizado_em IS NOT NULL",
 };
 
+// Quem atende sem ler assuntos pastorais não alcança, pela fila nem pelo número
+// do item, um pedido que a pessoa mandou só para os pastores.
+const PASTORAL_GUARD_SQL = `AND ((s.tipo <> 'ACONSELHAMENTO' AND s.visibilidade <> 'PASTORAL') OR s.solicitante_id = ?
+    OR EXISTS (SELECT 1 FROM solicitacao_destinatarios pg WHERE pg.solicitacao_id = s.id AND pg.comunidade_id = s.comunidade_id AND pg.usuario_id = ?))`;
+const pastoralGuard = (readPastoral: boolean) => (readPastoral ? "" : PASTORAL_GUARD_SQL);
+const pastoralBinds = (readPastoral: boolean, userId: number) => (readPastoral ? [] : [userId, userId]);
+
 async function loadRepositoryItemsPage(db: ReturnType<typeof getD1>, input: {
-  communityId: number; userId: number; canManageRepositories: boolean;
+  communityId: number; userId: number; canManageRepositories: boolean; readPastoral: boolean;
   cursor: RepositoryItemsCursor | null; pageSize: number; filters: OperationalFilters;
 }) {
-  const { communityId, userId, canManageRepositories, cursor, pageSize, filters } = input;
+  const { communityId, userId, canManageRepositories, readPastoral, cursor, pageSize, filters } = input;
   const searchTerm = `%${filters.search.replaceAll("%", "").replaceAll("_", "")}%`;
   const result = await db.prepare(
     `SELECT ri.id, ri.repositorio_id, ri.status AS item_status,
@@ -117,6 +127,7 @@ async function loadRepositoryItemsPage(db: ReturnType<typeof getD1>, input: {
      LEFT JOIN oficiais_comunidade oc ON oc.usuario_comunidade_id = ucResponsavel.id
      LEFT JOIN ministerios_comunidade m ON m.id = r.ministerio_id AND m.comunidade_id = r.comunidade_id
      WHERE ri.comunidade_id = ? AND r.status = 'ATIVO' AND (? = 1 OR m.responsavel_usuario_id = ?)
+       ${pastoralGuard(readPastoral)}
        AND (${REPO_CATEGORY_SQL[filters.category]})
        AND (? = '' OR u.nome LIKE ? OR s.titulo LIKE ? OR s.descricao LIKE ?
          OR COALESCE(responsavel.nome, '') LIKE ? OR COALESCE(ri.mensagem_atendimento, '') LIKE ?
@@ -128,7 +139,7 @@ async function loadRepositoryItemsPage(db: ReturnType<typeof getD1>, input: {
        AND (? = 0 OR ${REPO_ITEM_GROUP_SQL} > ? OR (${REPO_ITEM_GROUP_SQL} = ? AND ri.id < ?))
      ORDER BY ${REPO_ITEM_GROUP_SQL}, ri.id DESC LIMIT ?`,
   ).bind(
-    communityId, canManageRepositories ? 1 : 0, userId,
+    communityId, canManageRepositories ? 1 : 0, userId, ...pastoralBinds(readPastoral, userId),
     filters.search, searchTerm, searchTerm, searchTerm, searchTerm, searchTerm, searchTerm,
     filters.status, filters.status,
     filters.responsavelId, filters.responsavelId,
@@ -181,7 +192,7 @@ async function loadRepositoryItemsPage(db: ReturnType<typeof getD1>, input: {
 // e, como a lista de pessoas já faz, essas contagens ficam sempre totais,
 // sem levar em conta a busca ou a aba selecionada no momento.
 async function loadRepositoryItemsMetrics(db: ReturnType<typeof getD1>, input: {
-  communityId: number; userId: number; canManageRepositories: boolean;
+  communityId: number; userId: number; canManageRepositories: boolean; readPastoral: boolean;
 }) {
   const row = await db.prepare(
     `SELECT
@@ -198,9 +209,11 @@ async function loadRepositoryItemsMetrics(db: ReturnType<typeof getD1>, input: {
       COALESCE(SUM(CASE WHEN ri.finalizado_em IS NOT NULL THEN 1 ELSE 0 END), 0) AS concluidos
      FROM solicitacao_repositorio_itens ri
      JOIN solicitacao_repositorios r ON r.id = ri.repositorio_id AND r.comunidade_id = ri.comunidade_id
+     JOIN solicitacoes_comunidade s ON s.id = ri.solicitacao_id AND s.comunidade_id = ri.comunidade_id
      LEFT JOIN ministerios_comunidade m ON m.id = r.ministerio_id AND m.comunidade_id = r.comunidade_id
-     WHERE ri.comunidade_id = ? AND r.status = 'ATIVO' AND (? = 1 OR m.responsavel_usuario_id = ?)`,
-  ).bind(input.communityId, input.canManageRepositories ? 1 : 0, input.userId)
+     WHERE ri.comunidade_id = ? AND r.status = 'ATIVO' AND (? = 1 OR m.responsavel_usuario_id = ?)
+       ${pastoralGuard(input.readPastoral)}`,
+  ).bind(input.communityId, input.canManageRepositories ? 1 : 0, input.userId, ...pastoralBinds(input.readPastoral, input.userId))
     .first<{
       aberto: number; urgente: number; visitas: number; hoje: number; total: number;
       oracao_total: number; visita_total: number; em_acompanhamento: number;
@@ -223,7 +236,9 @@ export async function GET(request: Request) {
   const db = getD1();
   const communityId = access.context.comunidadeId;
   const userId = access.user.id;
-  const canManageRepositories = hasGlobalRepositoryAccess(access.context.permissions);
+  const canManageRepositories = canManageRequests(access.context);
+  const readPastoral = canReadPastoral(access.context);
+  const hierarchy = await getCommunityHierarchy(communityId, db);
   const canConfigureWhatsapp = access.context.papel === "PASTOR";
 
   const address = new URL(request.url);
@@ -241,7 +256,7 @@ export async function GET(request: Request) {
   // então este caminho fica bem mais leve.
   if (address.searchParams.has("cursor") || hasActiveFilters(filters) || address.searchParams.get("operacional") === "1") {
     const itemsCursor = decodeItemsCursor(address.searchParams.get("cursor"));
-    const page = await loadRepositoryItemsPage(db, { communityId, userId, canManageRepositories, cursor: itemsCursor, pageSize: itemsPageSize, filters });
+    const page = await loadRepositoryItemsPage(db, { communityId, userId, canManageRepositories, readPastoral, cursor: itemsCursor, pageSize: itemsPageSize, filters });
     return Response.json(page, { headers: { "Cache-Control": "no-store" } });
   }
 
@@ -258,8 +273,8 @@ export async function GET(request: Request) {
        WHERE r.comunidade_id = ? AND (? = 1 OR (r.status = 'ATIVO' AND m.responsavel_usuario_id = ?))
        ORDER BY CASE r.status WHEN 'SUGERIDO' THEN 0 ELSE 1 END, r.tipo`,
     ).bind(userId, communityId, canManageRepositories ? 1 : 0, userId).all<Record<string, unknown>>(),
-    loadRepositoryItemsPage(db, { communityId, userId, canManageRepositories, cursor: null, pageSize: itemsPageSize, filters }),
-    loadRepositoryItemsMetrics(db, { communityId, userId, canManageRepositories }),
+    loadRepositoryItemsPage(db, { communityId, userId, canManageRepositories, readPastoral, cursor: null, pageSize: itemsPageSize, filters }),
+    loadRepositoryItemsMetrics(db, { communityId, userId, canManageRepositories, readPastoral }),
     canManageRepositories
       ? db.prepare("SELECT id, nome FROM ministerios_comunidade WHERE comunidade_id = ? AND status = 'ATIVO' ORDER BY nome ASC LIMIT 100")
           .bind(communityId).all<Record<string, unknown>>()
@@ -281,7 +296,7 @@ export async function GET(request: Request) {
        LEFT JOIN oficiais_comunidade oc ON oc.usuario_comunidade_id = uc.id
        LEFT JOIN ministerios_comunidade m ON m.comunidade_id = uc.comunidade_id
          AND m.status = 'ATIVO' AND m.responsavel_usuario_id = u.id
-       WHERE u.ativo = 1 AND (uc.papel IN ('PASTOR', 'ADMIN_COMUNIDADE') OR m.id IS NOT NULL
+       WHERE u.ativo = 1 AND (${accessHolderSql(hierarchy?.levels, "ped", "uc.papel IN ('PASTOR', 'ADMIN_COMUNIDADE')")} OR m.id IS NOT NULL
          OR instr(',' || COALESCE(oc.permissoes, '') || ',', ',requests.manage,') > 0)
        ORDER BY u.nome ASC LIMIT 150`,
     ).bind(communityId).all<Record<string, unknown>>(),
@@ -324,7 +339,8 @@ export async function PATCH(request: Request) {
   const db = getD1();
   const communityId = access.context.comunidadeId;
   const userId = access.user.id;
-  const globalAccess = hasGlobalRepositoryAccess(access.context.permissions);
+  const globalAccess = canManageRequests(access.context);
+  const readPastoral = canReadPastoral(access.context);
 
   if (action === "TOGGLE_WHATSAPP") {
     if (access.context.papel !== "PASTOR") return Response.json({ error: "Somente pastores podem disponibilizar esse contato." }, { status: 403 });
@@ -372,7 +388,7 @@ export async function PATCH(request: Request) {
       `SELECT id, tipo, solicitante_id, titulo FROM solicitacoes_comunidade WHERE id = ? AND comunidade_id = ? AND (
        solicitante_id = ? OR EXISTS (SELECT 1 FROM solicitacao_destinatarios sd WHERE sd.solicitacao_id = solicitacoes_comunidade.id
        AND sd.comunidade_id = solicitacoes_comunidade.comunidade_id AND sd.usuario_id = ?)
-       OR (? = 1 AND NOT EXISTS (SELECT 1 FROM solicitacao_destinatarios legacy WHERE legacy.solicitacao_id = solicitacoes_comunidade.id))) LIMIT 1`,
+       OR (? = 1 ${readPastoral ? "" : "AND tipo <> 'ACONSELHAMENTO' AND visibilidade <> 'PASTORAL'"} AND NOT EXISTS (SELECT 1 FROM solicitacao_destinatarios legacy WHERE legacy.solicitacao_id = solicitacoes_comunidade.id))) LIMIT 1`,
     ).bind(requestId, communityId, userId, userId, globalAccess ? 1 : 0).first<{ id: number; tipo: string; solicitante_id: number; titulo: string }>();
     if (!requestItem || requestItem.tipo !== repository.tipo) return Response.json({ error: "A solicitação não corresponde a este repositório." }, { status: 400 });
     await db.prepare("INSERT OR IGNORE INTO solicitacao_repositorio_itens (repositorio_id, comunidade_id, solicitacao_id, encaminhado_por) VALUES (?, ?, ?, ?)")
@@ -389,7 +405,7 @@ export async function PATCH(request: Request) {
   if (["ASSUMIR_ITEM", "TRANSFERIR_ITEM", "ADICIONAR_PARTICIPANTE"].includes(action)) {
     const itemId = positiveInteger(body.itemId);
     if (!itemId) return Response.json({ error: "Pedido inválido." }, { status: 400 });
-    const item = await getItemForAction(db, itemId, communityId);
+    const item = await getItemForAction(db, itemId, communityId, { userId, readPastoral });
     if (!item) return Response.json({ error: "Pedido não encontrado." }, { status: 404 });
     const repository = await getAuthorizedRepository(db, { repositoryId: item.repositorio_id, communityId, userId, globalAccess });
     if (!repository) return Response.json({ error: "Pedido fora do seu escopo de atendimento." }, { status: 403 });
@@ -406,7 +422,7 @@ export async function PATCH(request: Request) {
       return Response.json({ ok: true });
     }
     const targetUserId = positiveInteger(body.userId);
-    if (!targetUserId || !(await isAuthorizedAssignee(db, communityId, targetUserId))) return Response.json({ error: "Pessoa não autorizada para atender pedidos nesta comunidade." }, { status: 403 });
+    if (!targetUserId || !(await isAuthorizedAssignee(db, communityId, targetUserId, Boolean(item.pastoral)))) return Response.json({ error: "Pessoa não autorizada para atender pedidos nesta comunidade." }, { status: 403 });
     if (!globalAccess && Number(item.responsavel_usuario_id) !== userId) return Response.json({ error: "Somente o responsável atual pode compartilhar este atendimento." }, { status: 403 });
     const target = await db.prepare("SELECT nome FROM usuarios WHERE id = ? AND ativo = 1 LIMIT 1").bind(targetUserId).first<{ nome: string }>();
     if (!target) return Response.json({ error: "Pessoa não encontrada." }, { status: 404 });
@@ -429,7 +445,7 @@ export async function PATCH(request: Request) {
     const eventType = clean(body.tipo, 40).toUpperCase();
     const message = clean(body.mensagem, 2000);
     if (!itemId || !EVENT_TYPES.has(eventType) || message.length < 3) return Response.json({ error: "Informe uma anotação válida." }, { status: 400 });
-    const item = await getItemForAction(db, itemId, communityId);
+    const item = await getItemForAction(db, itemId, communityId, { userId, readPastoral });
     if (!item) return Response.json({ error: "Pedido não encontrado." }, { status: 404 });
     const repository = await getAuthorizedRepository(db, { repositoryId: item.repositorio_id, communityId, userId, globalAccess });
     if (!repository) return Response.json({ error: "Pedido fora do seu escopo de atendimento." }, { status: 403 });
@@ -439,7 +455,7 @@ export async function PATCH(request: Request) {
     if (eventType === "REGISTRO_VISITA") await db.prepare("UPDATE solicitacao_repositorio_itens SET resultado = ?, primeiro_contato_em = COALESCE(primeiro_contato_em, CURRENT_TIMESTAMP), atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND comunidade_id = ?").bind(message, itemId, communityId).run();
     if (visibleToMember) {
       await db.prepare("UPDATE solicitacao_repositorio_itens SET mensagem_atendimento = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND comunidade_id = ?").bind(message, itemId, communityId).run();
-      await notifyUser(db, { userId: item.solicitante_id, title: "Nova atualização no seu pedido", message, entityId: item.solicitacao_id, area: "SOLICITACOES", destination: "/painel?view=solicitacoes", createdBy: access.user.email });
+      await notifyUser(db, { userId: item.solicitante_id, title: "Nova atualização no seu pedido", message: "Abra o Vínkulo para ler com privacidade.", entityId: item.solicitacao_id, area: "SOLICITACOES", destination: "/painel?view=solicitacoes", createdBy: access.user.email });
     }
     await recordTenantAudit(db, access.context, userId, "PEDIDO_EVENTO_REGISTRADO", "SUCESSO", { itemId, tipo: eventType, visivelMembro: visibleToMember });
     return Response.json({ ok: true });
@@ -456,7 +472,7 @@ export async function PATCH(request: Request) {
     const scheduledVisit = normalizeDateTime(body.visitaAgendadaEm);
     const result = clean(body.resultado, 2000);
     if (!itemId || !["NORMAL", "URGENTE"].includes(priority) || nextFollowUp === undefined || scheduledVisit === undefined || (testimony && !["PERMITIR", "NAO_PERMITIR"].includes(testimonyPermission))) return Response.json({ error: "Atualização inválida." }, { status: 400 });
-    const item = await getItemForAction(db, itemId, communityId);
+    const item = await getItemForAction(db, itemId, communityId, { userId, readPastoral });
     if (!item) return Response.json({ error: "Item não encontrado." }, { status: 404 });
     const repository = await getAuthorizedRepository(db, { repositoryId: item.repositorio_id, communityId, userId, globalAccess });
     if (!repository) return Response.json({ error: "Repositório não autorizado." }, { status: 403 });
@@ -509,10 +525,6 @@ export async function PATCH(request: Request) {
   return Response.json({ error: "Ação inválida." }, { status: 400 });
 }
 
-function hasGlobalRepositoryAccess(permissions: string[]) {
-  return permissions.some((permission) => ["pastoral.panel.view", "community.settings.manage", "platform.admin.view", "community.admin.view", "requests.manage"].includes(permission));
-}
-
 async function getAuthorizedRepository(db: ReturnType<typeof getD1>, input: { repositoryId: number; communityId: number; userId: number; globalAccess: boolean }) {
   return db.prepare(
     `SELECT r.id, r.tipo, r.nome, r.ministerio_id FROM solicitacao_repositorios r
@@ -521,23 +533,26 @@ async function getAuthorizedRepository(db: ReturnType<typeof getD1>, input: { re
   ).bind(input.repositoryId, input.communityId, input.globalAccess ? 1 : 0, input.userId).first<{ id: number; tipo: string; nome: string; ministerio_id: number | null }>();
 }
 
-async function getItemForAction(db: ReturnType<typeof getD1>, itemId: number, communityId: number) {
+async function getItemForAction(db: ReturnType<typeof getD1>, itemId: number, communityId: number, reader: { userId: number; readPastoral: boolean }) {
   return db.prepare(
     `SELECT ri.id, ri.repositorio_id, ri.solicitacao_id, ri.responsavel_usuario_id, ri.status AS item_status,
-     s.solicitante_id, s.titulo, r.tipo FROM solicitacao_repositorio_itens ri
+     s.solicitante_id, s.titulo, r.tipo, (s.tipo = 'ACONSELHAMENTO' OR s.visibilidade = 'PASTORAL') AS pastoral FROM solicitacao_repositorio_itens ri
      JOIN solicitacao_repositorios r ON r.id = ri.repositorio_id AND r.comunidade_id = ri.comunidade_id
      JOIN solicitacoes_comunidade s ON s.id = ri.solicitacao_id AND s.comunidade_id = ri.comunidade_id
-     WHERE ri.id = ? AND ri.comunidade_id = ? LIMIT 1`,
-  ).bind(itemId, communityId).first<{ id: number; repositorio_id: number; solicitacao_id: number; responsavel_usuario_id: number | null; item_status: string; solicitante_id: number; titulo: string; tipo: string }>();
+     WHERE ri.id = ? AND ri.comunidade_id = ? ${pastoralGuard(reader.readPastoral)} LIMIT 1`,
+  ).bind(itemId, communityId, ...pastoralBinds(reader.readPastoral, reader.userId)).first<{ id: number; repositorio_id: number; solicitacao_id: number; responsavel_usuario_id: number | null; item_status: string; solicitante_id: number; titulo: string; tipo: string; pastoral: number }>();
 }
 
-async function isAuthorizedAssignee(db: ReturnType<typeof getD1>, communityId: number, userId: number) {
+async function isAuthorizedAssignee(db: ReturnType<typeof getD1>, communityId: number, userId: number, pastoral: boolean) {
+  const hierarchy = await getCommunityHierarchy(communityId, db);
+  // Transferir não pode levar um assunto pastoral a quem não lê assuntos pastorais.
+  const reads = pastoral ? accessHolderSql(hierarchy?.levels, "pas", "1 = 1") : "1 = 1";
   return Boolean(await db.prepare(
     `SELECT u.id FROM usuarios u JOIN usuario_comunidades uc ON uc.usuario_id = u.id
      AND uc.comunidade_id = ? AND uc.status = 'ATIVO'
      LEFT JOIN oficiais_comunidade oc ON oc.usuario_comunidade_id = uc.id
      LEFT JOIN ministerios_comunidade m ON m.comunidade_id = uc.comunidade_id AND m.status = 'ATIVO' AND m.responsavel_usuario_id = u.id
-     WHERE u.id = ? AND u.ativo = 1 AND (uc.papel IN ('PASTOR', 'ADMIN_COMUNIDADE') OR m.id IS NOT NULL
+     WHERE u.id = ? AND u.ativo = 1 AND ${reads} AND (${accessHolderSql(hierarchy?.levels, "ped", "uc.papel IN ('PASTOR', 'ADMIN_COMUNIDADE')")} OR m.id IS NOT NULL
      OR instr(',' || COALESCE(oc.permissoes, '') || ',', ',requests.manage,') > 0) LIMIT 1`,
   ).bind(communityId, userId).first<{ id: number }>());
 }

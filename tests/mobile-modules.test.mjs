@@ -7,6 +7,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import {createPilotD1,createPilotUser} from './helpers/sqlite-d1.mjs';
 import {cpfLoginRequest} from './helpers/cpf-login.mjs';
+import * as hierarchy from '../app/lib/community-hierarchy.mjs';
 
 async function fixture(t){
   const {database:db,d1}=await createPilotD1();t.after(()=>db.close());
@@ -16,7 +17,7 @@ async function fixture(t){
   const access={user:{id,email:'module@example.test',ativo:true},context:{comunidadeId:1,comunidadeNome:'Teste',communityAccess:'MEMBER',permissions}};
   const deps={'./visitor-drive-store':{visitorDriveConfig:async id=>db.prepare('SELECT * FROM visitante_drive WHERE comunidade_id=?').get(id)},'../../db':{getD1:()=>d1},'./local-auth':{getCurrentSessionTokenHash:async()=>'module-session'},
     './tenant':{requireTenantPermission:async p=>permissions.includes(p)?access:{error:new Response('',{status:403})}},
-    './push-delivery-queue':{scheduleWebPushDelivery(){}},
+    './push-delivery-queue':{scheduleWebPushDelivery(){}},'./community-hierarchy.mjs':hierarchy,'./community-hierarchy-storage':{getCommunityHierarchy:async()=>null},
     './access-security':{secureToken:()=>createHash('sha256').update(randomUUID()).digest('hex'),privateHash:async(p,v)=>createHash('sha256').update(p+v).digest('hex'),rateLimit:async()=>true}};
   for(const name of ['mobile-write','mobile-module-contract','mobile-module-storage','mobile-module-snapshot','mobile-module-operations','mobile-modules']){
     const exports={};const source=await readFile(new URL('../app/lib/'+name+'.ts',import.meta.url),'utf8');

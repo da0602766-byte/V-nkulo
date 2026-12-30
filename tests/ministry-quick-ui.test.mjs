@@ -10,7 +10,7 @@ test('o gestor completa a equipe e a terceira data recusada mantém só o restan
     dias_disponiveis:i===2?[]:['DOM','SEG','TER','QUA','QUI','SEX','SAB'],
     periodo_preferido:'FLEXIVEL',limite_escalas:5,escalas_ativas:[2,1,0,4][i]
   }));
-  const ministry={id:1,nome:'Louvor',categoria:'LOUVOR',voluntarios,categorias_visitantes:[],can_manage:1,
+  const ministry={id:1,nome:'Louvor',categoria:'LOUVOR',voluntarios,categorias_visitantes:[],can_manage:1,can_schedule:1,
     total_integrantes:4,confirmacoes_pendentes:0,fio_habilitado:1,fio_etapas:['Início']};
   const snapshot={...ministrySnapshot,ministerios:[ministry],equipes:[]};
   h.render();h.flush();

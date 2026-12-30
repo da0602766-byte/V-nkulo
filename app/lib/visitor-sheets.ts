@@ -3,6 +3,8 @@ import { getDriveAccessToken, getGoogleConnection } from "./google-integration";
 import { visitorExportRows, mapVisitorExportRows } from "./visitor-export";
 import { visitorCustomFields } from "./visitor-custom-fields";
 import { visitorDriveConfig } from './visitor-drive-store';
+import { accessHolderSql } from './community-hierarchy.mjs';
+import { getCommunityHierarchy } from './community-hierarchy-storage';
 
 export const VISITOR_SHEET_SCOPES = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive.metadata.readonly"];
 export type VisitorSheetConfig = { comunidade_id: number; usuario_id: number; spreadsheet_id: string; sheet_id: number; habilitada: number; versao: number; versao_sincronizada: number; linhas: number; sincronizado_em: string | null; ultimo_erro: string | null; lock_ate: number };
@@ -78,9 +80,12 @@ export async function syncVisitorSheet(db: ReturnType<typeof getD1>, communityId
     const config = await db.prepare("SELECT * FROM visitante_planilha WHERE comunidade_id = ?").bind(communityId).first<VisitorSheetConfig>();
     if (!config) return;
     // Revoked membership cannot keep exporting with a previously saved Google token.
+    // The same holds for a level that no longer reads the community's visitors.
+    const hierarchy = await getCommunityHierarchy(communityId, db);
     const operator = await db.prepare(`SELECT u.id FROM usuarios u JOIN usuario_comunidades uc ON uc.usuario_id = u.id JOIN comunidades c ON c.id = uc.comunidade_id
       WHERE u.id = ? AND u.ativo = 1 AND uc.comunidade_id = ? AND uc.status = 'ATIVO' AND c.status = 'ATIVA'
-      AND (uc.papel IN ('PASTOR','ADMIN_COMUNIDADE','SUPERADMIN') OR c.proprietario_usuario_id = u.id)`).bind(config.usuario_id, communityId).first();
+      AND (uc.papel IN ('PASTOR','ADMIN_COMUNIDADE','SUPERADMIN') OR c.proprietario_usuario_id = u.id)
+      AND ${accessHolderSql(hierarchy?.levels, "aco", "1 = 1")}`).bind(config.usuario_id, communityId).first();
     if (!operator) throw new Error("O responsável pela conexão perdeu o acesso de gestão. Um gestor deve reconectar a planilha.");
     const token = await visitorSheetToken(config.usuario_id);
     await assertSheetPrivate(token, config.spreadsheet_id);

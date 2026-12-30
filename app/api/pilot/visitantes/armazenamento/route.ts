@@ -1,5 +1,6 @@
 import { googleAuthorizationResponse } from '../../../../lib/google-authorization-response';
 import { changeVisitorSharing } from '../../../../lib/visitor-sharing-history';
+import { isVisitorManager } from '../../../../lib/visitor-sharing';
 import { requireTenantPermission } from '../../../../lib/tenant';
 import { getGoogleConnection, googleIntegrationAvailable } from '../../../../lib/google-integration';
 import { archiveCounts, validateVisitorArchive, MAX_VISITOR_ARCHIVE_BYTES } from '../../../../lib/visitor-drive-format';
@@ -9,8 +10,7 @@ import { driveAccess, newVisitorFolder, ownerToken, platformDB, readArchive, vis
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
 async function access() {
   const a=await requireTenantPermission('dashboard.view');if('error' in a)return a;
-  const manager=!a.context.temporaryAccess&&(a.context.isCommunityOwner||a.context.isOwner||['PASTOR','ADMIN_COMUNIDADE','SUPERADMIN'].includes(a.context.papel));
-  return {...a,manager};
+  return {...a,manager:isVisitorManager(a.context)};
 }
 export async function GET() {
   const a=await access();if('error' in a)return a.error;

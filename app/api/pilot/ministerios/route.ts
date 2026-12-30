@@ -1,5 +1,5 @@
 import { getD1 } from "../../../../db";
-import { hasGlobalMinistryManagement, ministryMemberRemovalCondition } from "../../../lib/ministry-access";
+import { hasGlobalMinistryManagement, hasGlobalScheduleManagement, ministryMemberRemovalCondition } from "../../../lib/ministry-access";
 import { parseMinistryPayload } from "../../../lib/ministry-validation";
 import { recordPromotionNotice } from "../../../lib/recepcao";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
@@ -16,6 +16,7 @@ export async function GET() {
   const systemOwner = access.user.system_owner === true;
   const globalManager =
     systemOwner || hasGlobalMinistryManagement(access.context);
+  const scheduleManager = globalManager || hasGlobalScheduleManagement(access.context);
   const [ministriesResult, volunteersResult, visitorCategoriesResult] = await Promise.all([
     db
       .prepare(
@@ -113,7 +114,7 @@ export async function GET() {
         access.user.id,
         access.context.comunidadeId,
         globalManager ? 1 : 0,
-        globalManager ? 1 : 0,
+        scheduleManager ? 1 : 0,
         access.user.id,
         access.user.id,
         access.user.id,
@@ -165,7 +166,7 @@ export async function GET() {
       .bind(
         access.user.id,
         access.context.comunidadeId,
-        globalManager ? 1 : 0,
+        scheduleManager ? 1 : 0,
         access.user.id,
         access.user.id,
       )
@@ -228,6 +229,7 @@ export async function GET() {
     {
       ministerios: ministriesResult.results.map((ministry) => ({
         ...ministry,
+        can_schedule: scheduleManager && ministry.status === "ATIVO" ? 1 : ministry.can_manage,
         fio_etapas: parseFioTemplateColumn(ministry.fio_etapas),
         voluntarios: volunteersByMinistry.get(Number(ministry.id)) || [],
         categorias_visitantes:

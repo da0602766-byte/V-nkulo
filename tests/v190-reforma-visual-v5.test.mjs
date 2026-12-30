@@ -116,13 +116,13 @@ test("a rota do fio filtra visibilidade no SQL e nunca expõe o corpo do pedido"
   assert.match(route, /recordTenantAudit/);
 });
 
-test("só a liderança registra no fio e a visibilidade pastoral é validada no servidor", async () => {
+test("só quem tem o acesso registra no fio e a visibilidade pastoral é validada no servidor", async () => {
   const route = await read("app/api/pilot/fio/route.ts");
   const workspace = await read("app/components/DayThreadWorkspace.tsx");
   const post = route.slice(route.indexOf("export async function POST"));
-  assert.match(post, /requireTenantPermission\("leadership\.panel\.view"\)/);
-  assert.match(post, /visibilidadesVisiveis\(permissions\)\.includes\(visibilidade\)/);
-  assert.match(workspace, /permissions\.includes\("leadership\.panel\.view"\)/);
+  assert.match(post, /requireTenantPermission\("fio\.register"\)/);
+  assert.match(post, /visibilidadesParaEscrever\(access\.context\)\.includes\(visibilidade\)/);
+  assert.match(workspace, /permissions\.includes\("fio\.register"\)/);
   assert.match(workspace, /item\.id !== "PASTORAL"/);
   assert.match(workspace, /podeRegistrar && formAberto/);
 });

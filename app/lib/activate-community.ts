@@ -1,12 +1,17 @@
 import { getD1 } from '../../db';
 import { secureToken } from './access-security';
 import { validatePlan } from './commerce-types';
+import { parseHierarchyLevels } from './community-hierarchy.mjs';
 
 export async function activateCommunity(id:number, ownerId:number, fundamento:string, referencia:string) {
   const db=getD1();
   const row=await db.prepare(`SELECT * FROM solicitacoes_log1 WHERE id=? AND status='CONTRATADA'`).bind(id).first<Record<string,unknown>>();
   if(!row) throw new Error('A solicitação precisa ter uma contratação confirmada.');
-  const plan=validatePlan(JSON.parse(String(row.contrato)));
+  const contract=JSON.parse(String(row.contrato)) as Record<string,unknown>;
+  // A hierarquia vem junto da contratação, mas não faz parte do contrato do plano.
+  const hierarchy=contract.hierarquia===undefined?null:parseHierarchyLevels(contract.hierarquia);
+  delete contract.hierarquia;
+  const plan=validatePlan(contract);
   if(!['GRATUITO','CONFIRMACAO_EXTERNA','ISENCAO'].includes(fundamento) || (fundamento==='GRATUITO' && plan.valor_centavos!==0)
     || (fundamento!=='GRATUITO' && referencia.trim().length<8)) throw new Error('Informe o fundamento legítimo da ativação e sua referência ou justificativa.');
   const nonce=secureToken(); const slug=`${String(row.comunidade_nome).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,55)||'comunidade'}-${nonce.slice(0,8)}`;
@@ -27,9 +32,10 @@ export async function activateCommunity(id:number, ownerId:number, fundamento:st
       SELECT comunidade_nome,?,comunidade_cidade,usuario_id,'ATIVA',0,0 FROM solicitacoes_log1 WHERE id=? AND ativacao_chave=?`).bind(slug,id,nonce),
     db.prepare(`UPDATE solicitacoes_log1 SET comunidade_id=(SELECT id FROM comunidades WHERE slug=?) WHERE id=? AND ativacao_chave=?`).bind(slug,id,nonce),
     db.prepare(`INSERT INTO assinaturas_comunidade(comunidade_id,plano_id,solicitacao_id,status,contrato,fundamento,referencia,aprovado_por,termina_em)
-      SELECT comunidade_id,plano_id,id,'ATIVA',contrato,?,?,?,? FROM solicitacoes_log1 WHERE id=? AND ativacao_chave=?`).bind(fundamento,referencia.slice(0,500),ownerId,ends,id,nonce),
+      SELECT comunidade_id,plano_id,id,'ATIVA',json_remove(contrato,'$.hierarquia'),?,?,?,? FROM solicitacoes_log1 WHERE id=? AND ativacao_chave=?`).bind(fundamento,referencia.slice(0,500),ownerId,ends,id,nonce),
     db.prepare(`INSERT INTO usuario_comunidades(usuario_id,comunidade_id,papel,status) SELECT usuario_id,comunidade_id,'ADMIN_COMUNIDADE','ATIVO' FROM solicitacoes_log1 WHERE id=? AND ativacao_chave=?`).bind(id,nonce),
     db.prepare(`INSERT INTO configuracoes(chave,valor,atualizado_por) SELECT 'community_modules:'||comunidade_id,?,? FROM solicitacoes_log1 WHERE id=? AND ativacao_chave=?`).bind(JSON.stringify(plan.modulos),String(ownerId),id,nonce),
+    ...(hierarchy?[db.prepare(`INSERT INTO configuracoes(chave,valor,atualizado_por) SELECT 'community_hierarchy:'||comunidade_id,?,CAST(usuario_id AS TEXT) FROM solicitacoes_log1 WHERE id=? AND ativacao_chave=?`).bind(JSON.stringify({version:1,levels:hierarchy}),id,nonce)]:[]),
     db.prepare(`INSERT INTO auditoria_piloto(comunidade_id,usuario_id,evento,resultado,metadados) SELECT comunidade_id,?,'LOG1_ATIVADA','SUCESSO',? FROM solicitacoes_log1 WHERE id=? AND ativacao_chave=?`).bind(ownerId,JSON.stringify({solicitacaoId:id,planoId:plan.id,fundamento}),id,nonce),
     db.prepare(`UPDATE solicitacoes_log1 SET status='ATIVADA',responsavel_id=?,senha_hash=NULL,senha_salt=NULL,atualizado_em=CURRENT_TIMESTAMP WHERE id=? AND ativacao_chave=?`).bind(ownerId,id,nonce),
   ]);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac,createHash,randomBytes } from 'node:crypto';
 import { createPilotD1,createPilotUser } from './helpers/sqlite-d1.mjs';
+import { HIERARCHY_MODELS } from '../app/lib/community-hierarchy.mjs';
 
 const secret='isolated-onboarding-tests-only';
 const password='Seguro123!';
@@ -86,6 +87,24 @@ test('LOG1 → link → contratação → aprovação cria uma comunidade sem pr
  assert.equal((await f.call('/api/pilot/ministerios',{cookie:session})).status,403);
  assert.equal((await f.call('/api/pilot/comunidade-ativa',{method:'POST',cookie:session,body:{comunidadeId:1}})).status,403);
  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM assinaturas_comunidade WHERE comunidade_id=?').get(row.comunidade_id).n,1);
+});
+test('hierarquia escolhida na contratação nasce com a comunidade e não entra no contrato do plano',async()=>{
+ const f=await fixture();const p=await configure(f);const link=await requestLink(f,24);const levels={...HIERARCHY_MODELS.cuidadoso.levels};
+ const body={cpf:link.cpf,email:'hier@test.invalid',senha:password,comunidadeNome:'Comunidade com Hierarquia',cidade:'São Paulo',planoId:p.id,versao:p.versao,aceite:true};
+ for(const hierarquia of [null,[],{...levels,novo:1},{...levels,pes:0},{...levels,mur:"0"}])assert.equal((await f.call(`/api/public/contratacao/${link.token}`,{method:'POST',body:{...body,hierarquia}})).status,400);
+});
+test('hierarquia da contratação é gravada só na ativação, com a assinante no controle',async()=>{
+ const f=await fixture();const p=await configure(f);const link=await requestLink(f,25);const levels={...HIERARCHY_MODELS.cuidadoso.levels,mur:2};
+ const sent=await f.call(`/api/public/contratacao/${link.token}`,{method:'POST',body:{cpf:link.cpf,email:'hier2@test.invalid',senha:password,comunidadeNome:'Comunidade com Hierarquia',cidade:'São Paulo',planoId:p.id,versao:p.versao,aceite:true,hierarquia:levels}});
+ assert.equal(sent.status,202,await sent.clone().text());
+ assert.equal(f.db.prepare("SELECT COUNT(*) n FROM configuracoes WHERE chave LIKE 'community_hierarchy:%'").get().n,0);
+ const activated=await f.call('/api/proprietario/solicitacoes',{method:'PATCH',cookie:f.ownerCookie,body:{id:link.id,action:'ATIVAR',fundamento:'GRATUITO'}});assert.equal(activated.status,200,await activated.clone().text());
+ const row=f.db.prepare('SELECT comunidade_id,usuario_id FROM solicitacoes_log1 WHERE id=?').get(link.id);
+ const stored=f.db.prepare('SELECT valor,atualizado_por FROM configuracoes WHERE chave=?').get('community_hierarchy:'+row.comunidade_id);
+ assert.deepEqual(JSON.parse(stored.valor),{version:1,levels});assert.equal(stored.atualizado_por,String(row.usuario_id));
+ assert.equal('hierarquia' in JSON.parse(f.db.prepare('SELECT contrato FROM assinaturas_comunidade WHERE comunidade_id=?').get(row.comunidade_id).contrato),false);
+ const session=await f.login({cpf:link.cpf});const context=(await (await f.call('/api/pilot/comunidade-ativa',{cookie:session})).json()).context;
+ assert.equal(context.isCommunityOwner,true);assert.ok(context.hierarchy.access.includes('pas'));
 });
 test('links de contratação expirados/revogados e versões antigas não concedem acesso',async()=>{
  const f=await fixture();await configure(f);let link=await requestLink(f,30);

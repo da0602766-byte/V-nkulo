@@ -55,7 +55,16 @@ export async function PATCH(request: Request, context: Context) {
   const nextStatus = acao === "APROVAR" ? "APROVADA" : "RECUSADA";
   const statements = [];
   if (acao === "APROVAR") {
+    // Quem saiu e volta entra como membro: o título e as liberações de antes
+    // não podem voltar junto sem que alguém os conceda de novo.
     statements.push(
+      db
+        .prepare(
+          `DELETE FROM oficiais_comunidade WHERE usuario_comunidade_id IN (
+            SELECT id FROM usuario_comunidades
+            WHERE usuario_id = ? AND comunidade_id = ? AND status <> 'ATIVO')`,
+        )
+        .bind(entry.usuario_id, access.context.comunidadeId),
       db
         .prepare(
           `INSERT INTO usuario_comunidades

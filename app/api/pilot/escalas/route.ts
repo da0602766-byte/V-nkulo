@@ -1,8 +1,8 @@
 import { releaseSchedules } from "../../../lib/ministry-release";
 import { getD1 } from "../../../../db";
 import {
-  canManageMinistry,
-  hasGlobalMinistryManagement,
+  canScheduleMinistry,
+  hasGlobalScheduleManagement,
 } from "../../../lib/ministry-access";
 import {
   parseCustomFieldAnswers,
@@ -75,7 +75,7 @@ export async function GET(request: Request) {
   // pede exatamente o que exibe.
   const onlyMyPending =
     scheduleAddress.searchParams.get("filtro") === "minhas-pendentes";
-  const globalManager = hasGlobalMinistryManagement(access.context);
+  const globalManager = hasGlobalScheduleManagement(access.context);
   const visibilitySql = `(
     ? = 1
     OR s.responsavel_usuario_id = ?
@@ -446,7 +446,7 @@ async function createSchedule(request: Request) {
   }
   const db = getD1();
   if (
-    !(await canManageMinistry(
+    !(await canScheduleMinistry(
       db,
       access.context,
       access.user.id,

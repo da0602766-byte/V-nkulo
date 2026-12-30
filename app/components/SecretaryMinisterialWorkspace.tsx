@@ -71,6 +71,7 @@ type Ministry = {
   responsavel_nome: string | null;
   criado_em: string;
   can_manage: number;
+  can_schedule: number;
   can_remove_members?: number;
   can_remove_leaders?: number;
   can_archive?: number;
@@ -473,7 +474,7 @@ export default function SecretaryMinisterialWorkspace({
 
   useEffect(() => {
     const openSchedule = () => {
-      const target=ministries.find(m=>m.id===selectedMinistryId && m.can_manage) ?? ministries.find(m=>m.can_manage);
+      const target=ministries.find(m=>m.id===selectedMinistryId && m.can_schedule) ?? ministries.find(m=>m.can_schedule);
       if(!target || scheduleCreatorOpen)return;
       const url=new URL(window.location.href);
       url.searchParams.set("ministry",String(target.id));
@@ -546,7 +547,7 @@ export default function SecretaryMinisterialWorkspace({
   }, [ministrySchedules, agora]);
   const escalasSeparadas = useMemo(() => {
     const visible=(schedule:Schedule)=>{
-      if(scheduleFilter==="pending" && !schedule.designacoes.some(a=>a.status==="PENDENTE" && (selectedMinistry?.can_manage || a.is_mine))) return false;
+      if(scheduleFilter==="pending" && !schedule.designacoes.some(a=>a.status==="PENDENTE" && (selectedMinistry?.can_schedule || a.is_mine))) return false;
       if(!["pending","all"].includes(scheduleFilter) && schedule.status!==scheduleFilter) return false;
       return !scheduleQuery || matchesDirectorySearch(scheduleQuery,schedule.titulo,schedule.local,...schedule.equipes.map(t=>t.equipe_nome));
     };
@@ -560,6 +561,7 @@ export default function SecretaryMinisterialWorkspace({
     [ministries],
   );
   const canManage = Boolean(selectedMinistry?.can_manage);
+  const canSchedule = Boolean(selectedMinistry?.can_schedule);
   const ministryChecklist = useMemo(
     () => checklist.filter((item) => ministryScheduleIds.has(item.escala_id) && (canManage || item.is_mine)),
     [checklist, ministryScheduleIds, canManage],
@@ -812,7 +814,7 @@ export default function SecretaryMinisterialWorkspace({
   }
 
   function repeatSchedule(previous:Schedule){
-    if(!canManage || !previous.can_manage || previous.ministerio_id!==selectedMinistryId)return;
+    if(!canSchedule || !previous.can_manage || previous.ministerio_id!==selectedMinistryId)return;
     const from=new Date(previous.inicia_em), to=new Date(previous.termina_em);
     if(!(from<to)){setError("Confira o período da escala original.");return}
     clearCreation();setError("");setFeedback("");setSource(previous);
@@ -1847,8 +1849,8 @@ export default function SecretaryMinisterialWorkspace({
           )}
           <button type="button" onClick={() => void downloadSchedulePdf(schedule)} disabled={busy === `pdf-${schedule.id}`}>{busy === `pdf-${schedule.id}` ? "Preparando…" : "PDF"}</button>
           <button type="button" onClick={() => addScheduleToCalendar(schedule)}>Adicionar ao calendário</button>
-          {canManage && Boolean(schedule.can_manage) && <button type="button" onClick={()=>repeatSchedule(schedule)}>Duplicar</button>}
-          {canManage && Boolean(schedule.can_manage) && ["RASCUNHO","PUBLICADA","AGENDADA"].includes(schedule.status) && <button type="button" disabled={!!busy} onClick={()=>{
+          {canSchedule && Boolean(schedule.can_manage) && <button type="button" onClick={()=>repeatSchedule(schedule)}>Duplicar</button>}
+          {canSchedule && Boolean(schedule.can_manage) && ["RASCUNHO","PUBLICADA","AGENDADA"].includes(schedule.status) && <button type="button" disabled={!!busy} onClick={()=>{
             if(window.confirm("Cancelar “"+schedule.titulo+"” e encerrar os acessos temporários?"))void submit("cancel-"+schedule.id,"/api/pilot/escalas/"+schedule.id,"PATCH",{acao:"CANCELAR"},"Escala cancelada.");
           }}>Cancelar escala</button>}
           <button type="button" className="share" onClick={() => setShareSchedule(schedule)} disabled={!schedule.can_manage || schedule.status !== "PUBLICADA" || busy === `share-${schedule.id}`}>Compartilhar</button>
@@ -2224,11 +2226,11 @@ export default function SecretaryMinisterialWorkspace({
                 <input type="search" aria-label="Buscar escala" placeholder="Buscar título, local ou equipe" value={scheduleQuery} onChange={e=>setScheduleQuery(e.target.value)} />
                 <select aria-label="Filtrar escalas" value={scheduleFilter} onChange={e=>setScheduleFilter(e.target.value)}>
                   <option value="all">Todas as escalas</option><option value="pending">A confirmar</option>
-                  {canManage && <><option value="RASCUNHO">Rascunhos</option><option value="AGENDADA">Agendadas</option></>}
+                  {canSchedule && <><option value="RASCUNHO">Rascunhos</option><option value="AGENDADA">Agendadas</option></>}
                   <option value="PUBLICADA">Publicadas</option><option value="ENCERRADA">Encerradas</option>
                 </select>
               </div>
-              {canManage && <>
+              {canSchedule && <>
                 <div className="mq-launch">
                   <button type="button" className="mq-main" onClick={()=>{clearCreation();setError("");setScheduleCreatorOpen(true)}}>＋ Criar escala</button>
                   {ministrySchedules.some(s=>s.can_manage && s.status==="PUBLICADA") && <button type="button" onClick={()=>{

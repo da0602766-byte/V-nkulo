@@ -7,6 +7,9 @@ import { notifyUser } from "../../../lib/pilot-notifications";
 import { recordPromotionNotice } from "../../../lib/recepcao";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission, type TenantContext } from "../../../lib/tenant";
+import { GOVERNED_PERMISSIONS, hierarchyLevel, parseAccessExceptions, serializeAccessExceptions } from "../../../lib/community-hierarchy.mjs";
+import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
+import { levelChangeProblem, outranks, parseHierarchyUpdate, roleForLevel } from "../../../lib/hierarchy-people";
 
 // Lote pedido a cada carregamento. A lista antes baixava até 2.000 pessoas de
 // uma vez e paginava no navegador; agora o corte é por cursor no servidor, e a
@@ -43,7 +46,7 @@ export async function GET(request: Request) {
   const access = await requireTenantPermission("dashboard.view");
   if ("error" in access) return access.error;
   const canDeleteGlobal = access.user.system_owner === true;
-  const canRemoveCommunity = canDeleteGlobal || access.context.papel === "PASTOR";
+  const canRemoveCommunity = canDeleteGlobal || canRemovePeople(access.context);
   const canViewPeople =
     access.context.permissions.includes("people.view") || canDeleteGlobal;
   const db = getD1();
@@ -256,6 +259,8 @@ export async function GET(request: Request) {
       },
       canViewPeople: true,
       canManage: access.context.permissions.includes("officials.manage"),
+      canGrantExceptions: Boolean(access.context.hierarchy) && (access.context.isCommunityOwner || access.context.isOwner),
+      hierarchy: access.context.hierarchy ? (await getCommunityHierarchy(access.context.comunidadeId, db))?.levels : null,
       canDeleteGlobal,
       canRemoveCommunity,
       canEditSelfHierarchy:
@@ -280,10 +285,19 @@ function withOwnerVerification(row: Record<string, unknown> | null) {
   };
 }
 
+// Remover alguém pesa mais que rebaixar: com a hierarquia, exige o mesmo acesso.
+function canRemovePeople(context: TenantContext) {
+  return context.hierarchy ? context.permissions.includes("officials.manage") : context.papel === "PASTOR";
+}
+
 // Verifica também o alvo: poder conceder um cargo menor não permite
 // rebaixar superiores, pares ou os proprietários cadastrados.
 function canManagePerson(context: TenantContext, target: Record<string, unknown>) {
   if (context.isOwner) return true;
+  if (context.hierarchy) {
+    return !isSystemOwnerAccount({email: String(target.email || ""), criado_em: String(target.owner_criado_em || "")}) &&
+      outranks(context, target);
+  }
   if (Number(target.usuario_id) === context.userId ||
       Number(target.community_owner_id) === Number(target.usuario_id) ||
       isSystemOwnerAccount({email: String(target.email || ""), criado_em: String(target.owner_criado_em || "")})) return false;
@@ -297,10 +311,12 @@ export async function DELETE(request: Request) {
   const access = await requireTenantPermission("dashboard.view");
   if ("error" in access) return access.error;
   const canDeleteGlobal = access.user.system_owner === true;
-  const canRemoveCommunity = canDeleteGlobal || access.context.papel === "PASTOR";
+  const canRemoveCommunity = canDeleteGlobal || canRemovePeople(access.context);
   if (!canRemoveCommunity) {
     return Response.json(
-      { error: "Somente o proprietário ou um pastor pode remover pessoas da comunidade." },
+      { error: access.context.hierarchy
+        ? "Seu nível não permite remover pessoas da comunidade."
+        : "Somente o proprietário ou um pastor pode remover pessoas da comunidade." },
       { status: 403 },
     );
   }
@@ -323,6 +339,7 @@ export async function DELETE(request: Request) {
   const target = await db
     .prepare(
       `SELECT uc.id, uc.usuario_id, uc.papel, u.nome, u.email,
+         COALESCE((SELECT titulo FROM oficiais_comunidade WHERE usuario_comunidade_id = uc.id), '') AS titulo_oficial,
          u.criado_em AS owner_criado_em,
          (SELECT proprietario_usuario_id FROM comunidades WHERE id = uc.comunidade_id) AS community_owner_id
        FROM usuario_comunidades uc
@@ -484,7 +501,9 @@ export async function DELETE(request: Request) {
 export async function PATCH(request: Request) {
   const access = await requireTenantPermission("officials.manage");
   if ("error" in access) return access.error;
-  const parsed = parseOfficialUpdate(((await request.json().catch(() => null)) ?? {}));
+  const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  if (access.context.hierarchy) return changeHierarchyLevel(access, body);
+  const parsed = parseOfficialUpdate(body);
   if ("error" in parsed) {
     return Response.json({ error: parsed.error }, { status: 400 });
   }
@@ -512,6 +531,10 @@ export async function PATCH(request: Request) {
       { error: "Seu perfil não pode conceder essa função." },
       { status: 403 },
     );
+  }
+  // Bispo é o nível mais alto: um pastor não cria alguém acima dele.
+  if (hierarchyLevel(parsed.data.titulo, "") === 5 && !["ADMIN_COMUNIDADE", "SUPERADMIN"].includes(access.context.papel)) {
+    return Response.json({ error: "Seu perfil não pode conceder esse título." }, { status: 403 });
   }
   const permissions = parsed.data.permissions.filter((permission) =>
     access.context.permissions.includes(permission),
@@ -619,4 +642,89 @@ export async function PATCH(request: Request) {
     },
   );
   return Response.json({ updated: true });
+}
+
+type OfficialAccess = Exclude<Awaited<ReturnType<typeof requireTenantPermission>>, { error: Response }>;
+
+// Com a hierarquia definida pela assinante, uma pessoa muda de nível e o acesso
+// vem do nível. O formato antigo (papel e lista de permissões) é recusado para
+// que uma aba aberta antes da mudança não grave acessos por fora.
+async function changeHierarchyLevel(access: OfficialAccess, body: Record<string, unknown>) {
+  if (body.nivel === undefined) {
+    return Response.json({ error: "Esta comunidade agora usa a hierarquia. Atualize a página para continuar." }, { status: 409 });
+  }
+  const parsed = parseHierarchyUpdate(body);
+  if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
+  const { context } = access;
+  const { membershipId, nivel, titulo, lidera, acessos } = parsed.data;
+  const db = getD1();
+  const [stored, target] = await Promise.all([
+    getCommunityHierarchy(context.comunidadeId, db),
+    db.prepare(
+      `SELECT uc.id, uc.usuario_id, uc.papel, u.email, u.criado_em AS owner_criado_em,
+        (SELECT proprietario_usuario_id FROM comunidades WHERE id = uc.comunidade_id) AS community_owner_id,
+        COALESCE(oc.titulo, '') AS titulo_oficial, COALESCE(oc.permissoes, '') AS permissoes
+       FROM usuario_comunidades uc JOIN usuarios u ON u.id = uc.usuario_id
+       LEFT JOIN oficiais_comunidade oc ON oc.usuario_comunidade_id = uc.id
+       WHERE uc.id = ? AND uc.comunidade_id = ? AND uc.status = 'ATIVO' AND u.ativo = 1 LIMIT 1`,
+    ).bind(membershipId, context.comunidadeId).first<{
+      id: number; usuario_id: number; papel: string; email: string; owner_criado_em: string;
+      community_owner_id: number | null; titulo_oficial: string; permissoes: string;
+    }>(),
+  ]);
+  if (!stored) return Response.json({ error: "A hierarquia mudou. Atualize a página." }, { status: 409 });
+  if (!target) return Response.json({ error: "Pessoa não encontrada nesta comunidade." }, { status: 404 });
+  const owner = context.isCommunityOwner || context.isOwner;
+  const self = Number(target.usuario_id) === access.user.id;
+  if (self && !owner) return Response.json({ error: "Você não pode alterar a própria hierarquia." }, { status: 409 });
+  if (!canManagePerson(context, target)) {
+    return Response.json({ error: "Você só pode mudar quem está abaixo do seu nível." }, { status: 403 });
+  }
+  const problem = levelChangeProblem(context, target, nivel, stored.levels);
+  if (problem) return Response.json({ error: problem }, { status: 403 });
+  if (acessos && !owner) {
+    return Response.json({ error: "Só a assinante libera um acesso para uma pessoa só." }, { status: 403 });
+  }
+
+  const previousLevel = hierarchyLevel(target.titulo_oficial, target.papel);
+  // Mudar de nível encerra as liberações individuais: elas foram dadas para a
+  // função anterior. Só a assinante, ao informá-las de novo, as mantém.
+  const kept = previousLevel === nivel ? parseAccessExceptions(target.permissoes) : [];
+  const exceptions = acessos ?? kept;
+  const governed = new Set<string>([...GOVERNED_PERMISSIONS, "visitors.view"]);
+  const individual = target.permissoes.split(",").map((item) => item.trim())
+    .filter((item) => item && !item.startsWith("hq:") && (previousLevel === nivel && !acessos || !governed.has(item)));
+  // A assinante escolhe o próprio metal, mas o papel que administra a
+  // comunidade nunca muda por aqui: ela não pode se trancar para fora.
+  const isOwnerRecord = self || Number(target.community_owner_id) === Number(target.usuario_id);
+  const papel = isOwnerRecord ? target.papel : roleForLevel(nivel, lidera, target.papel);
+  const results = await db.batch([
+    db.prepare("UPDATE usuario_comunidades SET papel = ? WHERE id = ? AND comunidade_id = ? AND papel = ? AND status = 'ATIVO'")
+      .bind(papel, membershipId, context.comunidadeId, target.papel),
+    titulo
+      ? db.prepare(
+          `INSERT INTO oficiais_comunidade (usuario_comunidade_id, titulo, permissoes, atualizado_por)
+           SELECT ?, ?, ?, ? WHERE changes() = 1
+           ON CONFLICT(usuario_comunidade_id) DO UPDATE SET titulo = excluded.titulo, permissoes = excluded.permissoes,
+             atualizado_por = excluded.atualizado_por, atualizado_em = CURRENT_TIMESTAMP`,
+        ).bind(membershipId, titulo, [...new Set([...individual, ...serializeAccessExceptions(exceptions)])].join(","), access.user.id)
+      : db.prepare("DELETE FROM oficiais_comunidade WHERE usuario_comunidade_id = ? AND changes() = 1").bind(membershipId),
+  ]);
+  if (!results[0].meta.changes) return Response.json({ error: "Outra pessoa acabou de mudar este cadastro. Atualize a página." }, { status: 409 });
+  if (!self) {
+    await recordPromotionNotice(db, {
+      comunidadeId: context.comunidadeId, usuarioId: Number(target.usuario_id), escopo: "COMUNIDADE",
+      contexto: context.comunidadeNome, papelAnterior: String(target.papel || ""), papelNovo: papel, promovidoPor: access.user.id,
+    });
+    await notifyUser(db, {
+      userId: Number(target.usuario_id), title: "Seus acessos mudaram",
+      message: "Abra o Vínkulo para ver o que você pode fazer agora.",
+      destination: "/painel?view=perfil", createdBy: "VÍNKULO",
+    });
+  }
+  await recordTenantAudit(db, context, access.user.id, "OFICIAL_COMUNIDADE_ATUALIZADO", "SUCESSO", {
+    membershipId, usuarioId: target.usuario_id, nivelAnterior: previousLevel, nivelNovo: nivel,
+    papelAnterior: target.papel, papelNovo: papel, titulo, liberacoes: exceptions,
+  });
+  return Response.json({ updated: true, nivel, papel, titulo, acessos: exceptions });
 }

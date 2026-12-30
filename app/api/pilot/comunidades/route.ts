@@ -6,6 +6,7 @@ import {
   parseCommunityCreationFields,
 } from "../../../lib/community-creation";
 import { normalizeCommunityModules } from "../../../lib/community-modules";
+import { parseHierarchyLevels } from "../../../lib/community-hierarchy.mjs";
 import { getActiveTenantContext } from "../../../lib/tenant";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 
@@ -112,6 +113,13 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  const hierarchy = payload.hierarchy === undefined ? null : parseHierarchyLevels(payload.hierarchy);
+  if (payload.hierarchy !== undefined && !hierarchy) {
+    return Response.json(
+      { error: "Revise a hierarquia: acessos com dados de pessoas começam em Aspirante." },
+      { status: 400 },
+    );
+  }
   const duplicate = await db
     .prepare(
       `SELECT id FROM solicitacoes_criacao_comunidade
@@ -142,7 +150,7 @@ export async function POST(request: Request) {
       descricao,
       cidade,
       emailInstitucional,
-      JSON.stringify({ respostas: answers.data, modules }),
+      JSON.stringify({ respostas: answers.data, modules, ...(hierarchy ? { hierarchy } : {}) }),
     )
     .run();
   const requestId = Number(result.meta.last_row_id);

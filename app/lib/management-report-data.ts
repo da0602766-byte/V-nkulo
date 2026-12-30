@@ -2,7 +2,7 @@ import type { TenantContext } from "./tenant";
 import type { ReportArchiveResult, ReportArchiveRow, ReportFilters, VisitorCohort } from "./management-reports";
 
 const pageSize = 20;
-type ReportAccess = Pick<TenantContext, "comunidadeId" | "userId" | "papel" | "permissions" | "modules" | "isCommunityOwner">;
+type ReportAccess = Pick<TenantContext, "comunidadeId" | "userId" | "papel" | "permissions" | "modules" | "isCommunityOwner" | "hierarchy">;
 
 export async function readManagementReports(db: D1Database, context: ReportAccess, filters: ReportFilters, exportLimit?: number): Promise<ReportArchiveResult> {
   const { comunidadeId, userId, papel, permissions } = context;
@@ -10,7 +10,10 @@ export async function readManagementReports(db: D1Database, context: ReportAcces
   const parkingModule = filters.area !== "cells" && context.modules.includes("parking") && permissions.some(p => p === "parking.view" || p === "parking.reserve");
   const pastoralGrant = cellModule && papel === "PASTOR" && permissions.includes("pastoral.panel.view") &&
     await db.prepare("SELECT 1 FROM acessos_painel_pastoral WHERE comunidade_id=? AND usuario_id=? AND ativo=1").bind(comunidadeId,userId).first();
-  const allCells = +(context.isCommunityOwner || Boolean(pastoralGrant));
+  // "Ver relatórios da comunidade" vem da hierarquia; sem ela, cada pessoa
+  // continua vendo só as equipes que lidera.
+  const wholeCommunity = Boolean(context.hierarchy?.access.includes("rel"));
+  const allCells = +(context.isCommunityOwner || wholeCommunity || Boolean(pastoralGrant));
   const size = exportLimit ?? pageSize;
   const emptyMetrics = { expected: 0, received: 0, overdue: 0, reviewing: 0, correcting: 0, attendance: 0, meetings: 0 };
   const base = { page: filters.page, pageSize: size, period: { from: filters.from, to: filters.to } };
@@ -50,7 +53,7 @@ export async function readManagementReports(db: D1Database, context: ReportAcces
     filtered AS (SELECT * FROM archive WHERE (?='' OR instr(lower(groupName),lower(?))>0 OR instr(lower(title),lower(?))>0))`;
   const args = [
     ...(cellModule ? [comunidadeId,allCells,userId,userId,comunidadeId,filters.from,filters.to,comunidadeId,filters.from,filters.to,comunidadeId] : []),
-    ...(parkingModule ? [comunidadeId,filters.from,filters.to,+permissions.includes("parking.configure"),userId,userId,papel] : []),
+    ...(parkingModule ? [comunidadeId,filters.from,filters.to,+(wholeCommunity || permissions.includes("parking.configure")),userId,userId,papel] : []),
     filters.group,filters.group,filters.group,
   ];
   const rowFilter = `(?='' OR status=?)${filters.queue ? " AND status IN ('PENDENTE','AGUARDANDO_LIDER','CORRECAO_SOLICITADA')" : ""}`;

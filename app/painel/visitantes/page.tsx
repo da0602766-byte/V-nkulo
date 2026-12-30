@@ -5,6 +5,7 @@ import VisitorApp from "../../components/visitors/VisitorApp";
 import VisitorCommunityEntry from "../../components/visitors/VisitorCommunityEntry";
 import PersonalVisitorApp from '../../components/visitors/PersonalVisitorApp';
 import {platformDB} from '../../lib/visitor-drive-store';
+import {isVisitorManager} from '../../lib/visitor-sharing';
 import {getRuntimeEnv} from '../../../db/runtime-env';
 import { formatOfficialTitle } from "../../lib/official-badge";
 
@@ -42,7 +43,7 @@ export default async function VisitorsPage({searchParams}:{searchParams:Promise<
     userTitle: formatOfficialTitle(membership?.oficial ? membership.tituloOficial : null),
   };
   if(list==='pessoal'&&section!=='listas'&&!tenant.context.visitorPersonalAccess)return <main className="pilot-state-page"><h1>Lista pessoal indisponível nesta comunidade</h1><p>Escolha uma das listas que você tem permissão para acessar.</p><a href="/painel/visitantes?section=listas">Ver listas disponíveis</a></main>;
-  const manager=tenant.context.isOwner||tenant.context.isCommunityOwner||['PASTOR','ADMIN_COMUNIDADE'].includes(tenant.context.papel);
+  const manager=isVisitorManager(tenant.context);
   const wantsShared=(requested>0&&list!=='pessoal')||list==='compartilhada'||section==='compartilhar';
   if(tenant.context.visitorPersonalAccess&&(list==='pessoal'||(!manager&&!wantsShared)))return <PersonalVisitorApp
     initialSection={section==='listas'?'listas':undefined} key={`${session.user.id}:${tenant.context.comunidadeId}`} userId={session.user.id} communityId={tenant.context.comunidadeId}

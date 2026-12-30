@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import ts from 'typescript';
 import {createPilotD1,createPilotUser} from './helpers/sqlite-d1.mjs';
+import * as hierarchy from '../app/lib/community-hierarchy.mjs';
 function moduleAt(file,deps={}) {const exports={};runInNewContext(ts.transpileModule(readFileSync(new URL('../'+file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:name=>{assert.ok(name in deps,name);return deps[name];},Response,URL,Buffer,Date});return exports;}
 const {momentIsActive}=moduleAt('app/lib/feed-moments.ts');
 test('Momentos: apenas opt-in publicado e não expirado aparece; limite exato de 24h',()=>{
@@ -18,7 +19,7 @@ test('Momentos: opção persiste no servidor, não inclui posts antigos e respei
  const {database,d1}=await createPilotD1();t.after(()=>database.close());
  const id=await createPilotUser(database,{nome:'Autor',email:'moment@test.invalid',senha:'Teste12345'});
  const access={user:{id,email:'moment@test.invalid',system_owner:false},context:{comunidadeId:1,permissions:['feed.view','feed.publish','feed.moderate']}};
- const deps={'../../../../db':{getD1:()=>d1},'../../../lib/tenant':{requireTenantPermission:async()=>access},'../../../lib/feed-cursor':moduleAt('app/lib/feed-cursor.ts'),'../../../lib/feed-validation':moduleAt('app/lib/feed-validation.ts'),'../../../lib/editorial-scheduler':{publishDueEditorialEntries:async()=>{}},'../../../lib/local-auth':{isSystemOwnerAccount:()=>false},'../../../lib/tenant-audit':{recordTenantAudit:async()=>{}},'../../../lib/pilot-notifications':{notifyUser:async()=>{}}};
+ const deps={'../../../../db':{getD1:()=>d1},'../../../lib/tenant':{requireTenantPermission:async()=>access},'../../../lib/community-hierarchy.mjs':hierarchy,'../../../lib/community-hierarchy-storage':{getCommunityHierarchy:async()=>null},'../../../lib/feed-cursor':moduleAt('app/lib/feed-cursor.ts'),'../../../lib/feed-validation':moduleAt('app/lib/feed-validation.ts'),'../../../lib/editorial-scheduler':{publishDueEditorialEntries:async()=>{}},'../../../lib/local-auth':{isSystemOwnerAccount:()=>false},'../../../lib/tenant-audit':{recordTenantAudit:async()=>{}},'../../../lib/pilot-notifications':{notifyUser:async()=>{}}};
  const route=moduleAt('app/api/pilot/publicacoes/route.ts',deps);
  const post=async(extra={})=>{const r=await route.POST(new Request('https://test.invalid/api/pilot/publicacoes',{method:'POST',body:JSON.stringify({titulo:'Momento de teste',conteudo:'Um encontro para compartilhar.',categoria:'COMUNIDADE',status:'PUBLICADA',...extra})}));return {...await r.json(),httpStatus:r.status};};
  const normal=await post(),moment=await post({mostrarMomento:true}),draft=await post({mostrarMomento:true,status:'RASCUNHO'});

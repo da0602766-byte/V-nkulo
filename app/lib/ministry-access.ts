@@ -27,10 +27,17 @@ export function hasGlobalMinistryManagement(context: TenantContext) {
     context.isCommunityOwner ||
     context.isOwner ||
     context.communityAccess === "OWNER" ||
-    context.papel === "PASTOR" ||
     context.papel === "ADMIN_COMUNIDADE" ||
-    context.papel === "SUPERADMIN"
+    context.papel === "SUPERADMIN" ||
+    (context.hierarchy ? context.hierarchy.access.includes("min") : context.papel === "PASTOR")
   );
+}
+
+// "Montar todas as escalas" vem do nível ou de uma liberação da assinante. A
+// antiga permissão individual `schedules.manage` não basta: ela já existe em
+// coordenadores, que só podem ver e montar as escalas do próprio ministério.
+export function hasGlobalScheduleManagement(context: TenantContext) {
+  return hasGlobalMinistryManagement(context) || Boolean(context.hierarchy?.access.includes("esc"));
 }
 
 export async function canViewMinistry(
@@ -39,7 +46,7 @@ export async function canViewMinistry(
   userId: number,
   ministryId: number,
 ) {
-  const globalManager = hasGlobalMinistryManagement(context);
+  const globalManager = hasGlobalScheduleManagement(context);
   const ministry = await db
     .prepare(
       `SELECT m.id
@@ -119,6 +126,21 @@ export async function canManageMinistry(
   return Boolean(leadership);
 }
 
+export async function canScheduleMinistry(
+  db: D1Database,
+  context: TenantContext,
+  userId: number,
+  ministryId: number,
+) {
+  if (hasGlobalScheduleManagement(context)) {
+    return Boolean(await db
+      .prepare("SELECT id FROM ministerios_comunidade WHERE id = ? AND comunidade_id = ? AND status = 'ATIVO'")
+      .bind(ministryId, context.comunidadeId)
+      .first<{ id: number }>());
+  }
+  return canManageMinistry(db, context, userId, ministryId);
+}
+
 export async function canManageSchedule(
   db: D1Database,
   context: TenantContext,
@@ -135,7 +157,7 @@ export async function canManageSchedule(
     .first<{ ministerio_id: number; criado_por: number | null }>();
   if (!schedule) return false;
   if (Number(schedule.criado_por) === userId) return true;
-  return canManageMinistry(
+  return canScheduleMinistry(
     db,
     context,
     userId,

@@ -2,6 +2,7 @@ import { googleAuthorizationResponse } from '../../../../lib/google-authorizatio
 import { getD1 } from "../../../../../db";
 import { visitorDriveConfig } from '../../../../lib/visitor-drive-store';
 import { requireTenantPermission } from "../../../../lib/tenant";
+import { isVisitorManager } from "../../../../lib/visitor-sharing";
 import { recordTenantAudit } from "../../../../lib/tenant-audit";
 import { googleIntegrationAvailable } from "../../../../lib/google-integration";
 import { assertSheetPrivate, ensureVisitorSheet, hasVisitorSheetAuthorization, spreadsheetIdFromUrl, syncVisitorSheet, visitorSheetToken, VisitorSheetError, type VisitorSheetConfig } from "../../../../lib/visitor-sheets";
@@ -9,7 +10,7 @@ import { assertSheetPrivate, ensureVisitorSheet, hasVisitorSheetAuthorization, s
 async function accessForSheets() {
   const access = await requireTenantPermission("visitor.categories.manage");
   if ("error" in access) return access;
-  if (access.context.temporaryAccess || (!access.context.isOwner && !access.context.isCommunityOwner && !["PASTOR", "ADMIN_COMUNIDADE", "SUPERADMIN"].includes(access.context.papel))) return { error: Response.json({ error: "A conexão da planilha exige um gestor permanente da comunidade." }, { status: 403 }) } as const;
+  if (!isVisitorManager(access.context)) return { error: Response.json({ error: "A conexão da planilha exige um gestor permanente da comunidade." }, { status: 403 }) } as const;
   return access;
 }
 

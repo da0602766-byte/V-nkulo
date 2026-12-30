@@ -9,6 +9,8 @@ import { publishDueEditorialEntries } from "../../../lib/editorial-scheduler";
 import { isSystemOwnerAccount } from "../../../lib/local-auth";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { accessHolderSql } from "../../../lib/community-hierarchy.mjs";
+import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
 import { notifyUser } from "../../../lib/pilot-notifications";
 
 export async function GET(request: Request) {
@@ -259,10 +261,11 @@ export async function POST(request: Request) {
     },
   );
   if (approvalStatus === "PENDENTE") {
+    const hierarchy = await getCommunityHierarchy(access.context.comunidadeId, db);
     const managers = await db.prepare(
       `SELECT DISTINCT u.id FROM usuarios u JOIN usuario_comunidades uc ON uc.usuario_id = u.id
        WHERE uc.comunidade_id = ? AND uc.status = 'ATIVO' AND u.ativo = 1
-         AND uc.papel IN ('PASTOR','ADMIN_COMUNIDADE','SUPERADMIN')`,
+         AND ${accessHolderSql(hierarchy?.levels, "mod", "uc.papel IN ('PASTOR','ADMIN_COMUNIDADE','SUPERADMIN')")}`,
     ).bind(access.context.comunidadeId).all<{ id: number }>();
     await Promise.all(managers.results.filter((item) => item.id !== access.user.id).map((item) => notifyUser(db, {
       userId: item.id, title: "Publicação aguardando aprovação",
