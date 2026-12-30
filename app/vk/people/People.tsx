@@ -4,6 +4,7 @@ import VerifiedOwnerName from "../../components/VerifiedOwnerName";
 import { openArea } from "../../lib/open-area";
 import { Av, HqG, HqL, LEVELS } from "../face";
 import { accessFrom, HierarchySheet } from "../Hier";
+import { openSection } from "../manage/sections";
 import InviteSheet from "../Invite";
 import { k } from "../k";
 import { buzz, leave, useParam, visit } from "../nav";
@@ -70,7 +71,7 @@ export default function People({ permissions, access, canPlan, canCheck }: { per
     {editing && <LevelSheet key={editing.membership_id} person={editing} data={data} onSaved={() => after(editing.membership_id)} onClose={() => setEditing(null)} />}
     {removing && <RemoveSheet person={removing} canDeleteGlobal={Boolean(data.canDeleteGlobal)} onLater={() => { if (wanted) drop(); return store.removeLater(removing); }} onRemoved={() => { if (wanted) drop(); reload(); }} onClose={() => setRemoving(null)} />}
     {sheet === "convite" && <InviteSheet canPromote={Boolean(data.canDefineHierarchy)} onClose={() => setSheet("")} />}
-    {sheet === "legenda" && <HierarchySheet onClose={() => setSheet("")} onAdjust={data.canDefineHierarchy ? () => { setSheet(""); visit({ view: "configuracoes", assunto: "hierarquia" }); } : undefined} />}
+    {sheet === "legenda" && <HierarchySheet onClose={() => setSheet("")} onAdjust={data.canDefineHierarchy ? () => { setSheet(""); openSection("hierarquia"); } : undefined} />}
     {sheet === "filtro" && <Sheet t="Filtrar pessoas" onClose={() => setSheet("")}><div className={k("stack")} role="radiogroup" aria-label="Quem mostrar">
       {([["todos", "Todos os vínculos"], ["membros", "Somente membros"], ["oficiais", "Somente quem tem hierarquia"], ["com-escala", "Com próximas escalas"], ["sem-ministerio", "Sem ministério ativo"], ...(counts?.oficiaisSemTitulo ? [["sem-titulo", `Título por definir (${counts.oficiaisSemTitulo})`]] : [])] as [Filter, string][]).map(([id, label]) => <Opt key={id} on={filter === id} go={() => { setFilter(id); setSheet(""); }}><b className={k("b g")}>{label}</b></Opt>)}
       {["com-escala", "sem-ministerio"].includes(filter) && <Seg label="Entre quem" items={AMONG.map((item) => item[1])} at={AMONG.findIndex((item) => item[0] === store.among)} go={(index) => store.setAmong(AMONG[index][0])} />}</div></Sheet>}

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "../../components/StableLink";
 import { getD1 } from "../../../db";
 import InviteAcceptanceForm from "../../components/InviteAcceptanceForm";
+import { INVITE_LEVEL_PREFIX, inviteLevelName, readInviteLevel } from "../../lib/invite-level";
 import { sha256 } from "../../lib/local-auth";
 import { AccessShell } from '../../components/AccessPortal';
 
@@ -15,15 +16,16 @@ export default async function InvitePage({
   const { token } = await params;
   const invite = await getD1()
     .prepare(
-      `SELECT i.email, i.papel, c.nome AS comunidade_nome
+      `SELECT i.email, i.papel, c.nome AS comunidade_nome, n.valor AS nivel
       FROM convites_comunidade i
       JOIN comunidades c ON c.id = i.comunidade_id
+      LEFT JOIN configuracoes n ON n.chave = '${INVITE_LEVEL_PREFIX}' || i.id
       WHERE i.token_hash = ? AND i.status = 'PENDENTE' AND c.status='ATIVA'
         AND datetime(i.expira_em) > CURRENT_TIMESTAMP
       LIMIT 1`,
     )
     .bind(await sha256(token))
-    .first<{ email: string; papel: string; comunidade_nome: string }>();
+    .first<{ email: string; papel: string; comunidade_nome: string; nivel: string | null }>();
   if (!invite || !['MEMBRO','LIDER','ADMIN_COMUNIDADE'].includes(invite.papel)) notFound();
   return (
     <AccessShell>
@@ -32,7 +34,7 @@ export default async function InvitePage({
         <header className="access-heading"><p className="access-eyebrow">CONVITE SEGURO · VÍNKULO</p>
         <h1>Entre na comunidade</h1>
         <p>
-          Este convite é individual e expira automaticamente. O papel concedido é {invite.papel === 'LIDER' ? 'líder' : invite.papel === 'ADMIN_COMUNIDADE' ? 'administrador desta comunidade' : 'membro'}.
+          Este convite é individual e expira automaticamente. O papel concedido é {invite.papel === 'LIDER' ? 'líder' : invite.papel === 'ADMIN_COMUNIDADE' ? 'administrador desta comunidade' : inviteLevelName(readInviteLevel(invite.nivel)).toLowerCase()}.
         </p></header>
         <InviteAcceptanceForm
           token={token}

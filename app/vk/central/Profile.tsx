@@ -17,7 +17,7 @@ import type { EventItem } from "./feed";
 
 export type Community = { id: number; nome: string; slug: string; descricao: string; cidade: string; criadoEm: string };
 
-export function EditProfileSheet({ community, onSaved, onClose, onAppearance }: { community: Community; onSaved: (community: Community) => void; onClose: () => void; onAppearance?: () => void }) {
+export function EditProfileSheet({ community, onSaved, onClose, onAppearance, fixedName }: { community: Community; onSaved: (community: Community) => void; onClose: () => void; onAppearance?: () => void; /** Quem só cuida da página pública não troca o nome. */ fixedName?: boolean }) {
   const [nome, setNome] = useState(community.nome), [descricao, setDescricao] = useState(community.descricao), [cidade, setCidade] = useState(community.cidade);
   const problem = nome.trim().length < 3 ? "O nome precisa de pelo menos 3 letras." : descricao.trim().length < 20 ? "Conte um pouco mais na descrição, com pelo menos 20 letras." : cidade.trim().length < 2 ? "Informe a cidade." : "";
   const changed = nome.trim() !== community.nome || descricao.trim() !== community.descricao || cidade.trim() !== community.cidade;
@@ -26,7 +26,7 @@ export function EditProfileSheet({ community, onSaved, onClose, onAppearance }: 
     return () => { onSaved({ ...community, nome: nome.trim(), descricao: descricao.trim(), cidade: cidade.trim() }); onClose(); say({ i: "check", t: "Perfil atualizado", s: "Toda a comunidade já vê" }); };
   }}>Salvar</Btn>}>
     <div className={k("stack")}>
-      <label className={k("field")}><span>Nome</span><input maxLength={120} value={nome} onChange={(event) => setNome(event.target.value)} /></label>
+      {!fixedName && <label className={k("field")}><span>Nome</span><input maxLength={120} value={nome} onChange={(event) => setNome(event.target.value)} /></label>}
       <label className={k("field")}><span>Sobre a comunidade</span><textarea maxLength={600} value={descricao} onChange={(event) => setDescricao(event.target.value)} placeholder="Quem são vocês e quando se encontram" /></label>
       <label className={k("field")}><span>Cidade</span><input maxLength={120} value={cidade} onChange={(event) => setCidade(event.target.value)} placeholder="Campinas, SP" /></label>
       {changed && problem && <p className={k("mute sm")} role="status">{problem}</p>}

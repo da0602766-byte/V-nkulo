@@ -162,5 +162,5 @@ export default function CommunityLifecycleWorkspace({ mode = "community", curren
   </section>;
 }
 const TYPE_LABELS: Record<string,string> = { CANCELAMENTO:"Encerramento do uso", DESATIVACAO:"Pausa da comunidade", REATIVACAO:"Reativação" };
-const DECISION_LABELS: Record<string,string> = { PENDENTE:"Aguardando análise", APROVADA:"Aprovada", RECUSADA:"Recusada", APROVADO:"Aprovado", RECUSADO:"Recusado" };
+const DECISION_LABELS: Record<string,string> = { PENDENTE:"Aguardando análise", APROVADA:"Aprovada", RECUSADA:"Recusada", APROVADO:"Aprovado", RECUSADO:"Recusado", CANCELADA:"Cancelada por quem pediu" };
 function formatDate(value: string) { return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value.includes("T") ? value : value.replace(" ", "T") + "Z")); }

@@ -32,6 +32,7 @@ const VALID_VIEWS = new Set([
   "membro",
   "lider",
   "comunidade",
+  "comunidades",
   "relatorios",
   "avisos",
   "configuracoes",

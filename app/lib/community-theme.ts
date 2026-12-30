@@ -2,6 +2,12 @@
 import type { CSSProperties } from "react";
 
 export type CommunityPaletteId =
+  | "MAR"
+  | "VIOLETA"
+  | "TERRA"
+  | "FOLHA"
+  | "CEU"
+  | "GRAFITE"
   | "NEUTRO"
   | "CLASSICO"
   | "MODERNO"
@@ -39,9 +45,186 @@ export type CommunityTheme = {
   logoUrl: string;
   bannerUrl: string;
   wallpaperUrl: string;
+  /** Desenho da capa quando não há imagem: uma das três composições. */
+  cover: CommunityCover;
 };
+export type CommunityCover = 0 | 1 | 2;
 
 export const COMMUNITY_PALETTES: CommunityPalette[] = [
+  {
+    id: "MAR",
+    name: "Mar",
+    description: "Azul-petróleo com âmbar.",
+    light: {
+      background: "#eff4f5",
+      surface: "#fbfdfd",
+      surface2: "#e1eaec",
+      text: "#12262d",
+      muted: "#586f77",
+      line: "#cddadd",
+      primary: "#123c49",
+      secondary: "#1c6476",
+      accent: "#f3b562",
+      shadow: "0 20px 55px rgba(24, 24, 32, 0.10)",
+    },
+    dark: {
+      background: "#071013",
+      surface: "#0e1a1e",
+      surface2: "#15262c",
+      text: "#edf6f7",
+      muted: "#9bb0b6",
+      line: "#25393f",
+      primary: "#5fb4c9",
+      secondary: "#3f93a8",
+      accent: "#f3b562",
+      shadow: "0 24px 68px rgba(0, 0, 0, 0.42)",
+    },
+  },
+  {
+    id: "VIOLETA",
+    name: "Violeta",
+    description: "Violeta profundo com lilás.",
+    light: {
+      background: "#f4f1fb",
+      surface: "#fdfcff",
+      surface2: "#e9e3f7",
+      text: "#1f1533",
+      muted: "#685c80",
+      line: "#d9d0ec",
+      primary: "#35127f",
+      secondary: "#5b2bc4",
+      accent: "#c9a7ff",
+      shadow: "0 20px 55px rgba(24, 24, 32, 0.10)",
+    },
+    dark: {
+      background: "#0b0813",
+      surface: "#151022",
+      surface2: "#201833",
+      text: "#f6f2ff",
+      muted: "#b0a4c8",
+      line: "#342950",
+      primary: "#a98bff",
+      secondary: "#8662ec",
+      accent: "#c9a7ff",
+      shadow: "0 24px 68px rgba(0, 0, 0, 0.42)",
+    },
+  },
+  {
+    id: "TERRA",
+    name: "Terra",
+    description: "Tijolo e areia.",
+    light: {
+      background: "#f8f1ec",
+      surface: "#fffbf8",
+      surface2: "#f0e2d8",
+      text: "#33201a",
+      muted: "#7b6257",
+      line: "#e2d0c4",
+      primary: "#7a2e12",
+      secondary: "#b4491f",
+      accent: "#ffc98a",
+      shadow: "0 20px 55px rgba(24, 24, 32, 0.10)",
+    },
+    dark: {
+      background: "#120b08",
+      surface: "#1d130f",
+      surface2: "#2a1c16",
+      text: "#fff3ec",
+      muted: "#c5aa9d",
+      line: "#452f26",
+      primary: "#f0946b",
+      secondary: "#d56f42",
+      accent: "#ffc98a",
+      shadow: "0 24px 68px rgba(0, 0, 0, 0.42)",
+    },
+  },
+  {
+    id: "FOLHA",
+    name: "Folha",
+    description: "Verde fechado com creme.",
+    light: {
+      background: "#eef5f1",
+      surface: "#fbfefc",
+      surface2: "#deebe4",
+      text: "#122b20",
+      muted: "#567065",
+      line: "#c9dbd1",
+      primary: "#0a4c34",
+      secondary: "#137a55",
+      accent: "#f6d98b",
+      shadow: "0 20px 55px rgba(24, 24, 32, 0.10)",
+    },
+    dark: {
+      background: "#07110c",
+      surface: "#0e1b15",
+      surface2: "#15281f",
+      text: "#edf8f2",
+      muted: "#9ab3a6",
+      line: "#254034",
+      primary: "#5cc398",
+      secondary: "#37a077",
+      accent: "#f6d98b",
+      shadow: "0 24px 68px rgba(0, 0, 0, 0.42)",
+    },
+  },
+  {
+    id: "CEU",
+    name: "Céu",
+    description: "Azul aberto com azul-claro.",
+    light: {
+      background: "#eef4fa",
+      surface: "#fbfdff",
+      surface2: "#deeaf6",
+      text: "#10263c",
+      muted: "#567089",
+      line: "#c9d9e9",
+      primary: "#0a3e73",
+      secondary: "#1569b8",
+      accent: "#8cd3ff",
+      shadow: "0 20px 55px rgba(24, 24, 32, 0.10)",
+    },
+    dark: {
+      background: "#060d15",
+      surface: "#0c1722",
+      surface2: "#132333",
+      text: "#eef6ff",
+      muted: "#9ab0c6",
+      line: "#213a52",
+      primary: "#6bb1f2",
+      secondary: "#3f8fd8",
+      accent: "#8cd3ff",
+      shadow: "0 24px 68px rgba(0, 0, 0, 0.42)",
+    },
+  },
+  {
+    id: "GRAFITE",
+    name: "Grafite",
+    description: "Grafite com lilás.",
+    light: {
+      background: "#f3f2f6",
+      surface: "#fdfcfe",
+      surface2: "#e7e5ed",
+      text: "#1c1a24",
+      muted: "#65616f",
+      line: "#d6d3df",
+      primary: "#1c1a24",
+      secondary: "#3b3749",
+      accent: "#c7aeff",
+      shadow: "0 20px 55px rgba(24, 24, 32, 0.10)",
+    },
+    dark: {
+      background: "#0b0a0e",
+      surface: "#141219",
+      surface2: "#1f1c27",
+      text: "#f5f3fa",
+      muted: "#aaa5b6",
+      line: "#322e3e",
+      primary: "#b7a4e6",
+      secondary: "#8f82b3",
+      accent: "#c7aeff",
+      shadow: "0 24px 68px rgba(0, 0, 0, 0.42)",
+    },
+  },
   {
     id: "NEUTRO",
     name: "Sem tema",
@@ -342,6 +525,7 @@ export const DEFAULT_COMMUNITY_THEME: CommunityTheme = {
   logoUrl: "",
   bannerUrl: "",
   wallpaperUrl: "",
+  cover: 0,
 };
 
 export function getCommunityPalette(id: CommunityPaletteId) {
@@ -406,5 +590,6 @@ export function parseCommunityTheme(
     logoUrl: assetUrl(source?.logoUrl),
     bannerUrl: assetUrl(source?.bannerUrl),
     wallpaperUrl: assetUrl(source?.wallpaperUrl),
+    cover: source?.cover === 1 || source?.cover === 2 ? source.cover : 0,
   };
 }

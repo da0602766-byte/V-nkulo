@@ -173,5 +173,5 @@ export async function PATCH(request: Request) {
     tipo: "IMPORTANTE", titulo: "Seus acessos mudaram", mensagem: "Abra o Vínkulo para ver o que você pode fazer agora.",
     area: "USUARIOS", usuarioId: person.usuarioId, comunidadeId: context.comunidadeId, destinoRota: "/painel?view=conta", criadoPor: "VÍNKULO",
   })));
-  return Response.json({ ok: true, version: version + 1, levels, cleared, ...summary }, { headers });
+  return Response.json({ ok: true, version: version + 1, levels, cleared, notified: notify.length, ...summary }, { headers });
 }

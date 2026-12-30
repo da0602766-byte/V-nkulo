@@ -606,3 +606,11 @@ html:has(.vk-chat2){scrollbar-gutter:auto!important}.vk-conv .vk-msgs>.vk-empty{
 .vk-toque{display:block;text-align:left;min-width:0;min-height:44px;background:none}.vk-note .vk-link{display:inline;min-height:0;padding:0}
 .vk-duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:479px){.vk-duo.vk-hora{grid-template-columns:1fr}}
 .vk-chips.vk-topo{margin-top:0}
+/* Gestão: o que o sistema tem além da prévia */
+.vk-nst>div{flex:1 1 0;min-width:76px;min-height:60px;border-radius:16px;background:var(--bg2);padding:9px 12px}.vk-nst.vk-seis{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));margin-top:6px}
+.vk-icn.vk-foto{overflow:hidden}.vk-icn.vk-foto img{width:100%;height:100%;object-fit:cover}
+.vk-gsc .vk-gscf{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;opacity:.85}.vk-caps .vk-cimg{height:62px}
+.vk-dsq.vk-topo{height:auto;min-height:104px;max-width:none;margin-top:16px;padding:16px 60px 16px 18px}.vk-dsq.vk-topo b{font-size:21px;max-width:20em}.vk-dsq.vk-topo button{position:absolute;right:8px;top:8px;z-index:1;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff}.vk-dsq.vk-topo button svg{position:static;width:20px;height:20px;opacity:1}
+.vk-parede{background:linear-gradient(color-mix(in srgb,var(--bg) 38%,transparent),var(--bg) min(64vh,620px)),var(--community-wallpaper-image) center top/cover no-repeat;background-size:100% 100%,100% min(64vh,620px);background-repeat:no-repeat}
+@media print{.vk-app>:first-child,.vk-gesl,.vk-dock,.vk-top,.vk-toasts{display:none!important}.vk-app,.vk-ges{display:block!important}.vk-view{padding:0;max-width:none}.vk-gpg .vk-btn,.vk-gpg .vk-chips,.vk-gpg .vk-block>header .vk-link{display:none!important}}
+.vk ::placeholder{color:#757575;opacity:1}.vk-gpg textarea{field-sizing:content;max-height:min(60vh,420px)}

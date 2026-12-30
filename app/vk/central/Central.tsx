@@ -19,7 +19,8 @@ import Trip, { answer, type Respond, type TripSchedule } from "../Trip";
 import { Block, Btn, Chips, Empty, Ic, Note, Tabs, Wait } from "../ui";
 import { Art, communityColors, ministryLook } from "./art";
 import { FEED_LIMIT, useFeed, useReturnToReading, type EventItem, type FeedItem } from "./feed";
-import { Phrase } from "./Highlight";
+import { openSection, type SectionId } from "../manage/sections";
+import { Phrase, TopMessage } from "./Highlight";
 import Manage from "./Manage";
 import Peek from "./Peek";
 import { OnlineBlock, PrayerBlock, usePresence } from "./People";
@@ -41,13 +42,13 @@ const fits = (post: FeedItem, filter: Filter) => filter === "TODOS" ? true : fil
 export type CentralProps = {
   communityId: number; communityName: string; communitySlug: string; permissions: string[]; access?: string[]; initialFeed: FeedItem[]; me: Face; userId: number; theme: CommunityTheme;
   /** Áreas que esta pessoa pode abrir; os atalhos seguem esta lista. */
-  areas: string[]; counts: { avisos: number; eventos: number; escalas: number; pedidos: number }; canChat: boolean; isAdmin: boolean; isOwner: boolean; readOnly: boolean; onNotices: () => void; onPerson: (membershipId: number) => void;
+  areas: string[]; counts: { avisos: number; eventos: number; escalas: number; pedidos: number }; canChat: boolean; /** Partes da Gestão que esta pessoa abre. */ sections: SectionId[]; isOwner: boolean; readOnly: boolean; onNotices: () => void; onPerson: (membershipId: number) => void;
 };
 
-export default function Central({ communityId, communityName, communitySlug, permissions, access, initialFeed, me, userId, theme, areas, counts, canChat, isAdmin, isOwner, readOnly, onNotices, onPerson }: CentralProps) {
+export default function Central({ communityId, communityName, communitySlug, permissions, access, initialFeed, me, userId, theme, areas, counts, canChat, sections, isOwner, readOnly, onNotices, onPerson }: CentralProps) {
   const can = (permission: string) => permissions.includes(permission), has = (area: string) => areas.includes(area);
   const canPublish = !readOnly && can("feed.publish"), moderator = can("feed.moderate"), canInvite = !readOnly && can("invites.manage");
-  const canReports = can("reports.view"), canLead = can("leadership.panel.view"), managing = !readOnly && (isAdmin || canReports || canLead);
+  const managing = !readOnly && (sections.length > 0 || can("leadership.panel.view"));
   const { posts, loading, error, more, load, refresh, loadMore } = useFeed(initialFeed);
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [events, setEvents] = useState<EventItem[] | null>(null);
@@ -138,7 +139,7 @@ export default function Central({ communityId, communityName, communitySlug, per
 
   return <>
     {tab === "mural" && !readOnly && has("fio") && <Peek canRegister={can("fio.register")} canAttend={can("requests.manage")} requestsEnabled={has("solicitacoes")} />}
-    <div className={k("cover")}>{theme.bannerUrl ? <SafeImage className={k("cimg")} src={theme.bannerUrl} alt="" fetchPriority="high" /> : <Art c={colors} />}</div>
+    <div className={k("cover")}>{theme.bannerUrl ? <SafeImage className={k("cimg")} src={theme.bannerUrl} alt="" fetchPriority="high" /> : <Art c={colors} k={theme.cover} />}</div>
     <div className={k("prof")}>
       <div className={k("row between")} style={{ alignItems: "flex-end" }}><div className={k("logo")}><div style={{ background: colors[0] }}>{theme.logoUrl ? <SafeImage src={theme.logoUrl} alt="" /> : ini(name)}</div></div>
         <div className={k("row")} style={{ gap: 8 }}><Btn c="s sml" i="share" onClick={() => setSheet("compartilhar")}>Compartilhar</Btn></div></div>
@@ -154,6 +155,7 @@ export default function Central({ communityId, communityName, communitySlug, per
     <div id="central-partes" style={{ display: "contents" }}>{tabs.length > 1 && <Tabs label="Partes da Central" items={tabs} at={tab} go={(next) => openTab(next)} />}</div>
     <div className={k(tab === "mural" && !readOnly && "cols")}><div className={k("rise")} key={tab}>
       {tab === "mural" && <>
+        {!readOnly && <TopMessage communityId={communityId} theme={theme} now={now} />}
         {trip && now > 0 && <section style={{ paddingTop: 18 }}><Trip schedule={trip} now={now} respond={respond} open={() => openArea("ministerios")} />{pending.length > 1 && <button type="button" className={k("link")} style={{ marginTop: 6 }} onClick={() => openArea("ministerios")}>Mais {pending.length - 1} {pending.length > 2 ? "escalas esperam" : "escala espera"} sua resposta</button>}</section>}
         <Moments posts={posts} seenKey={`vinkulo:seen-moments:${communityId}:${userId}`} now={now} onOpen={(id) => { setFilter("TODOS"); setTerm(null); showPost(id); }} />
         {canPublish && <button type="button" className={k("fala")} onClick={() => { setEditing(null); setSheet("publicar"); }}><Av p={me} z={38} /><span className={k("g mute")}>{draft.text.trim() ? "Continuar o que você estava escrevendo" : "O que você quer contar?"}</span><Ic n="img" s={21} /></button>}
@@ -179,7 +181,7 @@ export default function Central({ communityId, communityName, communitySlug, per
         {profile && !profile.equipes?.length && <Empty i="flag" t="Você ainda não está em um ministério" s="Quando alguém da liderança incluir você, a equipe aparece aqui." />}
         <OnlineBlock presence={presence} now={now} />
       </>}
-      {tab === "gestao" && <Manage unread={counts.avisos} onNotices={onNotices} canReports={canReports && has("relatorios")} canLead={canLead && has("lider")} canAdmin={isAdmin} />}
+      {tab === "gestao" && <Manage unread={counts.avisos} onNotices={onNotices} sections={sections} />}
     </div>
       {tab === "mural" && !readOnly && <aside>
         {has("eventos") && <Block t="Na agenda" link={<button type="button" className={k("link")} onClick={() => openTab("agenda", true)}>Ver tudo</button>}>{agenda(3)}</Block>}
@@ -191,9 +193,9 @@ export default function Central({ communityId, communityName, communitySlug, per
 
     {sheet === "compartilhar" && <ShareSheet t={`Compartilhar ${name}`} canChat={canChat} onClose={() => setSheet("")} url={`${window.location.origin}/comunidades/${community?.slug || communitySlug}`} message={`Conheça a comunidade ${name} no Vínkulo.`} note="Quem recebe vê só a página de apresentação. Para participar, a pessoa pede entrada ou recebe um convite." />}
     {sheet === "convidar" && <InviteSheet canPromote={isOwner} onClose={() => setSheet("")} />}
-    {sheet === "editar" && community && <EditProfileSheet community={community} onClose={() => setSheet("")} onSaved={(next) => setProfile((current) => current && { ...current, community: next })} onAppearance={isAdmin ? () => { setSheet(""); openArea("configuracoes"); } : undefined} />}
+    {sheet === "editar" && community && <EditProfileSheet community={community} onClose={() => setSheet("")} onSaved={(next) => setProfile((current) => current && { ...current, community: next })} onAppearance={sections.includes("aparencia") ? () => { setSheet(""); openSection("aparencia"); } : undefined} />}
     {sheet === "eu" && <MeSheet me={me} permissions={permissions} access={access} onClose={() => setSheet("")} />}
-    {sheet === "hierarquia" && <HierarchySheet onClose={() => setSheet("")} onAdjust={isAdmin ? () => { setSheet(""); openArea("configuracoes"); } : undefined} />}
+    {sheet === "hierarquia" && <HierarchySheet onClose={() => setSheet("")} onAdjust={sections.includes("hierarquia") ? () => { setSheet(""); openSection("hierarquia"); } : undefined} />}
     {sheet === "publicar" && <PublishSheet key={editing?.id || "nova"} me={me} communityName={name} edit={editing || undefined} draft={draft} setDraft={setDraft} events={mineEvents} onClose={() => { setSheet(""); setEditing(null); }}
       onDone={async (result) => { if (tab !== "mural") openTab("mural"); setFilter("TODOS"); setTerm(null); await refresh().catch(() => undefined); if (result) { setFresh(result.id); showPost(result.id); window.setTimeout(() => setFresh(0), 3000); } }} />}
     {event && <EventSheet event={event} colors={colors} canPark={canPark(event)} onClose={() => setEvent(null)} />}

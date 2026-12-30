@@ -28,13 +28,21 @@ export async function GET() {
 export async function PATCH(request: Request) {
   const access = await requireTenantPermission("parking.configure");
   if ("error" in access) return access.error;
-  const parsed = parseParkingConfig(
-    (((await request.json().catch(() => null)) ?? {})) as Record<string, unknown>,
-  );
+  const db = getD1();
+  const current = await db
+    .prepare("SELECT nome_modulo, cor_destaque, regras FROM estacionamento_configuracoes WHERE comunidade_id = ?")
+    .bind(access.context.comunidadeId)
+    .first<{ nome_modulo: string | null; cor_destaque: string | null; regras: string | null }>();
+  // Quem só liga e desliga não manda o resto: responsável e instruções ficam.
+  const parsed = parseParkingConfig({
+    nomeModulo: current?.nome_modulo,
+    corDestaque: current?.cor_destaque,
+    ...readRules(current?.regras),
+    ...(((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>),
+  });
   if ("error" in parsed) {
     return Response.json({ error: parsed.error }, { status: 400 });
   }
-  const db = getD1();
   await db
     .prepare(
       `INSERT INTO estacionamento_configuracoes

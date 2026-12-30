@@ -3,15 +3,12 @@ import { navigateDocument } from '../lib/document-navigation';
 import { preloadWorkspace } from '../lib/workspace-preload';
 import { OPEN_AREA_EVENT, cancelAction, startAction, type OpenAreaDetail } from "../lib/open-area";
 import SafeImage from "./SafeImage";
-import CommunityHighlight from "./CommunityHighlight";
-import InviteRevocationList from './InviteRevocationList';
 import VinkuloLoading from "./VinkuloLoading";
 import dynamic from "next/dynamic";
-import { type CSSProperties, FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PilotFeatureState } from "../lib/pilot-data";
 import type { TenantContext, TenantMembership } from "../lib/tenant";
 import { communityThemeStyle, type CommunityTheme } from "../lib/community-theme";
-import type { CommunityManagementView } from "./CommunityAdminWorkspace";
 import GlobalVisualEditor from "./GlobalVisualEditorLazy";
 import PilotNotificationCenter, {
   type NotificationUnreadSummary,
@@ -27,12 +24,15 @@ import TemporaryAccessWatcher from "./TemporaryAccessWatcher";
 import CloseDetailsOnOutside from "./CloseDetailsOnOutside";
 import CommunityCentral from "./CommunityCentral";
 import "../vk/vk.css";
+import Explore from "../vk/open/Explore";
+import { WELCOME } from "../vk/welcome";
 import Central from "../vk/central/Central";
 import { SideHighlight } from "../vk/central/Highlight";
 import type { FeedItem as FeedPost } from "../vk/central/feed";
-import { face, type Face } from "../vk/face";
+import { face, ini, type Face } from "../vk/face";
 import { Dock, Rail, Top, View as Stage, type Area } from "../vk/Frame";
 import { k } from "../vk/k";
+import { fromOldAddress, isOldManagement, sectionsFor } from "../vk/manage/sections";
 import { AccountSheet, AppearanceSheet, CreateSheet, LeaveSheet, MenuSheet, ShortcutSheet, type CreateAction } from "../vk/Menus";
 import { leave, onNavigate, visit } from "../vk/nav";
 import Page from "../vk/page";
@@ -45,15 +45,12 @@ import { Btn, Empty, Head, Wait } from "../vk/ui";
 
 const moduleLoading = () => <Wait label="Carregando esta área…" />;
 const AccountProfileWorkspace = dynamic(() => import("./AccountProfileWorkspace"), { loading: moduleLoading });
-const CommunityAdminWorkspace = dynamic(() => import("./CommunityAdminWorkspace"), { loading: moduleLoading });
-const CommunityLifecycleWorkspace = dynamic(() => import("./CommunityLifecycleWorkspace"), { loading: moduleLoading });
+const Board = dynamic(() => import("../vk/manage/Board"), { loading: moduleLoading });
 const Fio = dynamic(() => import("../vk/fio/Fio"), { loading: moduleLoading });
 const Ministries = dynamic(() => import("../vk/ministry/Ministries"), { loading: moduleLoading });
 const Calendar = dynamic(() => import("../vk/calendar/Calendar"), { loading: moduleLoading });
-const LeadershipWorkspace = dynamic(() => import("./LeadershipWorkspace"), { loading: moduleLoading });
 const NetworkWorkspace = dynamic(() => import("./NetworkWorkspace"), { loading: moduleLoading });
 const Parking = dynamic(() => import("../vk/parking/Parking"), { loading: moduleLoading });
-const HierarchySettings = dynamic(() => import("./HierarchySettings"), { loading: moduleLoading });
 const People = dynamic(() => import("../vk/people/People"), { loading: moduleLoading });
 const MyArea = dynamic(() => import("../vk/people/People").then((module) => module.MyArea), { loading: moduleLoading });
 const Chat = dynamic(() => import("../vk/chat/Chat"), { loading: moduleLoading });
@@ -90,17 +87,13 @@ type View =
   | "estacionamento"
   | "redes"
   | "membro"
-  | "lider"
   | "comunidade"
-  | "continuidade"
+  | "comunidades"
   | "visual-editor"
   | "pessoas"
   | "solicitacoes"
   | "mensagens"
-  | "conta"
-  | "relatorios"
-  | "avisos"
-  | "configuracoes";
+  | "conta";
 type NavigationFocus = { anchor?: string; event?: string };
 const MENU: { id: View; label: string; permission: string }[] = [
   { id: "inicio", label: "Início", permission: "dashboard.view" },
@@ -113,13 +106,8 @@ const MENU: { id: View; label: string; permission: string }[] = [
   { id: "estacionamento", label: "Estacionamento", permission: "parking.view" },
   { id: "redes", label: "Redes e unidades", permission: "networks.view" },
   { id: "membro", label: "Painel do membro", permission: "dashboard.view" },
-  { id: "lider", label: "Painel de liderança", permission: "leadership.panel.view" },
   { id: "pessoas", label: "Pessoas", permission: "people.view" },
-  { id: "comunidade", label: "Central da Comunidade", permission: "dashboard.view" },
-  { id: "relatorios", label: "Relatórios", permission: "reports.view" },
-  { id: "avisos", label: "Avisos", permission: "dashboard.view" },
-  { id: "configuracoes", label: "Configurações", permission: "dashboard.view" },
-  { id: "continuidade", label: "Continuidade", permission: "community.lifecycle.request" },
+  { id: "comunidade", label: "Gestão da comunidade", permission: "dashboard.view" },
 ];
 
 // Ordem, nome e ícone de cada área no menu lateral e na folha "Tudo do Vínkulo".
@@ -137,22 +125,11 @@ const AREAS: { id: View; t: string; i: Area["i"]; g: string }[] = [
   { id: "comunidade", t: "Gestão", i: "gear", g: "Operação" },
   { id: "redes", t: "Redes", i: "share", g: "Operação" },
 ];
-// Telas que abrem por dentro da Gestão ou da conta: têm voltar, não menu próprio.
+// Telas que abrem por dentro da conta: têm voltar, não menu próprio.
 const INNER_VIEWS: Partial<Record<View, { t: string; back: View; s: string }>> = {
   membro: { t: "Meus vínculos", back: "inicio", s: "Seus dados, equipes e células nesta comunidade." },
-  lider: { t: "Liderança", back: "comunidade", s: "Acompanhamento e decisões permitidas à liderança." },
-  relatorios: { t: "Relatórios", back: "comunidade", s: "Escolha o período e consulte os registros." },
-  avisos: { t: "Pendências e recados", back: "comunidade", s: "Recados recebidos e o que ainda não foi lido." },
-  configuracoes: { t: "Configurações", back: "comunidade", s: "Cada assunto diz o que muda antes de salvar." },
-  continuidade: { t: "Continuidade", back: "comunidade", s: "Situação da comunidade e preservação do histórico." },
   conta: { t: "Meu perfil e conta", back: "inicio", s: "Seus dados, sua senha e o que a comunidade vê." },
 };
-const COMMUNITY_MANAGEMENT_VIEWS: CommunityManagementView[] = [
-  "membro",
-  "lider",
-  "pessoas",
-  "continuidade",
-];
 const VIEW_MODULE: Partial<Record<View, TenantContext["modules"][number]>> = {
   eventos: "events",
   ministerios: "ministries",
@@ -175,6 +152,9 @@ const MAX_FONT_SCALE = 1.25;
 const DEFAULT_MOBILE_SHORTCUTS: View[] = ["inicio", "solicitacoes", "mensagens"];
 // Até dezembro de 2026 estes eram os atalhos de fábrica, gravados sem a pessoa pedir.
 const FORMER_MOBILE_SHORTCUTS = "inicio,eventos,solicitacoes";
+
+// A tela pedida pode ter outro nome hoje; o endereço é acertado logo depois.
+const entryView = (view: string) => (isOldManagement(view) ? "comunidade" : view === "avisos" ? "inicio" : view) as View;
 
 function normalizeMobileShortcuts(value: unknown, allowedViews: View[]) {
   const allowed = new Set(allowedViews);
@@ -224,17 +204,19 @@ function PilotDashboardContent({
   memberships,
   feed,
   features,
-  parkingEnabled,
+  parkingEnabled: parkingAtStart,
   userName,
   userEmail,
   userPhotoUrl,
   systemOwner,
   initialView,
-  communityTheme,
+  communityTheme: themeAtStart,
 }: PilotDashboardProps) {
   const draftNavigation = useWorkspaceDraftNavigation();
   const allowDeparture = draftNavigation?.allowDeparture;
-  const [view, setView] = useState<View>(initialView as View);
+  const [view, setView] = useState<View>(entryView(initialView));
+  // O que a Gestão muda aparece na hora, sem recarregar o painel.
+  const [communityTheme, setCommunityTheme] = useState(themeAtStart), [communityName, setCommunityName] = useState(active.comunidadeNome), [parkingEnabled, setParkingEnabled] = useState(parkingAtStart);
   const [sheet, setSheet] = useState<"menu" | "create" | "account" | "appearance" | "leave" | "shortcuts" | null>(null);
   const [shortcutSlot, setShortcutSlot] = useState(0);
   const [mobileShortcuts, setMobileShortcuts] = useState<View[]>(DEFAULT_MOBILE_SHORTCUTS);
@@ -297,9 +279,6 @@ function PilotDashboardContent({
   }, []);
   const [fontScale, setFontScale] = useState(1);
   const [fontScaleHydrated, setFontScaleHydrated] = useState(false);
-  const [inviteMessage, setInviteMessage] = useState("");
-  const [inviteLink, setInviteLink] = useState("");
-  const [inviteLoading, setInviteLoading] = useState(false);
   const [about, setAbout] = useState({ communityId: 0, text: "", city: "" });
   const [unreadMessages, setUnreadMessages] = useState(0);
   const unreadTotalRef = useRef(0);
@@ -378,26 +357,13 @@ function PilotDashboardContent({
             ["inicio", "pessoas"].includes(
               item.id,
             )) &&
-          (item.id !== "configuracoes" || active.isCommunityOwner || active.permissions.some(permission => ["community.theme.manage", "invites.manage", "parking.configure", "membership.requests.manage"].includes(permission))) &&
+          (item.id !== "comunidade" || sectionsFor(active).length > 0) &&
           (item.id !== "estacionamento" || parkingEnabled) &&
-          (item.id !== "redes" || features.networkModuleEnabled) &&
-          (item.id !== "lider" ||
-            ["LIDER", "PASTOR", "ADMIN_COMUNIDADE", "SUPERADMIN"].includes(
-              active.papel,
-            )),
+          (item.id !== "redes" || features.networkModuleEnabled),
       ),
-    [
-      active.communityAccess,
-      active.isOwner,
-      active.isCommunityOwner,
-      active.modules,
-      active.papel,
-      active.permissions,
-      active.visitorPersonalAccess,
-      features.networkModuleEnabled,
-      parkingEnabled,
-    ],
+    [active, features.networkModuleEnabled, parkingEnabled],
   );
+  const managing = allowedMenu.some((item) => item.id === "comunidade");
   const mobileShortcutStorageKey = useMemo(
     () => `vinkulo:mobile-shortcuts:${userEmail.trim().toLowerCase()}:${active.comunidadeId}`,
     [active.comunidadeId, userEmail],
@@ -412,7 +378,7 @@ function PilotDashboardContent({
       ...AREAS.filter((area) => area.id === "mensagens" ? canChat : allowedMenu.some((item) => item.id === area.id))
         .map((area) => ({ ...area, n: counts[area.id] || 0, sig: area.id === "fio" && newSignal })),
       ...labModules.map((module) => ({ id: `modulo:${module.id}`, t: module.name, i: "cubo" as const, g: "Abas da comunidade", href: `/painel/modulos/${module.id}` })),
-      { id: "comunidades", t: "Comunidades", i: "sala", g: "Explorar", href: "/comunidades" },
+      { id: "comunidades", t: "Comunidades", i: "sala", g: "Explorar" },
     ];
   }, [allowedMenu, canChat, labModules, newSignal, unreadMessages, unreadNotifications]);
   const shortcutAreas = useMemo(() => areas.filter((area) => !area.href), [areas]);
@@ -451,14 +417,6 @@ function PilotDashboardContent({
       // A troca continua funcional durante a sessão quando o armazenamento falha.
     }
   }
-
-  const communityManagementItems = useMemo(
-    () =>
-      allowedMenu
-        .filter((item) => COMMUNITY_MANAGEMENT_VIEWS.includes(item.id as CommunityManagementView))
-        .map((item) => ({ id: item.id as CommunityManagementView, label: item.label, description: INNER_VIEWS[item.id]?.s || "Diretório, funções e oficiais da comunidade." })),
-    [allowedMenu],
-  );
 
   useEffect(() => {
     if (active.communityAccess === "FEED_ONLY") return;
@@ -545,7 +503,11 @@ function PilotDashboardContent({
   // O endereço é a fonte da verdade da área aberta, inclusive ao voltar.
   useEffect(() => {
     const syncFromAddress = () => {
-      const candidate = new URL(window.location.href).searchParams.get("view");
+      const { searchParams, hash } = new URL(window.location.href), candidate = searchParams.get("view");
+      // Endereços de antes da Gestão nova: avisos, atalhos salvos e links enviados.
+      if (candidate && isOldManagement(candidate)) { visit(fromOldAddress(candidate, searchParams.get("assunto"), hash), "none", true); return; }
+      if (candidate === "avisos") { visit({ view: "inicio" }, "none", true); window.setTimeout(() => window.dispatchEvent(new CustomEvent("vinkulo:open-notifications")), 300); return; }
+      if (candidate === "comunidade" && !managing && !searchParams.get("secao")) { visit({ view: "inicio" }, "none", true); return; }
       // Mantém a rota solicitada no estado mesmo quando ela não é permitida,
       // para renderizar explicitamente o bloqueio em vez de deixar uma aba
       // anterior aberta sob uma URL não autorizada.
@@ -557,18 +519,21 @@ function PilotDashboardContent({
       currentAddress.searchParams.set("view", "inicio");
       window.history.replaceState({ ...window.history.state, view: "inicio" }, "", currentAddress);
     }
-    const stop = onNavigate(syncFromAddress);
+    const stop = onNavigate(syncFromAddress), first = window.setTimeout(syncFromAddress, 0);
     window.addEventListener("pageshow", syncFromAddress);
-    return () => { stop(); window.removeEventListener("pageshow", syncFromAddress); };
-  }, []);
+    return () => { stop(); window.clearTimeout(first); window.removeEventListener("pageshow", syncFromAddress); };
+  }, [managing]);
 
-  const permitted = (id: View) => id === "inicio" || id === "conta" || (id === "mensagens" && canChat) || allowedMenu.some((item) => item.id === id);
+  const permitted = (id: View) => id === "inicio" || id === "conta" || id === "comunidades" || (id === "mensagens" && canChat) || allowedMenu.some((item) => item.id === id);
   const accessDeniedView = !permitted(view);
   const visibleView: View = accessDeniedView ? "inicio" : view;
 
   const openView = useCallback((nextView: View, focus?: NavigationFocus) => {
     setSheet(null);
     closeSheets();
+    // O menu e as ligações antigas também pedem as partes da Gestão pelo nome.
+    if (isOldManagement(nextView)) { visit(fromOldAddress(nextView, null, ""), "push"); return; }
+    if ((nextView as string) === "avisos") { window.dispatchEvent(new CustomEvent("vinkulo:open-notifications")); return; }
     if (nextView === "visitantes") {
       if (openingVisitors) return;
       setOpeningVisitors(true);
@@ -625,6 +590,15 @@ function PilotDashboardContent({
     return () => window.removeEventListener("vinkulo:open-chat", handleOpenChat);
   }, [openChat]);
 
+  // Saudação de quem acabou de passar pela tela de entrada.
+  const greeting = useRef({ name: userName, photo: userPhotoUrl, id: active.userId, place: active.comunidadeNome });
+  useEffect(() => {
+    try { if (!sessionStorage.getItem(WELCOME)) return; sessionStorage.removeItem(WELCOME); } catch { return; }
+    const { name, photo, id, place } = greeting.current;
+    const timer = window.setTimeout(() => say({ p: { nome: name, foto: photo || null, id, h: 0 }, t: "Que bom ter você aqui", s: place, snd: "toque" }), 420);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // Ctrl+K continua abrindo a busca de áreas e pessoas.
   useEffect(() => {
     const openSearch = (event: KeyboardEvent) => {
@@ -634,7 +608,7 @@ function PilotDashboardContent({
     return () => document.removeEventListener("keydown", openSearch);
   }, []);
 
-  const can = (permission: string) => active.permissions.includes(permission);
+  const can = (permission: string) => active.permissions.includes(permission), sections = managing ? sectionsFor(active) : [];
   const hasArea = (id: View) => areas.some((area) => area.id === id);
   const createActions = (active.communityAccess === "FEED_ONLY" ? [] : [
     can("feed.publish") && { i: "mega", t: "Nova publicação", s: "Compartilhar no mural", run: () => openView("inicio", { event: "vinkulo:new-publication" }) },
@@ -651,7 +625,7 @@ function PilotDashboardContent({
     canChat && { i: "chat", t: "Nova conversa", s: "Membros e liderança", run: () => openView("mensagens", { event: "vinkulo:new-chat" }) },
   ].filter(Boolean)) as CreateAction[];
 
-  async function switchCommunity(comunidadeId: number) {
+  async function switchCommunity(comunidadeId: number, path = "/painel?view=inicio") {
     if (switching || comunidadeId === active.comunidadeId) return;
     if (draftNavigation?.hasDrafts && !window.confirm("Você tem alterações não salvas. Descartar o rascunho e trocar de comunidade?")) return;
     setSwitching(true);
@@ -665,37 +639,12 @@ function PilotDashboardContent({
       const result = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) throw new Error(result.error || "Não foi possível trocar de comunidade.");
       allowDeparture?.();
-      navigateDocument("/painel?view=inicio");
+      navigateDocument(path);
       return;
     } catch (error) {
       sayError((error as Error).name === "TimeoutError" ? "A troca de comunidade demorou. Verifique sua conexão e tente novamente." : (error as Error).message);
     }
     setSwitching(false);
-  }
-
-  async function createInvite(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    setInviteLoading(true);
-    setInviteMessage("");
-    setInviteLink("");
-    const body = Object.fromEntries(new FormData(formElement).entries());
-    try {
-      const response = await fetch("/api/pilot/convites", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const result = (await response.json()) as { error?: string; inviteUrl?: string };
-      if (!response.ok) throw new Error(result.error || "Não foi possível criar.");
-      setInviteMessage("Convite de membro criado. Copie o link agora.");
-      setInviteLink(result.inviteUrl || "");
-      formElement.reset();
-    } catch (error) {
-      setInviteMessage((error as Error).message);
-    } finally {
-      setInviteLoading(false);
-    }
   }
 
   if (accessInvalidated) return <p role="status">Atualizando seu acesso…</p>;
@@ -704,7 +653,7 @@ function PilotDashboardContent({
   const me: Face = face({ nome: userName, foto_perfil: userPhotoUrl, titulo_oficial: officialTitle, papel: active.papel, id: active.userId });
   const roleText = active.communityAccess === "FEED_ONLY" ? "Proprietário · somente feed" : active.isOwner ? "Proprietário do sistema" : ROLE_LABELS[active.papel] || active.papel;
   const logo = <span className={k("av")} style={{ "--z": "36px", "--ac": "#123C49", "--at": "#fff" } as CSSProperties} aria-hidden="true">
-    {communityTheme.logoUrl ? <SafeImage className={k("avf")} fallbackName={active.comunidadeNome} loading="lazy" src={communityTheme.logoUrl} alt="" /> : getInitials(active.comunidadeNome)}</span>;
+    {communityTheme.logoUrl ? <SafeImage className={k("avf")} fallbackName={communityName} loading="lazy" src={communityTheme.logoUrl} alt="" /> : ini(communityName)}</span>;
   const openSounds = () => { setSheet(null); window.dispatchEvent(new CustomEvent("vinkulo:open-sounds")); };
   const openNotices = () => { setSheet(null); window.dispatchEvent(new CustomEvent("vinkulo:open-notifications")); };
   const homeActions = <div className={k("stack")} style={{ maxWidth: 260, margin: "0 auto" }}><Btn c="k" onClick={() => openView("inicio")}>Ir para a Central</Btn></div>;
@@ -725,18 +674,18 @@ function PilotDashboardContent({
       {openingVisitors && <VinkuloLoading label="Abrindo Visitantes…" />}
       {switching && <VinkuloLoading label="Entrando na comunidade…" />}
       <div className={k("app")}>
-        <Rail areas={areas} at={INNER_VIEWS[visibleView]?.back === "comunidade" ? "comunidade" : visibleView} go={(id) => openView(id as View)} warm={(id) => preloadWorkspace(id)}>
+        <Rail areas={areas} at={visibleView} go={(id) => openView(id as View)} warm={(id) => preloadWorkspace(id)}>
           {systemOwner && <div className="vk-old pilot-dashboard" data-ui-version="v2" data-area="editorial"><EditorialSidebarSchedule onOpen={() => navigateDocument("/proprietario?tab=editorial")} /></div>}
           {visibleView === "inicio" && <SideHighlight key={active.comunidadeId} communityId={active.comunidadeId} />}
         </Rail>
         <div>
-          <Top logo={logo} name={active.comunidadeNome} onWho={() => setSheet("account")}>
+          <Top logo={logo} name={communityName} onWho={() => setSheet("account")}>
             {active.isOwner && active.communityAccess === "OWNER" && (
               <span id="global-editor-toolbar-slot" className="global-editor-toolbar-slot" aria-label="Aparência" />
             )}
             <PilotNotificationCenter look="vk" onUnreadChange={setUnreadNotifications} />
           </Top>
-          <Stage>
+          <Stage wall={visibleView === "inicio" && Boolean(communityTheme.wallpaperUrl)}>
             {active.temporaryAccess && (
               <TemporaryAccessWatcher
                 resourceLabel={active.temporaryAccess.resource === "ESTACIONAMENTO" ? "Estacionamento" : "Escala em modo leitura"}
@@ -744,13 +693,13 @@ function PilotDashboardContent({
               />
             )}
             {accessDeniedView ? <Page title="Acesso negado"><div role="alert"><Empty i="lock" t="Esta área não está liberada para você" s="O seu perfil nesta comunidade não tem permissão para este recurso.">{homeActions}</Empty></div></Page> :
-            <WorkspaceDeck<View> active={visibleView} onNavigate={openView} allowed={[...allowedMenu.map((item) => item.id), "conta", "inicio", "mensagens"]}>
+            <WorkspaceDeck<View> active={visibleView} onNavigate={openView} allowed={[...allowedMenu.map((item) => item.id), "conta", "comunidades", "inicio", "mensagens"]}>
               {(visibleView) => <WorkspaceErrorBoundary resetKey={`${active.comunidadeId}:${visibleView}`}>
-                {visibleView === "inicio" && <Page title={active.comunidadeNome}>
+                {visibleView === "inicio" && <Page title={communityName}>
                   <Central
                     key={active.comunidadeId}
                     communityId={active.comunidadeId}
-                    communityName={active.comunidadeNome}
+                    communityName={communityName}
                     communitySlug={active.comunidadeSlug}
                     permissions={active.permissions}
                     initialFeed={feed as FeedPost[]}
@@ -760,7 +709,7 @@ function PilotDashboardContent({
                     areas={allowedMenu.map((item) => item.id)}
                     counts={{ avisos: unreadNotifications.total, eventos: unreadNotifications.eventos, escalas: unreadNotifications.escalas, pedidos: unreadNotifications.pedidos }}
                     canChat={canChat}
-                    isAdmin={allowedMenu.some((item) => item.id === "configuracoes")}
+                    sections={sections}
                     isOwner={active.isCommunityOwner || active.isOwner}
                     readOnly={active.communityAccess === "FEED_ONLY"}
                     onNotices={openNotices}
@@ -770,62 +719,19 @@ function PilotDashboardContent({
                 {visibleView === "fio" && <Page title="Fio do dia"><Fio key={active.comunidadeId} permissions={active.permissions} hierarchyActive={Boolean(active.hierarchy)} areas={allowedMenu.map((item) => item.id)} /></Page>}
                 {visibleView === "visitantes" && <a className={k("link")} href="/painel/visitantes">Abrir Visitantes</a>}
                 {visibleView === "eventos" && <Page title="Calendário"><Calendar key={active.comunidadeId} slug={active.comunidadeSlug} canChat={canChat} can={{ manage: can("events.manage"), answer: can("events.rsvp"), park: hasArea("estacionamento"), schedules: hasArea("ministerios") }} /></Page>}
-                {visibleView === "ministerios" && <Ministries key={active.comunidadeId} preferenceKey={`${active.comunidadeId}:${active.userId}`} permissions={active.permissions} communityName={active.comunidadeNome} userId={active.userId} canPeople={allowedMenu.some((item) => item.id === "pessoas")} canChat={canChat} />}
+                {visibleView === "ministerios" && <Ministries key={active.comunidadeId} preferenceKey={`${active.comunidadeId}:${active.userId}`} permissions={active.permissions} communityName={communityName} userId={active.userId} canPeople={allowedMenu.some((item) => item.id === "pessoas")} canChat={canChat} />}
                 {visibleView === "solicitacoes" && <Requests key={active.comunidadeId} communityId={active.comunidadeId} />}
                 {visibleView === "celulas" && <Cells key={active.comunidadeId} canChat={canChat} />}
                 {visibleView === "estacionamento" && <Parking key={active.comunidadeId} operates={active.permissions.includes("parking.view")} reports={active.permissions.includes("parking.view") && active.permissions.includes("reports.view")} />}
                 {visibleView === "mensagens" && <Chat key={active.comunidadeId} target={chatTargetUserId} sequence={chatOpenSequence} canPeople={hasArea("pessoas")} onOpened={clearChatTarget} onReading={handleReadingChat} />}
                 {visibleView === "pessoas" && <People key={active.comunidadeId} permissions={active.permissions} access={active.hierarchy?.access} canPlan={can("schedules.manage") && allowedMenu.some((item) => item.id === "ministerios")} canCheck={can("schedules.manage")} />}
                 {visibleView === "redes" && features.networkModuleEnabled && <Page title="Redes"><Island name="redes"><NetworkWorkspace /></Island></Page>}
-                {visibleView === "comunidade" && <Page title="Gestão"><Island name="comunidade"><CommunityCentral key={`${active.comunidadeId}:comunidade`} communityId={active.comunidadeId} mode="overview" reportsEnabled={active.permissions.includes("reports.view")} reportPreferenceKey={`${active.comunidadeId}:${active.userId}`} canScheduleReports={active.isCommunityOwner} userName={userName} allowedViews={[...allowedMenu.map((item) => item.id), "conta"]} onNotifications={openNotices} /></Island></Page>}
+                {visibleView === "comunidade" && <Board key={active.comunidadeId} active={active} name={communityName} theme={communityTheme} areas={allowedMenu.map((item) => item.id)} onTheme={setCommunityTheme} onName={setCommunityName} onParking={setParkingEnabled} />}
                 {visibleView === "membro" && <Page title={INNER_VIEWS.membro!.t} back={() => leave({ view: INNER_VIEWS.membro!.back })}><Head t={INNER_VIEWS.membro!.t} s={INNER_VIEWS.membro!.s} />
                   <MyArea key={active.comunidadeId} permissions={active.permissions} access={active.hierarchy?.access} />
                   <Island name="membro"><CommunityCentral key={`member:${active.comunidadeId}`} communityId={active.comunidadeId} mode="member" reportsEnabled={active.permissions.includes("reports.view")} /></Island></Page>}
-                {INNER_VIEWS[visibleView] && visibleView !== "membro" && <Inner id={visibleView} onBack={() => leave({ view: INNER_VIEWS[visibleView]!.back })}>
-                  {(visibleView === "relatorios" || visibleView === "avisos") && <CommunityCentral
-                    key={`${active.comunidadeId}:${visibleView}`} communityId={active.comunidadeId}
-                    mode={visibleView === "relatorios" ? "reports" : "notices"}
-                    reportsEnabled={active.permissions.includes("reports.view")}
-                    reportPreferenceKey={`${active.comunidadeId}:${active.userId}`}
-                    canScheduleReports={active.isCommunityOwner}
-                    userName={userName} allowedViews={[...allowedMenu.map((item) => item.id), "conta"]}
-                    onNotifications={openNotices} />}
-                  {visibleView === "lider" && <>
-                    <CommunityCentral key={`leadership:${active.comunidadeId}`} communityId={active.comunidadeId} mode="leadership" reportsEnabled={active.permissions.includes("reports.view")} />
-                    <LeadershipWorkspace mode={active.permissions.includes("pastoral.panel.view") ? "pastoral" : "leader"} communityName={active.comunidadeNome} />
-                  </>}
-                  {visibleView === "conta" && <>{ANDROID_OFFLINE_AVAILABLE && <OfflineModeEntry />}<AccountProfileWorkspace /></>}
-                  {visibleView === "configuracoes" && (
-                    <CommunityAdminWorkspace
-                      deviceSlot={ANDROID_OFFLINE_AVAILABLE ? <OfflineModeEntry /> : null}
-                      contentSlot={active.permissions.includes("community.theme.manage") ? <CommunityHighlight key={`highlight:${active.comunidadeId}`} communityId={active.comunidadeId} editor /> : null}
-                      hideManagementHub
-                      hierarchySlot={active.isCommunityOwner || active.isOwner ? <HierarchySettings key={`hierarchy:${active.comunidadeId}`} /> : null}
-                accessSlot={
-                  active.permissions.includes("invites.manage") ? (
-                    <>
-                      <form className="pilot-form invite-generator" onSubmit={createInvite}>
-                        <label>E-mail da pessoa<input name="email" type="email" required autoComplete="off" /></label>
-                        <label>Perfil<select name="papel" defaultValue="MEMBRO"><option value="MEMBRO">Membro</option>{(active.isCommunityOwner || active.isOwner) && <><option value="LIDER">Líder</option><option value="ADMIN_COMUNIDADE">Administrador da comunidade</option></>}</select></label>
-                        <label>Validade (horas)<input name="horas" type="number" min={1} max={168} defaultValue={48} required /></label>
-                        <button disabled={inviteLoading}>{inviteLoading ? "Criando…" : "Criar convite"}</button>
-                      </form>
-                      {inviteMessage && <p className="pilot-form-message" role="status">{inviteMessage}</p>}
-                      {inviteLink && <div className="invite-result"><label>Link individual<input readOnly value={inviteLink} onFocus={(event) => event.currentTarget.select()} /></label><button onClick={() => navigator.clipboard.writeText(inviteLink)}>Copiar link</button></div>}
-                      <InviteRevocationList refreshKey={inviteLink} />
-                    </>
-                  ) : null
-                }
-                      managementItems={communityManagementItems}
-                      onOpenManagementView={(nextView) => openView(nextView)}
-                      canManageCommunity={active.permissions.includes("community.theme.manage")}
-                      canManageRequests={active.permissions.includes("membership.requests.manage")}
-                      canConfigureParking={active.permissions.includes("parking.configure")}
-                      canManageRegistrationLinks={active.isCommunityOwner}
-                    />
-                  )}
-                  {visibleView === "continuidade" && <CommunityLifecycleWorkspace key={active.comunidadeId} currentCommunityId={active.comunidadeId} />}
-                </Inner>}
+                {visibleView === "comunidades" && <Explore activeId={active.comunidadeId} canChat={canChat} onSwitch={switchCommunity} />}
+                {visibleView === "conta" && <Inner id="conta" onBack={() => leave({ view: INNER_VIEWS.conta!.back })}>{ANDROID_OFFLINE_AVAILABLE && <OfflineModeEntry />}<AccountProfileWorkspace /></Inner>}
               </WorkspaceErrorBoundary>}
             </WorkspaceDeck>}
           </Stage>
@@ -842,14 +748,14 @@ function PilotDashboardContent({
       {sheet === "appearance" && <AppearanceSheet storageId={userEmail} scale={fontScale} onScale={(value) => setFontScale(Math.min(MAX_FONT_SCALE, Math.max(MIN_FONT_SCALE, Math.round(value * 100) / 100)))} close={() => setSheet(null)} />}
       {sheet === "leave" && <LeaveSheet before={() => allowDeparture?.()} close={() => setSheet(null)} />}
       {sheet === "account" && <AccountSheet me={me} email={userEmail} role={roleText} slug={active.comunidadeSlug} owner={active.isOwner} switching={switching}
-        community={{ id: active.comunidadeId, name: active.comunidadeNome, logo, detail: (about.communityId === active.comunidadeId && about.city) || "Comunidade ativa" }} about={about.communityId === active.comunidadeId ? about.text : ""}
+        community={{ id: active.comunidadeId, name: communityName, logo, detail: (about.communityId === active.comunidadeId && about.city) || "Comunidade ativa" }} about={about.communityId === active.comunidadeId ? about.text : ""}
         communities={memberships.map((membership) => ({ id: membership.comunidadeId, name: membership.comunidadeNome }))} onSwitch={(id) => void switchCommunity(id)}
         onAccount={() => openView("conta")} onNotes={allowedMenu.some((item) => item.id === "membro") ? () => openView("membro") : undefined} onAppearance={() => setSheet("appearance")} onLeave={() => setSheet("leave")} close={() => setSheet(null)} />}
       <Toasts onMore={openNotices} />
       {active.isOwner && active.communityAccess === "OWNER" && (
         <GlobalVisualEditor
           canEdit
-          communityName={active.comunidadeNome}
+          communityName={communityName}
           screenId={`panel:${visibleView}`}
         />
       )}
@@ -892,7 +798,3 @@ function rememberRecentView(view: View) {
   }
 }
 
-function getInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return parts.slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "US";
-}

@@ -15,6 +15,14 @@ function clean(value: unknown, maximum: number) {
   return String(value ?? "").trim().slice(0, maximum);
 }
 
+type Context = NonNullable<Awaited<ReturnType<typeof getActiveTenantContext>>["context"]>;
+type SessionUser = NonNullable<Awaited<ReturnType<typeof getSessionUser>>>;
+const mayEdit = (user: SessionUser, context: Context) =>
+  Boolean(user.system_owner) || context.isCommunityOwner || context.communityAccess === "OWNER" || context.papel === "ADMIN_COMUNIDADE";
+// Quem a assinante liberou para a página pública muda a apresentação e a
+// cidade. O nome da comunidade continua só com quem administra.
+const mayDescribe = (user: SessionUser, context: Context) => mayEdit(user, context) || Boolean(context.hierarchy?.access.includes("apa"));
+
 export async function GET() {
   const user = await getSessionUser();
   if (!user) {
@@ -37,6 +45,7 @@ export async function GET() {
   // Quem só observa o mural (proprietário da plataforma) não recebe números nem equipes.
   const context = tenant.context;
   const inside = context.communityAccess !== "FEED_ONLY";
+  const canEdit = mayEdit(user, context);
   const perfil = inside ? await profileNumbers(context) : null;
   return Response.json(
     {
@@ -49,11 +58,8 @@ export async function GET() {
         cidade: String(row.cidade_publica || ""),
         criadoEm: String(row.criado_em || ""),
       },
-      canEdit:
-        Boolean(user.system_owner) ||
-        tenant.context.isCommunityOwner ||
-        tenant.context.communityAccess === "OWNER" ||
-        tenant.context.papel === "ADMIN_COMUNIDADE",
+      canEdit,
+      canDescribe: mayDescribe(user, context),
     },
     { headers: { "Cache-Control": "no-store" } },
   );
@@ -63,7 +69,7 @@ export async function GET() {
  * Totais, liderança e equipes do perfil. Os totais são só números; as equipes
  * seguem a mesma regra da área de Ministérios: cada pessoa vê aquelas em que está.
  */
-async function profileNumbers(context: NonNullable<Awaited<ReturnType<typeof getActiveTenantContext>>["context"]>) {
+async function profileNumbers(context: Context) {
   const db = getD1();
   const cid = context.comunidadeId, uid = context.userId;
   const has = (permission: string, module: string) =>
@@ -259,19 +265,15 @@ export async function PATCH(request: Request) {
   if (!tenant.context) {
     return Response.json({ error: "Selecione uma comunidade." }, { status: 409 });
   }
-  const canEdit =
-    Boolean(user.system_owner) ||
-    tenant.context.isCommunityOwner ||
-    tenant.context.communityAccess === "OWNER" ||
-    tenant.context.papel === "ADMIN_COMUNIDADE";
-  if (!canEdit) {
+  const canEdit = mayEdit(user, tenant.context);
+  if (!mayDescribe(user, tenant.context)) {
     return Response.json(
       { error: "Você não pode editar esta comunidade." },
       { status: 403 },
     );
   }
   const payload = (((await request.json().catch(() => null)) ?? {})) as Record<string, unknown>;
-  const nome = clean(payload.nome, 120);
+  const nome = canEdit ? clean(payload.nome, 120) : tenant.context.comunidadeNome;
   const descricao = clean(payload.descricao, 600);
   const cidade = clean(payload.cidade, 120);
   if (nome.length < 3 || descricao.length < 20 || cidade.length < 2) {
@@ -283,10 +285,10 @@ export async function PATCH(request: Request) {
   const db = getD1();
   await db
     .prepare(
-      `UPDATE comunidades SET nome = ?, descricao_publica = ?, cidade_publica = ?
+      `UPDATE comunidades SET nome = CASE WHEN ? = 1 THEN ? ELSE nome END, descricao_publica = ?, cidade_publica = ?
        WHERE id = ? AND status = 'ATIVA'`,
     )
-    .bind(nome, descricao, cidade, tenant.context.comunidadeId)
+    .bind(canEdit ? 1 : 0, nome, descricao, cidade, tenant.context.comunidadeId)
     .run();
   await recordTenantAudit(
     db,

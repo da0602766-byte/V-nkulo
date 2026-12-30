@@ -200,10 +200,14 @@ export async function PATCH(request: Request) {
       { status: 400 },
     );
   }
+  const maxUses = body.maxUses === undefined ? null : Number(body.maxUses);
+  if (maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 10000)) {
+    return Response.json({ error: "Use de 1 a 10000 cadastros." }, { status: 400 });
+  }
   const result = await db
     .prepare(
       `UPDATE links_cadastro_membros
-       SET titulo = ?, abre_em = ?, fecha_em = ?, auto_excluir = ?, atualizado_em = CURRENT_TIMESTAMP
+       SET titulo = ?, abre_em = ?, fecha_em = ?, auto_excluir = ?, max_usos = COALESCE(?, max_usos), atualizado_em = CURRENT_TIMESTAMP
        WHERE id = ? AND criado_por = ? AND status = 'ATIVO'
          AND EXISTS (
            SELECT 1 FROM comunidades c
@@ -211,7 +215,7 @@ export async function PATCH(request: Request) {
              AND c.proprietario_usuario_id = links_cadastro_membros.criado_por
          )`,
     )
-    .bind(title, opensAt.toISOString(), closesAt.toISOString(), autoDelete ? 1 : 0, id, access.user.id)
+    .bind(title, opensAt.toISOString(), closesAt.toISOString(), autoDelete ? 1 : 0, maxUses, id, access.user.id)
     .run();
   if (!Number((result.meta as { changes?: number }).changes || 0)) {
     return Response.json({ error: "Link ativo não encontrado." }, { status: 404 });

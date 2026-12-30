@@ -34,7 +34,9 @@ export async function PUT(request: Request) {
   const filters = reportFilters(new URLSearchParams({ ...rollingReportPeriod(dias,new Date()),
     area: String(body?.area || ""), group: String(body?.grupo || ""), status: String(body?.situacao || "") }));
   if (!filters) return Response.json({ error: "Revise os filtros do agendamento." }, { status: 400, headers });
-  const proxima_execucao = nextReportRun(frequencia);
+  const horario = body?.horario === undefined ? "09:00" : String(body.horario);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(horario)) return Response.json({ error: "Escolha um horário válido." }, { status: 400, headers });
+  const proxima_execucao = nextReportRun(frequencia,new Date(),horario);
   await db.prepare(`INSERT INTO relatorios_agendamentos(comunidade_id,usuario_id,frequencia,dias,area,grupo,situacao,proxima_execucao)
     VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(comunidade_id,usuario_id) DO UPDATE SET frequencia=excluded.frequencia,dias=excluded.dias,
     area=excluded.area,grupo=excluded.grupo,situacao=excluded.situacao,proxima_execucao=excluded.proxima_execucao,versao=relatorios_agendamentos.versao+1`)

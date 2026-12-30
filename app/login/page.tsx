@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
-import AccessPortal from "../components/AccessPortal";
 import { getSessionUser } from "../lib/local-auth";
 import { getPilotLoginConfig } from "../lib/pilot-login-config";
 import { listTenantMemberships } from "../lib/tenant";
 import { safeRelativeReturnPath } from "../lib/safe-return-path";
+import Login from "../vk/Login";
 
 export const dynamic = "force-dynamic";
 
@@ -45,12 +45,11 @@ export default async function LoginPage({
       "Este cadastro não está mais disponível. Fale com o administrador.",
   };
   return (
-    <AccessPortal
+    <Login
       initialMessage={
         params.erro || sessionMessages[params.motivo || ""] || ""
       }
       siteName={config.siteName}
-      logoUrl={config.logoUrl}
       returnTo={returnTo}
     />
   );

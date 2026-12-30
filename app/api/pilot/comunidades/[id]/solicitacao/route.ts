@@ -1,4 +1,5 @@
 import { getD1 } from "../../../../../../db";
+import { rateLimit } from "../../../../../lib/access-security";
 import { parseJoinRequestMessage } from "../../../../../lib/feed-validation";
 import { getSessionUser } from "../../../../../lib/local-auth";
 import { notifyCommunityManagers } from "../../../../../lib/pilot-notifications";
@@ -22,6 +23,9 @@ export async function POST(request: Request, context: Context) {
   }
   const payload = (((await request.json().catch(() => null)) ?? {})) as { mensagem?: unknown };
   const mensagem = parseJoinRequestMessage(payload.mensagem);
+  if (!(await rateLimit(request, "join-community", String(user.id), 12))) {
+    return Response.json({ error: "Aguarde 15 minutos antes de tentar novamente." }, { status: 429 });
+  }
   const db = getD1();
   const community = await db
     .prepare(
@@ -110,4 +114,17 @@ export async function POST(request: Request, context: Context) {
     { ok: true, status: "PENDENTE", requestId: requestRow?.id || null },
     { status: 201 },
   );
+}
+
+/** Quem pediu pode desistir enquanto ninguém respondeu. */
+export async function DELETE(_request: Request, context: Context) {
+  const user = await getSessionUser();
+  if (!user) return Response.json({ error: "Faça login para continuar." }, { status: 401 });
+  const comunidadeId = Number((await context.params).id);
+  if (!Number.isInteger(comunidadeId) || comunidadeId <= 0) return Response.json({ error: "Comunidade inválida." }, { status: 400 });
+  const db = getD1();
+  const removed = await db.prepare("DELETE FROM solicitacoes_entrada_comunidade WHERE usuario_id = ? AND comunidade_id = ? AND status = 'PENDENTE'").bind(user.id, comunidadeId).run();
+  if (!removed.meta.changes) return Response.json({ error: "Este pedido já foi respondido." }, { status: 409 });
+  await db.prepare("INSERT INTO auditoria_piloto (comunidade_id, usuario_id, evento, resultado, metadados) VALUES (?, ?, 'SOLICITACAO_ENTRADA_CANCELADA', 'SUCESSO', '{}')").bind(comunidadeId, user.id).run();
+  return Response.json({ ok: true });
 }

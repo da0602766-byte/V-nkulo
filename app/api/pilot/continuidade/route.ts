@@ -1,5 +1,6 @@
 import { getD1 } from "../../../../db";
 import { verifyPassword, findSystemOwnerAccount } from "../../../lib/local-auth";
+import { createSystemNotification } from "../../../lib/system-notifications";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../lib/tenant";
 
@@ -109,6 +110,7 @@ export async function POST(request: Request) {
   if (action === "CRIAR_SOLICITACAO") {
     return createRequest(payload, access);
   }
+  if (action === "CANCELAR") return cancelRequest(payload, access);
   if (action === "INICIAR_ANALISE" || action === "RECUSAR" || action === "APROVAR") {
     return reviewRequest(action, payload, access);
   }
@@ -277,6 +279,33 @@ async function createRequest(
     },
     { status: 201 },
   );
+}
+
+/** Enquanto ninguém decidiu, quem pediu (ou responde pela comunidade) desiste. */
+async function cancelRequest(payload: Record<string, unknown>, access: TenantAccess) {
+  const requestId = Number(payload.requestId);
+  if (!Number.isSafeInteger(requestId) || requestId <= 0) return badRequest("Solicitação inválida.");
+  const db = getD1();
+  const row = await db
+    .prepare(
+      `UPDATE solicitacoes_ciclo_comunidade
+       SET status = CASE WHEN tipo = 'REATIVACAO' THEN 'SUSPENSA' ELSE 'ATIVA' END,
+         decisao = 'CANCELADA', atualizado_em = CURRENT_TIMESTAMP
+       WHERE id = ? AND comunidade_id = ? AND decisao = 'PENDENTE' AND (solicitante_id = ? OR ? = 1)
+       RETURNING tipo`,
+    )
+    .bind(requestId, access.context.comunidadeId, access.user.id, access.context.isCommunityOwner ? 1 : 0)
+    .first<{ tipo: string }>();
+  if (!row) return notFound("Esta solicitação já foi respondida ou não é sua.");
+  const support = await findSystemOwnerAccount(db);
+  if (support && Number(support.id) !== access.user.id) {
+    await createSystemNotification(db, {
+      titulo: "Solicitação de continuidade cancelada", area: "MENU", entidadeId: requestId, usuarioId: Number(support.id), destinoRota: "/proprietario",
+      mensagem: `${access.context.comunidadeNome} desistiu da solicitação de ${row.tipo.toLowerCase()}.`, criadoPor: access.user.nome,
+    });
+  }
+  await recordTenantAudit(db, access.context, access.user.id, "CONTINUIDADE_CANCELADA", "SUCESSO", { requestId, type: row.tipo });
+  return Response.json({ ok: true, status: "CANCELADA" });
 }
 
 async function reviewRequest(

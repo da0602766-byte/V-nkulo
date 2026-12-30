@@ -1,5 +1,6 @@
 import { getD1 } from "../../db";
-import { parseCommunityTheme, type CommunityPaletteId } from "./community-theme";
+import { parseCommunityTheme, type CommunityCover, type CommunityPaletteId } from "./community-theme";
+import { readPublicPage } from "./public-page";
 
 export type PublicCommunity = {
   id: number;
@@ -14,6 +15,8 @@ export type PublicCommunity = {
   logoUrl: string;
   bannerUrl: string;
   paletteId: CommunityPaletteId;
+  cover: CommunityCover;
+  horarios: string;
 };
 
 export type PublicCommunityEvent = {
@@ -85,11 +88,13 @@ type CommunityRow = {
   publicacoes_publicas: number;
   eventos_publicos: number;
   theme_json: string | null;
+  pagina_json: string | null;
 };
 
 const COMMUNITY_SELECT = `SELECT c.id, c.nome, c.slug, c.descricao_publica,
   c.cidade_publica, c.ambiente_demo, c.feed_publico_habilitado,
   theme.valor AS theme_json,
+  pagina.valor AS pagina_json,
   (SELECT COUNT(*) FROM publicacoes_piloto p
     WHERE p.comunidade_id = c.id
       AND p.status = 'PUBLICADA'
@@ -101,7 +106,9 @@ const COMMUNITY_SELECT = `SELECT c.id, c.nome, c.slug, c.descricao_publica,
       AND julianday(e.inicia_em) >= julianday('now', '-1 day')) AS eventos_publicos
   FROM comunidades c
   LEFT JOIN configuracoes theme
-    ON theme.chave = 'community_theme:' || c.id`;
+    ON theme.chave = 'community_theme:' || c.id
+  LEFT JOIN configuracoes pagina
+    ON pagina.chave = 'public_page:' || c.id`;
 
 export async function getPublicCommunities(
   search = "",
@@ -365,7 +372,7 @@ function mapCommunity(row: CommunityRow): PublicCommunity {
       rawTheme = null;
     }
   }
-  const theme = parseCommunityTheme(rawTheme);
+  const theme = parseCommunityTheme(rawTheme), page = readPublicPage(row.pagina_json);
   return {
     id: Number(row.id),
     nome: row.nome,
@@ -375,10 +382,12 @@ function mapCommunity(row: CommunityRow): PublicCommunity {
     ambienteDemo: Boolean(row.ambiente_demo),
     feedPublicoHabilitado: Boolean(row.feed_publico_habilitado),
     publicacoesPublicas: Number(row.publicacoes_publicas || 0),
-    eventosPublicos: Number(row.eventos_publicos || 0),
+    eventosPublicos: page.eventos ? Number(row.eventos_publicos || 0) : 0,
+    horarios: page.horarios,
     logoUrl: theme.logoUrl,
     bannerUrl: theme.bannerUrl,
     paletteId: theme.paletteId,
+    cover: theme.cover,
   };
 }
 

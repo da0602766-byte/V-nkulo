@@ -12,7 +12,7 @@ export async function GET() {
   await cleanupResolvedJoinRequests(db, access.context.comunidadeId);
   const result = await db
     .prepare(
-      `SELECT s.id, s.usuario_id, u.nome, u.email, s.mensagem, s.status,
+      `SELECT s.id, s.usuario_id, u.nome, u.email, u.foto_perfil, s.mensagem, s.status,
         s.solicitado_em, s.analisado_em
       FROM solicitacoes_entrada_comunidade s
       JOIN usuarios u ON u.id = s.usuario_id

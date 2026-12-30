@@ -37,7 +37,9 @@ export async function PATCH(request: Request) {
   )
     ? requested.wallpaperUrl
     : currentTheme.wallpaperUrl;
+  // Quem não conhece um campo não o apaga: vale o que já estava salvo.
   const theme = parseCommunityTheme({
+    ...currentTheme,
     ...requested,
     wallpaperUrl: canEditWallpaper
       ? requestedWallpaper
@@ -67,6 +69,7 @@ export async function PATCH(request: Request) {
     "SUCESSO",
     {
       comunidadeId: access.context.comunidadeId,
+      ...(theme.paletteId !== currentTheme.paletteId ? { paleta: theme.paletteId } : {}),
       papelDeParedeAlterado:
         canEditWallpaper && theme.wallpaperUrl !== currentTheme.wallpaperUrl,
     },

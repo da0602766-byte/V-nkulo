@@ -88,7 +88,7 @@ export function Dock({ shortcuts, at, go, onCreate, onMenu, onHold, menuSignal, 
 }
 
 /** Miolo da página: recebe a transição entre telas. */
-export function View({ children }: { children: ReactNode }) {
+export function View({ wall = false, children }: { /** Papel de parede da comunidade atrás da Central. */ wall?: boolean; children: ReactNode }) {
   const page = usePageInfo();
-  return <main className={k("view", page.bare && "bare")} data-editor-key="conteudo-principal">{children}</main>;
+  return <main className={k("view", page.bare && "bare", wall && "parede")} data-editor-key="conteudo-principal">{children}</main>;
 }

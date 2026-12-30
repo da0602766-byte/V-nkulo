@@ -5,9 +5,15 @@ import { permissionsForTenantRole } from "./tenant-policy.mjs";
 import type { TenantContext } from "./tenant";
 
 export type ReportFrequency = "SEMANAL" | "MENSAL";
-export function nextReportRun(frequency: ReportFrequency, now = new Date()) {
+const BRASILIA = 3 * 3_600_000;
+/** Hora de Brasília em que o resumo sai, tirada do próprio agendamento. */
+export const reportHour = (run: string) => new Date(Date.parse(run) - BRASILIA).toISOString().slice(11,16);
+export function nextReportRun(frequency: ReportFrequency, moment = new Date(), hour = "09:00") {
+  // A conta é feita no relógio de Brasília para a segunda-feira não virar terça.
+  const now = new Date(moment.getTime() - BRASILIA);
   const next = new Date(now);
-  next.setUTCHours(12,0,0,0);
+  const [hours, minutes] = hour.split(":").map(Number);
+  next.setUTCHours(hours,minutes,0,0);
   if (frequency === "SEMANAL") {
     next.setUTCDate(next.getUTCDate() + (8 - next.getUTCDay()) % 7);
     if (next <= now) next.setUTCDate(next.getUTCDate() + 7);
@@ -15,7 +21,7 @@ export function nextReportRun(frequency: ReportFrequency, now = new Date()) {
     next.setUTCDate(1);
     if (next <= now) next.setUTCMonth(next.getUTCMonth() + 1);
   }
-  return next.toISOString();
+  return new Date(next.getTime() + BRASILIA).toISOString();
 }
 
 type Due = { comunidade_id: number; usuario_id: number; frequencia: ReportFrequency; dias: number; area: string; grupo: string; situacao: string;
@@ -62,7 +68,7 @@ export async function deliverScheduledReports(db: D1Database, now = new Date()) 
           WHERE c.id=relatorios_agendamentos.comunidade_id AND c.proprietario_usuario_id=relatorios_agendamentos.usuario_id AND c.status='ATIVA'
             AND (s.comunidade_id IS NULL OR (s.status='ATIVA' AND (s.termina_em IS NULL OR datetime(s.termina_em)>datetime(?))
               AND EXISTS(SELECT 1 FROM json_each(s.contrato,'$.recursos') WHERE value='reports'))))`)
-        .bind(nextReportRun(entry.frequencia,now),entry.comunidade_id,entry.usuario_id,entry.proxima_execucao,entry.versao,now.toISOString()),
+        .bind(nextReportRun(entry.frequencia,now,reportHour(entry.proxima_execucao)),entry.comunidade_id,entry.usuario_id,entry.proxima_execucao,entry.versao,now.toISOString()),
       db.prepare(`INSERT INTO notificacoes_sistema(tipo,titulo,mensagem,area,usuario_id,comunidade_id,destino_rota,criado_por)
         SELECT 'INFO','Resumo de gestão disponível',?,'ESCALAS',?,?,?,'SISTEMA' WHERE changes()=1`)
         .bind(`${received} de ${expected} relatórios esperados recebidos, ${overdue} em atraso e ${reviewing} em revisão.`,entry.usuario_id,entry.comunidade_id,destination),

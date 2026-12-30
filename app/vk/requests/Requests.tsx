@@ -4,6 +4,7 @@ import SafeImage from "../../components/SafeImage";
 import { REQUEST_KINDS, REQUEST_LOOK, defaultReach, firstName, requestAgo, type RequestKind } from "../../lib/request-look";
 import { Av, face, HqL, HqT } from "../face";
 import { k } from "../k";
+import { useParam, visit } from "../nav";
 import Page from "../page";
 import { say, sayError } from "../say";
 import Sheet from "../Sheet";
@@ -24,7 +25,9 @@ export default function Requests({ communityId }: { communityId: number }) {
   const [tracking, setTracking] = useState(0);
   const [readers, setReaders] = useState(false);
   const [pastor, setPastor] = useState<Pastor | null>(null);
-  const art = usePrayerArt(communityId);
+  const art = usePrayerArt(communityId), wanted = useParam("aba");
+  // "Precisa de você", na Gestão, abre direto a fila de quem atende.
+  useEffect(() => { if (wanted !== "atendimento" || !central.canOperate) return; setMode("queue"); visit({ aba: null }, "none", true); }, [wanted, central.canOperate, setMode]);
 
   const start = useCallback((kind: RequestKind | "") => {
     // Trocar de assunto leva o texto junto: nada do que foi escrito se perde.
