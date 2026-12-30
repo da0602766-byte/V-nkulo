@@ -13,6 +13,7 @@ import {
 } from "../../../lib/ministry-validation";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { warnScheduleConflicts } from "../../../lib/calendar-notices";
 import { notifyUser } from "../../../lib/pilot-notifications";
 import { isSystemOwnerAccount } from "../../../lib/local-auth";
 import { listScheduleSubstitutionCandidatesBatch } from "../../../lib/schedule-substitution";
@@ -821,6 +822,7 @@ async function createSchedule(request: Request) {
       avisoPendente=true;
       console.error(`Escala ${scheduleId} publicada, mas uma ou mais notificações falharam.`);
     }
+    await warnScheduleConflicts(db, access.context.comunidadeId, scheduleId, notificationRecipients);
   }
   await recordTenantAudit(
     db,

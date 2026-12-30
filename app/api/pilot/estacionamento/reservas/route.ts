@@ -1,3 +1,4 @@
+import { parkingOff } from "../../../../lib/event-parking";
 import { parkingAuditStatement } from "../../../../lib/parking-audit";
 import { getD1 } from "../../../../../db";
 import { maskDocument, normalizeBrazilianPhone, onlyDigits, validateCpfCnpj } from "../../../../lib/brazilian-validation";
@@ -75,12 +76,13 @@ export async function POST(request: Request) {
   let eventTitle = "";
   if (eventId) {
     const linkedEvent = await db.prepare(
-      `SELECT id, titulo, reservas_abrem_em FROM eventos_comunidade
+      `SELECT id, titulo, inicia_em, reservas_abrem_em FROM eventos_comunidade
        WHERE id = ? AND comunidade_id = ? AND status = 'PUBLICADO' LIMIT 1`,
-    ).bind(eventId, access.context.comunidadeId).first<{ id: number; titulo: string; reservas_abrem_em: string | null }>();
+    ).bind(eventId, access.context.comunidadeId).first<{ id: number; titulo: string; inicia_em: string; reservas_abrem_em: string | null }>();
     if (!linkedEvent) {
       return Response.json({ error: "O evento ou culto escolhido não está mais disponível." }, { status: 409 });
     }
+    if (parkingOff(linkedEvent)) return Response.json({ error: "Esta atividade não tem reserva de vagas." }, { status: 409 });
     if (linkedEvent.reservas_abrem_em && Date.parse(linkedEvent.reservas_abrem_em) > Date.now()) return Response.json({ error: "As reservas desta atividade ainda não abriram." }, { status: 409 });
     eventTitle = linkedEvent.titulo;
   }

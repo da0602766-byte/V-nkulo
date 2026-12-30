@@ -51,8 +51,8 @@ function useFeed<T>(key: string, load: (signal: AbortSignal) => Promise<T>, acti
 type Bookings = { reservas: Reservation[]; canManage: boolean; total: number };
 
 /** Quem vai estacionar: cultos, vagas do horário escolhido e as próprias reservas. */
-export function useBooking(active: boolean, onConfirmed: (item: Reservation) => void) {
-  const [chosen, setChosen] = useState(0), [span, setSpan] = useState<{ start: string; end: string } | null>(null), [events, setEvents] = useState<NonNullable<ParkingData["eventos"]>>([]);
+export function useBooking(active: boolean, onConfirmed: (item: Reservation) => void, wanted = 0) {
+  const [chosen, setChosen] = useState(wanted), [span, setSpan] = useState<{ start: string; end: string } | null>(null), [events, setEvents] = useState<NonNullable<ParkingData["eventos"]>>([]);
   const known = useRef<Map<number, string> | null>(null), notify = useRef(onConfirmed), intent = useRef({ payload: "", id: "" });
   useEffect(() => { notify.current = onConfirmed; });
   const eventId = events.some((item) => item.id === chosen) ? chosen : events[0]?.id || 0;

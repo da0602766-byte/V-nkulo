@@ -13,6 +13,7 @@ import {
   type MinistryCustomField,
 } from "../../../../lib/ministry-validation";
 import { rateLimit } from "../../../../lib/access-security";
+import { warnScheduleConflicts } from "../../../../lib/calendar-notices";
 import { notifyUser } from "../../../../lib/pilot-notifications";
 import { assignScheduleSubstitute } from "../../../../lib/schedule-substitution";
 import { recordTenantAudit } from "../../../../lib/tenant-audit";
@@ -521,6 +522,7 @@ export async function PATCH(request: Request, context: Context) {
     if (notificationResults.some((item) => item.status === "rejected")) {
       console.error(`Escala ${id} publicada, mas uma ou mais notificações falharam.`);
     }
+    await warnScheduleConflicts(db, access.context.comunidadeId, id, recipients.results.map((recipient) => Number(recipient.usuario_id)));
     await audit("ESCALA_V213_PUBLICADA", {
       escalaId: id,
       ministerioId: schedule.ministerio_id,
@@ -980,6 +982,7 @@ export async function PATCH(request: Request, context: Context) {
       destination: "/painel?view=ministerios",
       createdBy: String(access.user.id),
     });
+    await warnScheduleConflicts(db, access.context.comunidadeId, id, [Number(volunteer.usuario_id)]);
     return Response.json({ ok: true });
   }
 

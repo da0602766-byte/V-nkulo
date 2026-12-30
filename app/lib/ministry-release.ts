@@ -1,3 +1,4 @@
+import { warnScheduleConflicts } from "./calendar-notices";
 import { notifyUser } from "./pilot-notifications";
 
 type Due = { id:number; titulo:string; comunidade_id:number };
@@ -27,6 +28,7 @@ export async function releaseSchedules(db:D1Database, rows:Due[]) {
     if (notificationResults.some((item) => item.status === "rejected")) {
       console.error(`Escala agendada ${schedule.id} publicada, mas uma ou mais notificações falharam.`);
     }
+    await warnScheduleConflicts(db, communityId, Number(schedule.id), recipients.results.map((recipient) => Number(recipient.usuario_id)));
   }
 }
 

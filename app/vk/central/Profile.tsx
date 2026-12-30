@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { openArea } from "../../lib/open-area";
+import { visit } from "../nav";
 import { ask } from "../api";
 import { Av, HqT, type Face } from "../face";
 import { accessFrom, AccessSheet } from "../Hier";
@@ -55,7 +56,7 @@ export function MeSheet({ me, permissions, access: granted, onClose }: { me: Fac
 export const eventWhen = (event: EventItem) => { const date = moment(event.inicia_em); return `${cap(date.toLocaleDateString("pt-BR", { weekday: "long" }).split("-")[0])}, ${date.getMinutes() ? date.toLocaleTimeString("pt-BR", { hour: "numeric", minute: "2-digit" }) : `${date.getHours()}h`}`; };
 export function EventSheet({ event, colors, canPark, onClose }: { event: EventItem; colors: readonly [string, string, string]; canPark: boolean; onClose: () => void }) {
   const date = moment(event.inicia_em);
-  return <Sheet t={event.titulo} onClose={onClose} foot={<><Btn c="s" i="cal" onClick={() => { onClose(); openArea("eventos"); }}>Calendário</Btn>{canPark && <Btn i="car" onClick={() => { onClose(); openArea("estacionamento"); }}>Reservar vaga</Btn>}</>}>
+  return <Sheet t={event.titulo} onClose={onClose} foot={<><Btn c="s" i="cal" onClick={() => { onClose(); visit({ view: "eventos", evento: event.id }); }}>Calendário</Btn>{canPark && <Btn i="car" onClick={() => { onClose(); visit({ view: "estacionamento", aba: "reservar", evento: event.id }); }}>Reservar vaga</Btn>}</>}>
     <div style={{ height: 150, borderRadius: 22, overflow: "hidden" }}><Art c={colors} k={1} /></div>
     <dl className={k("kv")} style={{ marginTop: 8 }}><div><dt>Quando</dt><dd>{eventWhen(event)}<span className={k("mute sm")} style={{ display: "block", fontWeight: 400 }}>{date.toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}</span></dd></div><div><dt>Onde</dt><dd>{event.local || "A confirmar"}</dd></div>
       {Number(event.confirmacoes) > 0 && <div><dt>Vão participar</dt><dd className={k("num")}>{event.confirmacoes}</dd></div>}</dl>

@@ -1,4 +1,5 @@
 import type { getD1 } from "../../db";
+import { PARKING_ON_SQL } from "./event-parking";
 
 type Database = ReturnType<typeof getD1>;
 type ParkingEvent = { id: number; titulo: string; inicia_em: string; termina_em: string | null; reservas_abrem_em: string | null; escalas_abrem_em: string | null; status: string; local: string };
@@ -6,7 +7,7 @@ type ParkingEvent = { id: number; titulo: string; inicia_em: string; termina_em:
 /** Shared tenant projection: never returns another member's identity. */
 export async function readParkingContext(db: Database, communityId: number, userId: number, url: URL) {
   const events = await db.prepare(`SELECT id,titulo,inicia_em,termina_em,reservas_abrem_em,escalas_abrem_em,status,local
-    FROM eventos_comunidade WHERE comunidade_id=? AND status='PUBLICADO'
+    FROM eventos_comunidade WHERE comunidade_id=? AND status='PUBLICADO' AND ${PARKING_ON_SQL}
       AND datetime(COALESCE(termina_em,inicia_em),'+4 hours')>=datetime('now') ORDER BY inicia_em,id`)
     .bind(communityId).all<ParkingEvent>();
   const requestedId = Number(url.searchParams.get("eventoId"));

@@ -1,6 +1,7 @@
 import { getD1 } from "../../../../../db";
 import { parseEventPayload } from "../../../../lib/event-validation";
 import { ensureEventVotingTables } from "../../../../lib/event-voting";
+import { announceToCommunity, warnEventChange, whenText } from "../../../../lib/calendar-notices";
 import { recordTenantAudit } from "../../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../../lib/tenant";
 
@@ -18,13 +19,21 @@ export async function PATCH(request: Request, context: Context) {
   await ensureEventVotingTables(db);
   const existing = await db
     .prepare(
-      `SELECT id, status FROM eventos_comunidade
+      `SELECT id, titulo, inicia_em, termina_em, local, status, publico FROM eventos_comunidade
       WHERE id = ? AND comunidade_id = ?`,
     )
     .bind(id, access.context.comunidadeId)
-    .first<{ id: number; status: string }>();
+    .first<{ id: number; titulo: string; inicia_em: string; termina_em: string | null; local: string; status: string; publico: number }>();
   if (!existing) {
     return Response.json({ error: "Evento não encontrado." }, { status: 404 });
+  }
+
+  const change = { communityId: access.context.comunidadeId, slug: access.context.comunidadeSlug, eventId: id, actorId: access.user.id, before: existing };
+  // O aviso à comunidade sai depois do tempo de desfazer, e uma vez só por evento.
+  if (String(payload.acao || "").toUpperCase() === "AVISAR") {
+    if (existing.status !== "PUBLICADO" || Date.parse(existing.termina_em || existing.inicia_em) < Date.now()) return Response.json({ ok: true, avisados: 0 });
+    const avisados = await announceToCommunity(db, { communityId: change.communityId, except: [access.user.id], title: `Novo evento: ${existing.titulo}`, message: [whenText(existing.inicia_em), existing.local].filter(Boolean).join(" · "), entityId: id, item: `evento-${id}`, mark: "evento-publicado" });
+    return Response.json({ ok: true, avisados });
   }
 
   if (String(payload.acao || "").toUpperCase() === "CANCELAR") {
@@ -48,6 +57,7 @@ export async function PATCH(request: Request, context: Context) {
       "SUCESSO",
       { eventoId: id },
     );
+    await warnEventChange(db, { ...change, after: null }).catch(() => console.error(`Evento ${id} cancelado, mas o aviso a quem ia falhou.`));
     return Response.json({ ok: true });
   }
 
@@ -110,6 +120,13 @@ export async function PATCH(request: Request, context: Context) {
       publico: parsed.publico,
     },
   );
+  // Um rascunho que vai ao ar é novidade para todos, uma vez só.
+  if (existing.status !== "PUBLICADO" && parsed.status === "PUBLICADO" && Date.parse(parsed.terminaEm || parsed.iniciaEm) > Date.now()) {
+    await announceToCommunity(db, { communityId: change.communityId, except: [access.user.id], title: `Novo evento: ${parsed.titulo}`, message: [whenText(parsed.iniciaEm), parsed.local].filter(Boolean).join(" · "), entityId: id, item: `evento-${id}`, mark: "evento-publicado" })
+      .catch(() => console.error(`Evento ${id} publicado, mas o aviso à comunidade falhou.`));
+  }
+  await warnEventChange(db, { ...change, after: { titulo: parsed.titulo, inicia_em: parsed.iniciaEm, termina_em: parsed.terminaEm, local: parsed.local, status: parsed.status, publico: parsed.publico ? 1 : 0 } })
+    .catch(() => console.error(`Evento ${id} alterado, mas o aviso a quem ia falhou.`));
   return Response.json({ ok: true });
 }
 
@@ -124,11 +141,11 @@ export async function DELETE(_request: Request, context: Context) {
   await ensureEventVotingTables(db);
   const existing = await db
     .prepare(
-      `SELECT id, titulo, status FROM eventos_comunidade
+      `SELECT id, titulo, inicia_em, termina_em, local, status, publico FROM eventos_comunidade
        WHERE id = ? AND comunidade_id = ?`,
     )
     .bind(id, access.context.comunidadeId)
-    .first<{ id: number; titulo: string; status: string }>();
+    .first<{ id: number; titulo: string; inicia_em: string; termina_em: string | null; local: string; status: string; publico: number }>();
   if (!existing) {
     return Response.json({ error: "Evento não encontrado." }, { status: 404 });
   }
@@ -140,6 +157,9 @@ export async function DELETE(_request: Request, context: Context) {
     "SUCESSO",
     { eventoId: id, titulo: existing.titulo, statusAnterior: existing.status },
   );
+  // O aviso sai antes: depois de excluir não há mais como saber quem ia.
+  await warnEventChange(db, { communityId: access.context.comunidadeId, slug: access.context.comunidadeSlug, eventId: id, actorId: access.user.id, before: existing, after: null })
+    .catch(() => console.error(`Evento ${id} excluído, mas o aviso a quem ia falhou.`));
   await db.prepare(`DELETE FROM eventos_enquetes_votos WHERE evento_id = ? AND comunidade_id = ?`).bind(id, access.context.comunidadeId).run();
   await db.prepare(`DELETE FROM eventos_enquetes WHERE evento_id = ? AND comunidade_id = ?`).bind(id, access.context.comunidadeId).run();
   await db

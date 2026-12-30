@@ -5,7 +5,7 @@ export async function ask<T>(address: string, init: { method?: string; body?: un
     ...(init.body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.body) }),
   });
   const data = await response.json().catch(() => null) as (T & { error?: string }) | null;
-  if (!response.ok || !data) throw Object.assign(new Error(data?.error || init.fallback || "Não foi possível concluir. Tente novamente."), { status: response.status });
+  if (!response.ok || !data) throw Object.assign(new Error(data?.error || init.fallback || "Não foi possível concluir. Tente novamente."), { status: response.status, data });
   return data;
 }
 /** O acesso acabou: o que estava na tela não pode continuar visível. */

@@ -38,6 +38,9 @@ export async function GET(request: Request) {
   const eventAddress = new URL(request.url);
   const eventCursor = decodeEventCursor(eventAddress.searchParams.get("cursor"));
   const requestedEventSize = Number(eventAddress.searchParams.get("limite") || 0);
+  // O calendário pede só o período aberto, ou um evento específico.
+  const readDate = (name: string) => { const time = Date.parse(eventAddress.searchParams.get(name) || ""); return Number.isFinite(time) ? new Date(time).toISOString() : ""; };
+  const from = readDate("de"), until = readDate("ate"), onlyId = Number(eventAddress.searchParams.get("id")) || 0;
   const eventPageSize =
     Number.isInteger(requestedEventSize) && requestedEventSize > 0
       ? Math.min(requestedEventSize, MAX_EVENTS)
@@ -48,6 +51,10 @@ export async function GET(request: Request) {
         e.termina_em, e.local, e.publico, e.status, e.capacidade,
         e.escalas_abrem_em, e.reservas_abrem_em,
         e.criado_por, e.criado_em, e.atualizado_em,
+        (SELECT autor.nome FROM usuarios autor
+          JOIN usuario_comunidades vinculo_autor ON vinculo_autor.usuario_id = autor.id
+          WHERE autor.id = e.criado_por AND vinculo_autor.comunidade_id = e.comunidade_id
+            AND vinculo_autor.status = 'ATIVO' LIMIT 1) AS responsavel,
         SUM(CASE WHEN ce.status = 'CONFIRMADO' THEN 1 ELSE 0 END) AS confirmacoes,
         MAX(CASE WHEN ce.usuario_id = ? THEN ce.status ELSE NULL END) AS minha_confirmacao,
         CASE WHEN e.criado_por = ? OR ? = 1 THEN 1 ELSE 0 END AS can_view_registrants,
@@ -76,6 +83,8 @@ export async function GET(request: Request) {
        AND ce.comunidade_id = e.comunidade_id
       WHERE e.comunidade_id = ?
         AND (e.status = 'PUBLICADO' OR ? = 1)
+        AND (? = 0 OR e.id = ?)
+        AND (? = 0 OR (datetime(e.inicia_em) <= datetime(?) AND datetime(COALESCE(e.termina_em, e.inicia_em)) >= datetime(?)))
         AND (
           ? = 0
           OR e.inicia_em > ?
@@ -93,6 +102,8 @@ export async function GET(request: Request) {
       canManage ? 1 : 0,
       access.context.comunidadeId,
       canManage ? 1 : 0,
+      onlyId, onlyId,
+      from && until ? 1 : 0, until, from,
       eventCursor ? 1 : 0,
       eventCursor?.inicio ?? "",
       eventCursor?.inicio ?? "",
@@ -177,6 +188,7 @@ export async function POST(request: Request) {
     return Response.json({ error: parsed.error }, { status: 400 });
   }
   const db = getD1();
+  if (parsed.enquete) await ensureEventVotingTables(db);
   const result = await db
     .prepare(
       `INSERT INTO eventos_comunidade

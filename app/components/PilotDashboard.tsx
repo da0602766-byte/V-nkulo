@@ -49,7 +49,7 @@ const CommunityAdminWorkspace = dynamic(() => import("./CommunityAdminWorkspace"
 const CommunityLifecycleWorkspace = dynamic(() => import("./CommunityLifecycleWorkspace"), { loading: moduleLoading });
 const Fio = dynamic(() => import("../vk/fio/Fio"), { loading: moduleLoading });
 const Ministries = dynamic(() => import("../vk/ministry/Ministries"), { loading: moduleLoading });
-const EventsWorkspace = dynamic(() => import("./EventsWorkspace"), { loading: moduleLoading });
+const Calendar = dynamic(() => import("../vk/calendar/Calendar"), { loading: moduleLoading });
 const LeadershipWorkspace = dynamic(() => import("./LeadershipWorkspace"), { loading: moduleLoading });
 const NetworkWorkspace = dynamic(() => import("./NetworkWorkspace"), { loading: moduleLoading });
 const Parking = dynamic(() => import("../vk/parking/Parking"), { loading: moduleLoading });
@@ -769,7 +769,7 @@ function PilotDashboardContent({
                   /></Page>}
                 {visibleView === "fio" && <Page title="Fio do dia"><Fio key={active.comunidadeId} permissions={active.permissions} hierarchyActive={Boolean(active.hierarchy)} areas={allowedMenu.map((item) => item.id)} /></Page>}
                 {visibleView === "visitantes" && <a className={k("link")} href="/painel/visitantes">Abrir Visitantes</a>}
-                {visibleView === "eventos" && <Page title="Calendário"><Island name="eventos"><EventsWorkspace permissions={active.permissions} communityName={active.comunidadeNome} communitySlug={active.comunidadeSlug} /></Island></Page>}
+                {visibleView === "eventos" && <Page title="Calendário"><Calendar key={active.comunidadeId} slug={active.comunidadeSlug} canChat={canChat} can={{ manage: can("events.manage"), answer: can("events.rsvp"), park: hasArea("estacionamento"), schedules: hasArea("ministerios") }} /></Page>}
                 {visibleView === "ministerios" && <Ministries key={active.comunidadeId} preferenceKey={`${active.comunidadeId}:${active.userId}`} permissions={active.permissions} communityName={active.comunidadeNome} userId={active.userId} canPeople={allowedMenu.some((item) => item.id === "pessoas")} canChat={canChat} />}
                 {visibleView === "solicitacoes" && <Requests key={active.comunidadeId} communityId={active.comunidadeId} />}
                 {visibleView === "celulas" && <Cells key={active.comunidadeId} canChat={canChat} />}

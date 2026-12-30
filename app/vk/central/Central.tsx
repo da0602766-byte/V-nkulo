@@ -24,6 +24,7 @@ import Manage from "./Manage";
 import Peek from "./Peek";
 import { OnlineBlock, PrayerBlock, usePresence } from "./People";
 import Post from "./Post";
+import { parkingOpen } from "../../lib/event-parking";
 import { EditProfileSheet, EventSheet, eventWhen, MeSheet, type Community } from "./Profile";
 import PublishSheet, { blankDraft, type Draft } from "./Publish";
 import ShareSheet from "./Share";
@@ -111,7 +112,7 @@ export default function Central({ communityId, communityName, communitySlug, per
   const upcoming = useMemo(() => (events || []).filter((item) => item.status === "PUBLICADO" && moment(item.termina_em || item.inicia_em).getTime() >= (now || 0)).sort((left, right) => moment(left.inicia_em).getTime() - moment(right.inicia_em).getTime()), [events, now]);
   const mineEvents = useMemo(() => (events || []).filter((item) => item.criado_por === userId && item.status !== "CANCELADO"), [events, userId]);
   const parking = has("estacionamento");
-  const canPark = (item: EventItem) => parking && Boolean(item.reservas_abrem_em) && moment(item.reservas_abrem_em).getTime() <= now;
+  const canPark = (item: EventItem) => parking && parkingOpen(item, now);
 
   const trips = schedules.filter((item) => ["PUBLICADA", "AGUARDANDO_CHECKLIST"].includes(item.status) && moment(item.termina_em).getTime() >= now);
   const pending = trips.filter((item) => item.designacoes.some((mine) => Boolean(mine.is_mine) && mine.status === "PENDENTE"));

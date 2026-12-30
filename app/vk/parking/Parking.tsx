@@ -20,14 +20,14 @@ const GONE = { aba: null, relatorio: null, loja: null };
  * operar entradas, saídas e reservas. O endereço diz qual tela está aberta.
  */
 export default function Parking({ operates, reports }: { operates: boolean; reports: boolean }) {
-  const tab = useParam("aba"), report = Number(useParam("relatorio")) || 0, shop = useParam("loja") === "retorno";
+  const tab = useParam("aba"), report = Number(useParam("relatorio")) || 0, shop = useParam("loja") === "retorno", wanted = Number(useParam("evento")) || 0;
   const area: Area | null = !operates ? null : shop ? "mapa" : isArea(tab) ? tab : null;
   // Quem está de plantão agora cai direto na operação; os outros, na reserva.
   const [duty, setDuty] = useState<boolean | null>(null), asking = operates && !tab && !area && !report && duty === null;
   const working = operates && !report && (tab === "operacao" || Boolean(area) || (!tab && duty === true));
   const gate = useGate(working || asking, reports);
   if (asking && (gate.lot || gate.error)) setDuty(Boolean(gate.lot?.operator.escala));
-  const booking = useBooking(!working && !asking && !report, (item) => say({ snd: "vaga", i: "car", t: `Vaga ${item.vaga_codigo} confirmada`, s: "Seu código já está liberado", l: "Ver", f: () => visit({ ...GONE, view: "estacionamento", aba: "reservar" }, "fade") }));
+  const booking = useBooking(!working && !asking && !report, (item) => say({ snd: "vaga", i: "car", t: `Vaga ${item.vaga_codigo} confirmada`, s: "Seu código já está liberado", l: "Ver", f: () => visit({ ...GONE, view: "estacionamento", aba: "reservar" }, "fade") }), wanted);
   const [look, setView] = useState<Look>(LOOK);
   const setLook = useCallback((next: Partial<Look>) => setView((was) => ({ ...was, ...next })), []);
   const stage = useStage(), sectors = working ? gate.sectors : booking.sectors, { plan, reload } = usePlan(sectors, !report && !asking && (!area || area === "mapa"));

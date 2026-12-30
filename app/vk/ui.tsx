@@ -146,15 +146,16 @@ export function Hold({ children, onDone, c = "bad", i, disabled }: { children: R
     }}><span className={k("lbl")}>{i && <AppIcon name={i} size={20} />}{children}</span></button>;
 }
 
-type Side = { t: string; i: AppIconName; go: () => void; bad?: boolean };
+type Side = { t: string; i: AppIconName; go: () => void; bad?: boolean; bg?: string; ink?: string };
+const sideStyle = (side: Side | undefined, bad: string): CSSProperties | undefined => side?.bg ? { background: side.bg, color: side.ink } : side?.bad ? { background: bad } : undefined;
 /** Linha que desliza: direita e esquerda são atalhos, nunca o único caminho. */
 export function Swipe({ r, l, c = "", children }: { r?: Side; l?: Side; c?: string; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const swiped = useRef(0);
   return <div ref={root} className={k("sw", c)} onClickCapture={(event) => { if (performance.now() - swiped.current < 60) { event.preventDefault(); event.stopPropagation(); } }}>
     <div className={k("under")} aria-hidden="true">
-      <span style={r?.bad ? { background: "var(--bad)" } : undefined}>{r && <><AppIcon name={r.i} size={18} />{r.t}</>}</span>
-      <span style={l?.bad ? { background: "#C2263F" } : undefined}>{l && <>{l.t}<AppIcon name={l.i} size={18} /></>}</span></div>
+      <span style={sideStyle(r, "var(--bad)")}>{r && <><AppIcon name={r.i} size={18} />{r.t}</>}</span>
+      <span style={sideStyle(l, "#C2263F")}>{l && <>{l.t}<AppIcon name={l.i} size={18} /></>}</span></div>
     <div className={k("face")} onPointerDown={(event) => {
       const node = root.current;
       if (!node || (event.pointerType === "mouse" && event.button !== 0)) return;
