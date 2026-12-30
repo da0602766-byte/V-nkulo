@@ -133,7 +133,8 @@ NODE
     --location \
     --silent \
     --show-error \
-    --retry 0 \
+    --retry 4 \
+    --retry-delay 2 \
     --connect-timeout 15 \
     --max-time 120 \
     --output "${preflight_tarball}" \
@@ -160,7 +161,11 @@ fi
 
 echo "[sites] running exactly one bounded npm ci"
 export NPM_CONFIG_MAXSOCKETS=1
-export NPM_CONFIG_FETCH_RETRIES=0
+# Uma oscilação em um de centenas de pacotes não pode derrubar a publicação.
+# A integridade de cada pacote continua conferida e o prazo total é o mesmo.
+export NPM_CONFIG_FETCH_RETRIES=4
+export NPM_CONFIG_FETCH_RETRY_MINTIMEOUT=2000
+export NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT=15000
 export NPM_CONFIG_FETCH_TIMEOUT=30000
 npm_ci_args=(ci --cache "${expected_cache}")
 if [[ "${use_seeded_cache}" == "1" ]]; then
