@@ -53,6 +53,7 @@ const EventsWorkspace = dynamic(() => import("./EventsWorkspace"), { loading: mo
 const LeadershipWorkspace = dynamic(() => import("./LeadershipWorkspace"), { loading: moduleLoading });
 const NetworkWorkspace = dynamic(() => import("./NetworkWorkspace"), { loading: moduleLoading });
 const ParkingWorkspace = dynamic(() => import("./ParkingWorkspace"), { loading: moduleLoading });
+const HierarchySettings = dynamic(() => import("./HierarchySettings"), { loading: moduleLoading });
 const PeopleWorkspace = dynamic(() => import("./PeopleWorkspace"), { loading: moduleLoading });
 const PrivateChatDock = dynamic(() => import("./PrivateChatDock"), { loading: moduleLoading });
 const RequestsWorkspace = dynamic(() => import("./RequestsWorkspace"), { loading: moduleLoading });
@@ -1466,7 +1467,7 @@ function PilotDashboardContent({
             />
           )}
           {visibleView === "fio" && !accessDeniedView && (
-            <DayThreadWorkspace permissions={active.permissions} />
+            <DayThreadWorkspace permissions={active.permissions} hierarchyActive={Boolean(active.hierarchy)} />
           )}
           {visibleView === "visitantes" && <a href="/painel/visitantes">Abrir Visitantes →</a>}
           {visibleView === "eventos" && (
@@ -1525,6 +1526,7 @@ function PilotDashboardContent({
                 deviceSlot={ANDROID_OFFLINE_AVAILABLE ? <OfflineModeEntry /> : null}
                 contentSlot={active.permissions.includes("community.theme.manage") ? <CommunityHighlight key={`highlight:${active.comunidadeId}`} communityId={active.comunidadeId} editor /> : null}
                 hideManagementHub
+                hierarchySlot={active.isCommunityOwner || active.isOwner ? <HierarchySettings key={`hierarchy:${active.comunidadeId}`} /> : null}
                 accessSlot={
                   active.permissions.includes("invites.manage") ? (
                     <>

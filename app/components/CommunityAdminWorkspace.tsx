@@ -40,6 +40,7 @@ export default function CommunityAdminWorkspace({
   canConfigureParking = false,
   canManageRegistrationLinks = false,
   accessSlot = null,
+  hierarchySlot = null,
   contentSlot = null,
   deviceSlot = null,
 }: {
@@ -51,6 +52,7 @@ export default function CommunityAdminWorkspace({
   canConfigureParking?: boolean;
   canManageRegistrationLinks?: boolean;
   accessSlot?: React.ReactNode;
+  hierarchySlot?: React.ReactNode;
   contentSlot?: React.ReactNode;
   deviceSlot?: React.ReactNode;
 }) {
@@ -187,6 +189,7 @@ export default function CommunityAdminWorkspace({
         { id: "atalhos" as const, label: "Áreas da comunidade", visivel: !hideManagementHub },
         { id: "conteudo" as const, label: "Mensagens e imagens", visivel: Boolean(contentSlot) },
         { id: "aparencia" as const, label: "Aparência", visivel: canManageCommunity },
+        { id: "hierarquia" as const, label: "Hierarquia", visivel: Boolean(hierarchySlot) },
         { id: "acessos" as const, label: "Acessos", visivel: canManageRegistrationLinks || Boolean(accessSlot) },
         { id: "modulos" as const, label: "Módulos", visivel: canConfigureParking },
         { id: "privacidade" as const, label: "Privacidade", visivel: canManageCommunity },
@@ -198,9 +201,19 @@ export default function CommunityAdminWorkspace({
           contador: requestsLoading || requestsLoadError ? undefined : requests.filter((item) => item.status === "PENDENTE").length,
         },
       ].filter((secao) => secao.visivel),
-    [contentSlot, deviceSlot, offlineEnabled, hideManagementHub, accessSlot, canConfigureParking, canManageCommunity, canManageRegistrationLinks, canManageRequests, requests, requestsLoading, requestsLoadError],
+    [contentSlot, deviceSlot, offlineEnabled, hideManagementHub, accessSlot, hierarchySlot, canConfigureParking, canManageCommunity, canManageRegistrationLinks, canManageRequests, requests, requestsLoading, requestsLoadError],
   );
   const [secao, setSecao] = useState<string>(contentSlot ? "conteudo" : hideManagementHub ? canManageCommunity ? "aparencia" : canManageRegistrationLinks || accessSlot ? "acessos" : canConfigureParking ? "modulos" : "solicitacoes" : "atalhos");
+  // Outras telas abrem um assunto direto: /painel?view=configuracoes&assunto=hierarquia
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const requested = new URLSearchParams(window.location.search).get("assunto");
+      if (!requested) return;
+      setSecao(requested);
+      setVisitedSections((current) => current.includes(requested) ? current : [...current, requested]);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   const secaoAtiva = secoes.some((item) => item.id === secao) ? secao : secoes[0]?.id || "";
 
   const visibleRequests = requests.filter((item) => (!requestStatus || item.status === requestStatus) && matchesDirectorySearch(requestSearch, item.nome, item.email));
@@ -276,6 +289,8 @@ export default function CommunityAdminWorkspace({
           </section>
         </>
       )}
+
+      {visitedSections.includes("hierarquia") && hierarchySlot && <div className="community-settings-section" hidden={secaoAtiva !== "hierarquia"}>{hierarchySlot}</div>}
 
       {visitedSections.includes("acessos") && (
         <div className="community-settings-section" hidden={secaoAtiva !== "acessos"}>

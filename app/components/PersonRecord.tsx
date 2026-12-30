@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import SafeImage from "./SafeImage";
+import { HIERARCHY_ACCESS } from "../lib/community-hierarchy.mjs";
 
 type Ministry = { id: number; ministerio_id: number; nome: string; funcao: string; papel: string; dias_disponiveis: string; periodo_preferido: string; limite_escalas: number; equipes: string | null };
 type Schedule = { id: number; escala_id: number; ministerio_id: number; titulo: string; inicia_em: string; termina_em: string; local: string; escala_status: string; status: string; funcao: string; ministerio: string; futura: number };
@@ -25,6 +26,12 @@ function date(value: string | null | undefined, withTime = false) {
 function days(value: string) {
   try { const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) && parsed.length ? parsed.map((item) => DAYS[String(item)] || String(item)).join(", ") : "Dias não informados"; }
   catch { return "Dias não informados"; }
+}
+
+// "hq:" marca um acesso da hierarquia liberado só para esta pessoa.
+function permissionLabel(item: string, labels: Record<string, string>) {
+  if (!item.startsWith("hq:")) return labels[item] || item;
+  return (HIERARCHY_ACCESS as Record<string, { label: string } | undefined>)[item.slice(3)]?.label || "Acesso individual";
 }
 
 type PersonRecordProps = { membershipId: number; name: string; onClose: () => void; permissionLabels: Record<string, string> };
@@ -69,7 +76,7 @@ function PersonRecordContent({ membershipId, name, onClose, permissionLabels }: 
           <section className="record-section"><h3>Informações pessoais</h3><dl className="record-fields"><div><dt>E-mail</dt><dd>{person.email}</dd></div><div><dt>Telefone</dt><dd>{person.telefone || "Não informado"}</dd></div><div><dt>Data de nascimento</dt><dd>{date(person.data_nascimento)}</dd></div><div><dt>Vínculo com a comunidade</dt><dd>{date(person.vinculado_em)}</dd></div><div className="record-field-wide"><dt>Endereço</dt><dd>{person.endereco || "Não informado"}</dd></div><div><dt>Função</dt><dd>{LABELS[person.papel] || person.papel}</dd></div><div><dt>Título oficial</dt><dd>{person.titulo_oficial || "Não possui"}</dd></div></dl></section>
           <section className="record-section"><h3>Ministérios e equipes <span>{data.ministries.length}</span></h3>{!data.canViewMinistries ? <p>Seu perfil não permite consultar ministérios.</p> : !data.ministries.length ? <p>Nenhum vínculo ativo com ministérios.</p> : data.ministries.map(item => <article className="record-ministry" key={item.id}><div><strong>{item.nome}</strong><span>{item.funcao} · {LABELS[item.papel] || item.papel}</span><small>Equipe: {item.equipes || "Não vinculada"}</small></div><a href={`/painel?view=ministerios&ministry=${item.ministerio_id}`}>Ver ministério</a></article>)}</section>
           <section className="record-section"><h3>Células</h3><p>{data.canViewCells ? data.cells.map(item => item.nome).join(" · ") || "Nenhuma célula vinculada nesta comunidade." : "Seu perfil não permite consultar células."}</p></section>
-          <section className="record-section"><h3>Permissões adicionais</h3><div className="record-tags">{person.permissoes.split(",").filter(Boolean).map(item => <span key={item}>{permissionLabels[item] || item}</span>)}</div>{!person.permissoes && <p>Sem permissões adicionais. O acesso segue a função na comunidade.</p>}</section>
+          <section className="record-section"><h3>Permissões adicionais</h3><div className="record-tags">{person.permissoes.split(",").filter(Boolean).map(item => <span key={item}>{permissionLabel(item, permissionLabels)}</span>)}</div>{!person.permissoes && <p>Sem permissões adicionais. O acesso segue a função na comunidade.</p>}</section>
         </>}
         {tab === "disponibilidade" && <>
           <section className="record-section"><h3>Dias e períodos para servir</h3>{!data.canViewMinistries ? <p>Seu perfil não permite consultar ministérios.</p> : !data.ministries.length ? <p>A disponibilidade ainda não foi informada em um ministério.</p> : data.ministries.map(item => <article className="record-availability" key={item.id}><strong>{item.nome}</strong><dl className="record-fields"><div><dt>Dias disponíveis</dt><dd>{days(item.dias_disponiveis)}</dd></div><div><dt>Período preferido</dt><dd>{LABELS[item.periodo_preferido] || item.periodo_preferido}</dd></div><div><dt>Limite mensal de escalas</dt><dd>{item.limite_escalas}</dd></div></dl></article>)}</section>

@@ -66,6 +66,14 @@ export function levelChangeProblem(actor: Actor, target: Target, nextLevel: numb
   return nextLevel < (actor.hierarchy?.level ?? 0) ? "" : "Você só pode dar níveis abaixo do seu.";
 }
 
+/** Até que nível esta pessoa pode promover alguém. Serve à tela; quem decide é levelChangeProblem. */
+export function highestAssignableLevel(actor: Actor, levels: Record<string, number>) {
+  const top = HIERARCHY_LEVELS.length - 1;
+  if (actor.isOwner || actor.isCommunityOwner) return top;
+  if (isAdministrator(actor.papel)) return Math.max(0, Math.min(top, levels.pas - 1));
+  return Math.max(0, (actor.hierarchy?.level ?? 0) - 1);
+}
+
 export function roleForLevel(level: number, leads: boolean, currentRole: string) {
   if (isAdministrator(currentRole)) return currentRole;
   return level >= 4 ? "PASTOR" : leads ? "LIDER" : "MEMBRO";

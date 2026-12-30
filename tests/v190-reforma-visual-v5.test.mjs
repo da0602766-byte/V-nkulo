@@ -84,7 +84,7 @@ test("o Fio do dia tem view, rota e item próprios no trilho", async () => {
   assert.match(dashboard, /\| "fio"/);
   assert.match(dashboard, /\{ id: "fio", label: "Fio do dia", permission: "dashboard\.view" \}/);
   assert.match(dashboard, /makeItem\("fio", "Fio do dia"\)/);
-  assert.match(dashboard, /<DayThreadWorkspace permissions=\{active\.permissions\} \/>/);
+  assert.match(dashboard, /<DayThreadWorkspace permissions=\{active\.permissions\} hierarchyActive=\{Boolean\(active\.hierarchy\)\} \/>/);
   // É o primeiro item da seção Dia — o fio abre o dia, não o encerra.
   const secaoDia = dashboard.slice(dashboard.indexOf('label: "Dia"'));
   assert.ok(
@@ -123,7 +123,9 @@ test("só quem tem o acesso registra no fio e a visibilidade pastoral é validad
   assert.match(post, /requireTenantPermission\("fio\.register"\)/);
   assert.match(post, /visibilidadesParaEscrever\(access\.context\)\.includes\(visibilidade\)/);
   assert.match(workspace, /permissions\.includes\("fio\.register"\)/);
-  assert.match(workspace, /item\.id !== "PASTORAL"/);
+  // Só aparece a visibilidade que o servidor aceitaria.
+  assert.match(workspace, /item\.id === "PASTORAL" \? hierarchyActive \|\| podeRegistrarPastoral/);
+  assert.match(workspace, /item\.id !== "COMUNIDADE" \|\| podeRegistrarParaTodos/);
   assert.match(workspace, /podeRegistrar && formAberto/);
 });
 

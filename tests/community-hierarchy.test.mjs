@@ -133,6 +133,33 @@ test('hierarquia: ninguém sobe a si mesmo, alcança iguais ou cria alguém no p
   assert.equal((await change(owner,other,1)).status,404,'outra comunidade');
 });
 
+test('hierarquia: a lista de pessoas só oferece mudanças que o servidor aceita',async t=>{
+  const f=await community(t,{...EQ,hie:3,pes:3});
+  const owner=await f.account('ADMIN_COMUNIDADE',{communityOwner:true}),admin=await f.account('ADMIN_COMUNIDADE');
+  const bishop=await f.at(5),pastor=await f.at(4),elder=await f.at(3),deacon=await f.at(2),member=await f.at(0);
+  const everyone={owner,admin,bishop,pastor,elder,deacon,member};
+  const offered={};
+  for(const [name,actor] of Object.entries({owner,admin,bishop,pastor,elder})){
+    const list=await (await f.call(`${PEOPLE}?aba=todos`,{cookie:actor.cookie})).json();
+    assert.deepEqual(list.hierarchy,{...EQ,hie:3,pes:3});
+    assert.equal(list.canGrantExceptions,name==='owner');assert.equal(list.canDefineHierarchy,name==='owner');
+    offered[name]=[list.highestLevel,Object.keys(everyone).filter(key=>list.people.find(p=>p.membership_id===everyone[key].membership).canEditHierarchy)];
+    assert.equal(list.people.find(p=>p.membership_id===owner.membership).communityOwner,true);
+    assert.equal(list.people.some(p=>'community_owner_id' in p),false);
+  }
+  assert.deepEqual(offered,{
+    owner:[5,Object.keys(everyone)],admin:[3,['elder','deacon','member']],bishop:[4,['pastor','elder','deacon','member']],
+    pastor:[3,['elder','deacon','member']],elder:[2,['deacon','member']],
+  });
+  // O teto mostrado é exatamente o que o servidor aceita; um degrau acima é recusado.
+  for(const [name,actor] of Object.entries({admin,bishop,pastor,elder})){
+    const top=offered[name][0];
+    assert.equal((await f.send(PEOPLE,actor,{membershipId:member.membership,nivel:top+1})).status,403,name);
+    assert.equal((await f.send(PEOPLE,actor,{membershipId:member.membership,nivel:top})).status,200,name);
+    assert.equal((await f.send(PEOPLE,owner,{membershipId:member.membership,nivel:0})).status,200);
+  }
+});
+
 test('hierarquia: título disfarçado, formato antigo e liberação individual não burlam o nível',async t=>{
   const f=await community(t,{...EQ,hie:4});
   const owner=await f.account('ADMIN_COMUNIDADE',{communityOwner:true}),pastor=await f.at(4),member=await f.account('MEMBRO');

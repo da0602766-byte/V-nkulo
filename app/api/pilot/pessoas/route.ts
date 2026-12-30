@@ -9,7 +9,7 @@ import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission, type TenantContext } from "../../../lib/tenant";
 import { GOVERNED_PERMISSIONS, hierarchyLevel, parseAccessExceptions, serializeAccessExceptions } from "../../../lib/community-hierarchy.mjs";
 import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
-import { levelChangeProblem, outranks, parseHierarchyUpdate, roleForLevel } from "../../../lib/hierarchy-people";
+import { highestAssignableLevel, levelChangeProblem, outranks, parseHierarchyUpdate, roleForLevel } from "../../../lib/hierarchy-people";
 
 // Lote pedido a cada carregamento. A lista antes baixava até 2.000 pessoas de
 // uma vez e paginava no navegador; agora o corte é por cursor no servidor, e a
@@ -243,12 +243,18 @@ export async function GET(request: Request) {
         })
       : null;
 
+  const levels = access.context.hierarchy
+    ? (await getCommunityHierarchy(access.context.comunidadeId, db))?.levels ?? null
+    : null;
   return Response.json(
     {
       me: verifiedMe,
       people: people.map((person) => ({
         ...withOwnerVerification(person),
-        canEditHierarchy: access.context.permissions.includes("officials.manage") && canManagePerson(access.context, person),
+        communityOwner: Number(person.community_owner_id) === Number(person.usuario_id),
+        // Com a hierarquia, o botão só aparece quando a mudança seria aceita.
+        canEditHierarchy: access.context.permissions.includes("officials.manage") && canManagePerson(access.context, person) &&
+          (!levels || !levelChangeProblem(access.context, person, 0, levels)),
         canRemove: canRemoveCommunity && Number(person.usuario_id) !== access.user.id && canManagePerson(access.context, person),
       })),
       nextCursor,
@@ -260,7 +266,10 @@ export async function GET(request: Request) {
       canViewPeople: true,
       canManage: access.context.permissions.includes("officials.manage"),
       canGrantExceptions: Boolean(access.context.hierarchy) && (access.context.isCommunityOwner || access.context.isOwner),
-      hierarchy: access.context.hierarchy ? (await getCommunityHierarchy(access.context.comunidadeId, db))?.levels : null,
+      canDefineHierarchy: access.context.isCommunityOwner || access.context.isOwner,
+      hierarchy: levels,
+      highestLevel: levels ? highestAssignableLevel(access.context, levels) : null,
+      canAssignBishop: ["ADMIN_COMUNIDADE", "SUPERADMIN"].includes(access.context.papel),
       canDeleteGlobal,
       canRemoveCommunity,
       canEditSelfHierarchy:
@@ -719,7 +728,7 @@ async function changeHierarchyLevel(access: OfficialAccess, body: Record<string,
     await notifyUser(db, {
       userId: Number(target.usuario_id), title: "Seus acessos mudaram",
       message: "Abra o Vínkulo para ver o que você pode fazer agora.",
-      destination: "/painel?view=perfil", createdBy: "VÍNKULO",
+      destination: "/painel?view=conta", createdBy: "VÍNKULO",
     });
   }
   await recordTenantAudit(db, context, access.user.id, "OFICIAL_COMUNIDADE_ATUALIZADO", "SUCESSO", {

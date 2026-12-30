@@ -171,7 +171,7 @@ export async function PATCH(request: Request) {
   const notify = change.people.filter((person) => person.level > 0 && person.usuarioId !== access.user.id).slice(0, NOTICE_LIMIT);
   await Promise.all(notify.map((person) => createSystemNotification(db, {
     tipo: "IMPORTANTE", titulo: "Seus acessos mudaram", mensagem: "Abra o Vínkulo para ver o que você pode fazer agora.",
-    area: "USUARIOS", usuarioId: person.usuarioId, comunidadeId: context.comunidadeId, destinoRota: "/painel?view=perfil", criadoPor: "VÍNKULO",
+    area: "USUARIOS", usuarioId: person.usuarioId, comunidadeId: context.comunidadeId, destinoRota: "/painel?view=conta", criadoPor: "VÍNKULO",
   })));
   return Response.json({ ok: true, version: version + 1, levels, cleared, ...summary }, { headers });
 }

@@ -4,6 +4,7 @@ import { useWorkspaceDraft } from "./WorkspaceDrafts";
 import TransientFeedback from "./TransientFeedback";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import MyHierarchyAccess from "./MyHierarchyAccess";
 import NativeImageUpload from "./NativeImageUpload";
 import StoragePrivacyWorkspace from "./StoragePrivacyWorkspace";
 import "./account-profile-ux.css";
@@ -130,6 +131,7 @@ export default function AccountProfileWorkspace({
           </p>
         </div>
       </header>
+      {!neutral && <MyHierarchyAccess />}
       <nav className="account-profile-shortcuts" aria-label="Seções da minha conta">
         <a href="#account-identity">Meu perfil</a>
         <a href="#account-additional">Dados complementares</a>

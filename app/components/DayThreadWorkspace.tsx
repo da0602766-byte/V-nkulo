@@ -80,8 +80,10 @@ function formatarDiaLongo(valor: string) {
 
 export default function DayThreadWorkspace({
   permissions,
+  hierarchyActive = false,
 }: {
   permissions: string[];
+  hierarchyActive?: boolean;
 }) {
   const hoje = useMemo(() => diaLocal(new Date()), []);
   const [dia, setDia] = useState(hoje);
@@ -103,9 +105,12 @@ export default function DayThreadWorkspace({
   const podeRegistrarPastoral =
     permissions.includes("pastoral.panel.view") ||
     permissions.includes("community.admin.view");
-  const visibilidadesDisponiveis = podeRegistrarPastoral
-    ? VISIBILIDADES
-    : VISIBILIDADES.filter((item) => item.id !== "PASTORAL");
+  // Com a hierarquia, quem registra sempre pode falar só com a pastoral; falar
+  // com toda a comunidade exige publicar no mural ou liderar. Igual ao servidor.
+  const podeRegistrarParaTodos = !hierarchyActive ||
+    permissions.includes("feed.publish") || permissions.includes("leadership.panel.view");
+  const visibilidadesDisponiveis = VISIBILIDADES.filter((item) =>
+    item.id === "PASTORAL" ? hierarchyActive || podeRegistrarPastoral : item.id !== "COMUNIDADE" || podeRegistrarParaTodos);
 
   const [recarga, setRecarga] = useState(0);
   const recarregar = useCallback(() => setRecarga((n) => n + 1), []);

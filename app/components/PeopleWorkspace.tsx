@@ -6,13 +6,15 @@ import TransientFeedback from "./TransientFeedback";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import VerifiedOwnerName from "./VerifiedOwnerName";
 import PersonRecord from "./PersonRecord";
+import HierarchyTag from "./HierarchyTag";
+import PersonLevelEditor from "./PersonLevelEditor";
 import SafeImage from "./SafeImage";
-import { formatOfficialTitle } from "../lib/official-badge";
 import "./people-directory-ux.css";
 import "./leadership-member-ux.css";
 import "./people-role-editor.css";
 
 type Person = {
+  communityOwner?: boolean;
   canEditHierarchy?: boolean;
   canRemove?: boolean;
   membership_id: number;
@@ -65,6 +67,12 @@ type PeopleResponse = {
   canRemoveCommunity?: boolean;
   canEditSelfHierarchy?: boolean;
   permissionCatalog?: string[];
+  // Nível em que cada acesso começa. Nulo: a comunidade usa as regras antigas.
+  hierarchy?: Record<string, number> | null;
+  highestLevel?: number | null;
+  canGrantExceptions?: boolean;
+  canDefineHierarchy?: boolean;
+  canAssignBishop?: boolean;
   error?: string;
 };
 
@@ -105,9 +113,11 @@ const TITLE_CATEGORIES = [
   { label: "Liderança de células", titles: ["LÍDER", "SUPERVISOR DE CÉLULAS", "SUPERVISORA DE CÉLULAS"] },
   { label: "Cuidado e diaconia", titles: ["GESTOR DE CUIDADO", "GESTORA DE CUIDADO", "DIÁCONO", "DIACONISA"] },
   { label: "Ministérios", titles: ["COORDENADOR DE MINISTÉRIO", "COORDENADORA DE MINISTÉRIO", "EVANGELISTA", "MISSIONÁRIO", "MISSIONÁRIA"] },
-  { label: "Pastoral", titles: ["PRESBÍTERO", "PRESBÍTERA", "PASTOR", "PASTORA"] },
+  { label: "Pastoral", titles: ["PRESBÍTERO", "PRESBÍTERA", "PASTOR", "PASTORA", "BISPO", "BISPA"] },
   { label: "Administração", titles: ["SECRETÁRIO", "SECRETÁRIA"] },
 ] as const;
+
+const BISHOP_TITLES: readonly string[] = ["BISPO", "BISPA"];
 
 const HIERARCHY_PERMISSION_PRESETS: Record<string, string[]> = {
   "ASPIRANTE": [],
@@ -441,7 +451,10 @@ export default function PeopleWorkspace({
             Busque uma pessoa, consulte sua participação e abra a ficha para acompanhar os detalhes.
           </p>
         </div>
-        <a className="people-report-link" href="/painel?view=relatorios">Consultar relatórios →</a>
+        <div className="people-heading-links">
+          {data.canDefineHierarchy && <a className="people-report-link" href="/painel?view=configuracoes&assunto=hierarquia">{data.hierarchy ? "Hierarquia e permissões →" : "Definir a hierarquia →"}</a>}
+          <a className="people-report-link" href="/painel?view=relatorios">Consultar relatórios →</a>
+        </div>
       </header>
 
       {data.canEditSelfHierarchy && (
@@ -531,9 +544,7 @@ export default function PeopleWorkspace({
                 <span>
                   <VerifiedOwnerName name={person.nome} verified={Boolean(person.owner_verified)} official={Boolean(person.oficial)} officialTitle={person.oficial ? person.titulo_oficial : null} />
                   <small id={`people-identity-${person.membership_id}`} className="people-identity-details">
-                    <span className={person.oficial && person.titulo_oficial?.trim() ? "has-title" : undefined}>
-                      Unção <strong>{formatOfficialTitle(person.oficial ? person.titulo_oficial : null) || "Não informada"}</strong>
-                    </span>
+                    {person.oficial ? person.titulo_oficial?.trim() ? <HierarchyTag title={person.titulo_oficial} /> : <span>Título <strong>Não informado</strong></span> : null}
                     <span>Função <strong>{roleLabel(person.papel)}</strong></span>
                   </small>
                 </span>
@@ -568,7 +579,7 @@ export default function PeopleWorkspace({
               >
                 {person.canEditHierarchy && (
                   <button type="button" onClick={() => { const title = person.titulo_oficial || "LÍDER"; setEditing(person); setModelApplied(false); setPermissionDraft(person.permissoes.split(",").filter(Boolean)); setPresetTitle(title); setOfficialTitle(title); setIsOfficial(Boolean(person.oficial)); }}>
-                    Editar função
+                    {data.hierarchy ? "Mudar nível" : "Editar função"}
                   </button>
                 )}
                 {person.canRemove && (
@@ -627,13 +638,20 @@ export default function PeopleWorkspace({
               <div>
                 <p className="pilot-kicker">HIERARQUIA DA COMUNIDADE</p>
                 <h2>{editing.nome}</h2>
-                <p>Permissões extras nunca ultrapassam as do gestor atual.</p>
+                <p>{data.hierarchy ? "Os acessos vêm do nível escolhido." : "Permissões extras nunca ultrapassam as do gestor atual."}</p>
               </div>
               <button type="button" onClick={() => setEditing(null)} aria-label="Fechar">
                 ×
               </button>
             </header>
-            <form className="people-role-form" onSubmit={saveOfficial}>
+            {data.hierarchy ? <PersonLevelEditor
+              person={editing}
+              levels={data.hierarchy}
+              highest={data.highestLevel ?? 0}
+              canGrantExceptions={Boolean(data.canGrantExceptions)}
+              onCancel={() => setEditing(null)}
+              onSaved={async (text) => { setEditing(null); setError(""); setMessage(text); await load({ quiet: true }); }}
+            /> : <form className="people-role-form" onSubmit={saveOfficial}>
               <label className="people-official-toggle">
                 <input
                   type="checkbox"
@@ -670,7 +688,7 @@ export default function PeopleWorkspace({
                   >
                     {TITLE_CATEGORIES.map((category) => (
                       <optgroup key={category.label} label={category.label}>
-                        {category.titles.map((title) => <option key={title} value={title}>{title}</option>)}
+                        {category.titles.filter((title) => !BISHOP_TITLES.includes(title) || data.canAssignBishop || officialTitle === title).map((title) => <option key={title} value={title}>{title}</option>)}
                       </optgroup>
                     ))}
                   </select>
@@ -715,7 +733,7 @@ export default function PeopleWorkspace({
                   Cancelar
                 </button>
               </div>
-            </form>
+            </form>}
           </section>
         </div>
       )}

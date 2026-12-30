@@ -1,4 +1,5 @@
 import {officialBadge} from "../lib/official-badge";
+import { HierarchyGlyph } from "./HierarchyMedal";
 import "./official-badge.css";
 type VerifiedOwnerNameProps = {
   name: string;
@@ -28,9 +29,9 @@ export default function VerifiedOwnerName({
           title={label}
           aria-label={label}
         >
-          <svg viewBox="0 0 20 20" aria-hidden="true">
+          {badge?.level ? <HierarchyGlyph level={badge.level} /> : <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d="m7.9 13.7-3.2-3.2 1.4-1.4 1.8 1.8 5.9-5.9 1.4 1.4-7.3 7.3Z" />
-          </svg>
+          </svg>}
         </span>
       )}
     </span>
