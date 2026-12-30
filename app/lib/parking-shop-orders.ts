@@ -26,7 +26,11 @@ type ProviderOrder = {
 
 const api = "https://api.mercadopago.com/v1/orders";
 const orderIdPattern = /^ORD[A-Z0-9]{10,60}$/;
-const returnUrl = "https://vinkulo.da0602766.chatgpt.site/painel?view=estacionamento&loja=retorno";
+// Volta para o domínio em que a compra começou, e não para o endereço antigo.
+function checkoutReturnUrl() {
+  const origin = String(getRuntimeEnv().VINKULO_PUBLIC_ORIGIN || "https://vinkulo.tech").trim().replace(/\/+$/, "");
+  return `${origin}/painel?view=estacionamento&loja=retorno`;
+}
 const activeStates = "'creating', 'pending', 'paid'";
 
 export function parkingCheckoutAvailable() {
@@ -181,7 +185,7 @@ export async function beginParkingCheckout(db: D1Database, community: number, bu
         expiration_time: "P1D",
         items: [{ title: item.name, unit_price: price, quantity: 1 }],
         config: {
-          online: { success_url: returnUrl, failure_url: returnUrl, pending_url: returnUrl, auto_return: "approved" },
+          online: { success_url: checkoutReturnUrl(), failure_url: checkoutReturnUrl(), pending_url: checkoutReturnUrl(), auto_return: "approved" },
           payment_method: { not_allowed_types: ["ticket", "account_money", "wallet"], max_installments: 1 },
         },
       }),

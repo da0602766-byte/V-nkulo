@@ -94,7 +94,8 @@ async function loadRepositoryItemsPage(db: ReturnType<typeof getD1>, input: {
       s.id AS solicitacao_id, s.tipo, s.titulo, s.descricao,
       s.status AS solicitacao_status, s.criado_em, s.atualizado_em,
       s.preferencia_contato, s.disponibilidade, s.data_preferencial, s.contato_autorizado,
-      u.nome AS solicitante_nome, COALESCE(u.telefone, '') AS solicitante_telefone,
+      u.nome AS solicitante_nome,
+      CASE WHEN s.contato_autorizado = 1 THEN COALESCE(u.telefone, '') ELSE '' END AS solicitante_telefone,
       COALESCE(u.foto_perfil, '') AS solicitante_foto, COALESCE(uc.papel, 'MEMBRO') AS solicitante_papel,
       ri.responsavel_usuario_id, COALESCE(responsavel.nome, '') AS responsavel_nome,
       COALESCE(oc.titulo, ucResponsavel.papel, '') AS responsavel_funcao,
@@ -380,7 +381,7 @@ export async function PATCH(request: Request) {
       .bind(repositoryId, communityId, requestId).first<{ id: number }>();
     if (item) await insertEvent(db, { communityId, itemId: item.id, requestId, type: "PEDIDO_ENCAMINHADO", message: `Pedido encaminhado ao ${repository.nome}.`, visibleToMember: true, actorId: userId });
     await db.prepare("UPDATE solicitacoes_comunidade SET status = 'EM_ANALISE', atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND comunidade_id = ?").bind(requestId, communityId).run();
-    await notifyUser(db, { userId: Number(requestItem.solicitante_id), title: "Pedido encaminhado para acompanhamento", message: `“${requestItem.titulo}” foi encaminhado ao ${repository.nome}.`, entityId: requestId, area: "SOLICITACOES", destination: "/painel?view=solicitacoes", createdBy: access.user.email });
+    await notifyUser(db, { userId: Number(requestItem.solicitante_id), title: "Pedido encaminhado para acompanhamento", message: `Seu pedido foi encaminhado ao ${repository.nome}.`, entityId: requestId, area: "SOLICITACOES", destination: "/painel?view=solicitacoes", createdBy: access.user.email });
     await recordTenantAudit(db, access.context, userId, "PEDIDO_ENCAMINHADO_REPOSITORIO", "SUCESSO", { repositoryId, requestId });
     return Response.json({ ok: true });
   }
@@ -418,7 +419,7 @@ export async function PATCH(request: Request) {
     } else {
       await insertEvent(db, { communityId, itemId, requestId: item.solicitacao_id, type: "PARTICIPANTE_ADICIONADO", message: `${target.nome} foi adicionado ao atendimento.`, visibleToMember: false, actorId: userId });
     }
-    await notifyUser(db, { userId: targetUserId, title: action === "TRANSFERIR_ITEM" ? "Pedido atribuído a você" : "Você foi adicionado a um atendimento", message: `Acompanhe “${item.titulo}” na Central de Pedidos.`, entityId: item.solicitacao_id, area: "SOLICITACOES", destination: "/painel?view=solicitacoes", createdBy: access.user.email });
+    await notifyUser(db, { userId: targetUserId, title: action === "TRANSFERIR_ITEM" ? "Pedido atribuído a você" : "Você foi adicionado a um atendimento", message: "Abra a Central de Pedidos para acompanhar.", entityId: item.solicitacao_id, area: "SOLICITACOES", destination: "/painel?view=solicitacoes", createdBy: access.user.email });
     await recordTenantAudit(db, access.context, userId, action === "TRANSFERIR_ITEM" ? "PEDIDO_TRANSFERIDO" : "PEDIDO_PARTICIPANTE_ADICIONADO", "SUCESSO", { itemId, targetUserId });
     return Response.json({ ok: true });
   }

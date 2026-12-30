@@ -47,7 +47,9 @@ export default defineConfig(async () => {
 
   return {
     server: {
-      host: "0.0.0.0",
+      // O servidor de desenvolvimento não tem autenticação própria. Fica só
+      // neste computador; exponha na rede apenas de propósito.
+      host: process.env.VINKULO_DEV_HOST || "127.0.0.1",
       allowedHosts: ["terminal.local"],
       ...(isCodexSeatbeltSandbox
         ? { watch: { useFsEvents: false, usePolling: true } }

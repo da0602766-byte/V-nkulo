@@ -170,7 +170,21 @@ test("Central V110 isola comunidades, exige opt-in e restringe repositórios no 
   assert.equal(leaderCentral.data.repositories[0].ministerio_nome, "Cuidado Pastoral");
   assert.equal(leaderCentral.data.repositories[0].items.length, 1);
   assert.equal(leaderCentral.data.repositories[0].items[0].solicitante_nome, "Membro Central");
-  assert.equal(leaderCentral.data.repositories[0].items[0].solicitante_telefone, "(11) 98888-0002");
+  // Quem não marcou "Autorizo a equipe responsável…" não tem o telefone exposto,
+  // nem na resposta da API: esconder só na tela não protege ninguém.
+  assert.equal(leaderCentral.data.repositories[0].items[0].contato_autorizado, 0);
+  assert.equal(leaderCentral.data.repositories[0].items[0].solicitante_telefone, "");
+  assert.doesNotMatch(JSON.stringify(leaderCentral.data), /98888-0002/);
+  database.prepare("UPDATE solicitacoes_comunidade SET contato_autorizado = 1 WHERE id = ?").run(requestId);
+  const authorized = await api(worker, env, leaderCookie, "/api/pilot/solicitacoes/central");
+  assert.equal(authorized.data.repositories[0].items[0].solicitante_telefone, "(11) 98888-0002");
+
+  // Avisos aparecem na tela bloqueada: nunca levam o assunto do pedido nem quem pediu.
+  const notices = database.prepare("SELECT titulo, mensagem FROM notificacoes_sistema WHERE area = 'SOLICITACOES'").all();
+  assert.ok(notices.length >= 2);
+  for (const notice of notices) {
+    assert.doesNotMatch(`${notice.titulo} ${notice.mensagem}`, /Oração pela família|Membro Central/);
+  }
 
   const updateItem = await api(worker, env, leaderCookie, "/api/pilot/solicitacoes/central", {
     action: "ATUALIZAR_ITEM", itemId: leaderCentral.data.repositories[0].items[0].id,

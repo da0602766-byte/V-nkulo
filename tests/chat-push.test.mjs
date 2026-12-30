@@ -10,7 +10,7 @@ async function moduleAt(path, dependencies = {}) {
   const source = await readFile(new URL(`../${path}`, import.meta.url), "utf8");
   const exports = {};
   runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
-    exports, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; }, crypto, Response, Date, URL, Math,
+    exports, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; }, crypto, Response, Date, URL, Math, TextEncoder, Uint8Array,
   });
   return exports;
 }
@@ -34,6 +34,9 @@ async function fixture(t) {
   const retention = await moduleAt("app/lib/chat-retention.ts");
   const chat = await moduleAt("app/api/pilot/chat/route.ts", {
     "../../../../db": { getD1: () => d1 }, "../../../lib/tenant": { requireTenantPermission: async () => access },
+    "../../../lib/access-security": await moduleAt("app/lib/access-security.ts", {
+      "../../db": { getD1: () => d1 }, "../../db/runtime-env": { getRuntimeEnv: () => ({ AUTH_SECRET: "segredo-ficticio-do-chat" }) }, "./local-auth": {},
+    }),
     "../../../lib/chat-retention": retention, "../../../lib/push-delivery-queue": { scheduleWebPushDelivery: db => wakeups.push(db) },
   });
   const queue = await moduleAt("app/lib/push-delivery-queue.ts", {
@@ -194,4 +197,27 @@ test("chat: aviso usa última recebida não lida, mesmo após resposta própria,
   assert.equal((await get()).messageNotificationsEnabled,false);
   await f.chat.PATCH(new Request("https://test.invalid/api/pilot/chat",{method:"PATCH",body:JSON.stringify({conversationId:sent.conversationId})}));
   payload=await get();assert.equal(payload.conversations[0].ultima_recebida_id,null);assert.equal(payload.conversations[0].ultima_recebida,null);
+});
+
+test("chat: envio em massa é contido por pessoa, sem criar conversa nem aviso", async t => {
+  const f = await fixture(t);
+  assert.equal((await f.post("primeira")).status, 201);
+  f.database.prepare("UPDATE controlled_auth_rate_limits SET tentativas = 240").run();
+  const before = f.database.prepare("SELECT (SELECT COUNT(*) FROM conversas_privadas) c, (SELECT COUNT(*) FROM mensagens_privadas) m, (SELECT COUNT(*) FROM notificacoes_sistema) n").get();
+  const blocked = await f.post("em massa", f.outsider);
+  assert.equal(blocked.status, 429); assert.equal(blocked.headers.get("retry-after"), "900");
+  assert.deepEqual(f.database.prepare("SELECT (SELECT COUNT(*) FROM conversas_privadas) c, (SELECT COUNT(*) FROM mensagens_privadas) m, (SELECT COUNT(*) FROM notificacoes_sistema) n").get(), before);
+  f.asChat(f.recipient);
+  assert.equal((await f.post("outra pessoa não é afetada", f.sender)).status, 201);
+});
+
+test("chat: conversa longa mostra as mensagens mais recentes em ordem", async t => {
+  const f = await fixture(t);
+  const { conversationId } = await (await f.post("começo")).json();
+  const insert = f.database.prepare("INSERT INTO mensagens_privadas (conversa_id, remetente_id, mensagem) VALUES (?, ?, ?)");
+  for (let n = 1; n <= 520; n += 1) insert.run(conversationId, f.sender, `mensagem ${n}`);
+  const { messages } = await (await f.chat.GET(new Request(`https://test.invalid/api/pilot/chat?conversation=${conversationId}&messagesOnly=1`))).json();
+  assert.equal(messages.length, 500);
+  assert.equal(messages.at(-1).mensagem, "mensagem 520");
+  assert.equal(messages[0].mensagem, "mensagem 21");
 });

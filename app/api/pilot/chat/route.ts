@@ -1,7 +1,12 @@
 import { getD1 } from "../../../../db";
 import { CHAT_RETENTION_NOTICE, nextWeeklyPurgeAt } from "../../../lib/chat-retention";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { rateLimit } from "../../../lib/access-security";
 import { scheduleWebPushDelivery } from "../../../lib/push-delivery-queue";
+
+// Folga para uma conversa intensa, mas insuficiente para inundar alguém com
+// mensagens e avisos: 240 envios por pessoa a cada 15 minutos.
+const CHAT_SEND_LIMIT = 240;
 
 type Access = Awaited<ReturnType<typeof requireTenantPermission>>;
 type ValidAccess = Exclude<Access, { error: Response }>;
@@ -183,6 +188,12 @@ export async function POST(request: Request) {
     return badRequest("Selecione outro usuário ativo.");
   }
   if (message.length > 2000) return badRequest("A mensagem deve ter até 2.000 caracteres.");
+  if (!await rateLimit(request, "chat-send", String(access.user.id), CHAT_SEND_LIMIT)) {
+    return Response.json(
+      { error: "Você enviou muitas mensagens em pouco tempo. Aguarde alguns minutos." },
+      { status: 429, headers: { "Retry-After": "900" } },
+    );
+  }
   const communicationGroup = await communicationClass(access.user.id, access.context.comunidadeId);
   const target = await targetMetadata(targetUserId, access.context.comunidadeId);
   if (!target) return Response.json({ error: "Usuário indisponível nesta comunidade." }, { status: 404 });
@@ -284,6 +295,8 @@ async function loadMessages(access: ValidAccess, conversationId: number) {
     `UPDATE mensagens_privadas SET entregue_em = CURRENT_TIMESTAMP
      WHERE conversa_id = ? AND remetente_id <> ? AND entregue_em IS NULL`,
   ).bind(conversationId, access.user.id).run();
+  // As 500 mais recentes: com ordem crescente e LIMIT, uma conversa longa
+  // parava de mostrar justamente as mensagens novas.
   const result = await db.prepare(
     `SELECT mp.id, mp.remetente_id, mp.mensagem, mp.entregue_em, mp.lida_em, mp.criado_em,
       u.nome AS remetente_nome,
@@ -293,9 +306,9 @@ async function loadMessages(access: ValidAccess, conversationId: number) {
      JOIN conversas_privadas c ON c.id = mp.conversa_id
      JOIN usuarios u ON u.id = mp.remetente_id
      JOIN usuario_comunidades uc ON uc.usuario_id = u.id AND uc.comunidade_id = c.comunidade_id
-     WHERE mp.conversa_id = ? ORDER BY mp.id ASC LIMIT 500`,
+     WHERE mp.conversa_id = ? ORDER BY mp.id DESC LIMIT 500`,
   ).bind(conversationId).all<Message>();
-  return result.results;
+  return result.results.reverse();
 }
 
 async function chatAccess() {

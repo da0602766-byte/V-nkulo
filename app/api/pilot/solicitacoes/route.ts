@@ -530,8 +530,10 @@ export async function POST(request: Request) {
       .map((userId) =>
       notifyUser(db, {
         userId,
+        // O aviso aparece na tela bloqueada: nem o título nem o autor de um
+        // pedido saem da Central, onde a leitura exige sessão e permissão.
         title: tipo === "ORACAO" ? "Novo pedido de oração" : "Nova solicitação",
-        message: `${access.user.nome} enviou “${titulo}”.`,
+        message: "Abra o Vínkulo para ver os detalhes com privacidade.",
         entityId: id,
         area: "SOLICITACOES",
         destination: "/painel?view=solicitacoes",
@@ -677,7 +679,7 @@ async function confirmAnsweredPrayer(
     await notifyUser(db, {
       userId: Number(item.responsavel_usuario_id),
       title: "Oração atendida",
-      message: `A pessoa confirmou uma resposta no pedido “${item.titulo}”.`,
+      message: "A pessoa confirmou uma resposta em um pedido que você acompanha.",
       entityId: requestId,
       area: "SOLICITACOES",
       destination: "/painel?view=solicitacoes",
