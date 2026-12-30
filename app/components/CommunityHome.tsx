@@ -2,6 +2,7 @@
 import PublicationPreview from "./feed/PublicationPreview";
 import CommunitySignature from "./CommunitySignature";
 import FeedPrayer from "./FeedPrayer";
+import FioPeek from "./FioPeek";
 import FeedDriveStorageNotice from "./FeedDriveStorageNotice";
 import SafeImage from "./SafeImage";
 
@@ -115,6 +116,8 @@ type ReplacementCandidate = {
   fotoPerfil: string | null;
 };
 
+const FEED_RETURN_MS = 3 * 60_000;
+
 export default function CommunityHome({
   communityId,
   communityName,
@@ -125,6 +128,7 @@ export default function CommunityHome({
   userName,
   userPhotoUrl,
   eventsEnabled = true,
+  requestsEnabled = true,
   onNavigate,
   readOnlyFeed = false,
 }: {
@@ -137,6 +141,7 @@ export default function CommunityHome({
   userName: string;
   userPhotoUrl?: string;
   eventsEnabled?: boolean;
+  requestsEnabled?: boolean;
   onNavigate?: (view: "eventos" | "solicitacoes" | "escalas", create?: boolean) => void;
   readOnlyFeed?: boolean;
 }) {
@@ -152,7 +157,7 @@ export default function CommunityHome({
   const [composerIntent, setComposerIntent] = useState<ComposerIntent>("text");
   const [composerOptionsOpen, setComposerOptionsOpen] = useState(false);
   const introId = "community-mural-intro";
-  const [introState, setIntroState] = useState<"auto" | "open" | "closed">("auto");
+  const [introState, setIntroState] = useState<"open" | "closed">("closed");
   const introOpen = introState !== "closed";
   useEffect(() => {
     const toggle = () => setIntroState(value => value === "closed" ? "open" : "closed");
@@ -162,11 +167,6 @@ export default function CommunityHome({
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("vinkulo:mural-intro-state", {detail: {open: introOpen}}));
   }, [introOpen]);
-  useEffect(() => {
-    if (introState !== "auto") return;
-    const timer = window.setTimeout(() => setIntroState("closed"), 5_200);
-    return () => window.clearTimeout(timer);
-  }, [introState]);
   const [feedSearch, setFeedSearch] = useState("");
   const [contextOpen, setContextOpen] = useState(false);
   const [eventsError, setEventsError] = useState("");
@@ -357,12 +357,15 @@ export default function CommunityHome({
   }, [feedCursor, feedHasMore, feedLoadingMore, posts.length]);
 
   useEffect(() => {
-    const saved = Number(sessionStorage.getItem(scrollKey) || 0);
+    // Quem volta logo de outra página retoma a leitura. Um acesso novo começa no
+    // alto, onde está o convite do Fio do dia.
+    const [position, at] = (sessionStorage.getItem(scrollKey) || "").split(":").map(Number);
+    const saved = at && Date.now() - at < FEED_RETURN_MS ? position : 0;
     const restoreTimer = window.setTimeout(() => {
       if (saved > 0) window.scrollTo({ top: saved, behavior: "instant" });
     }, 0);
     const saveScroll = () =>
-      sessionStorage.setItem(scrollKey, String(window.scrollY));
+      sessionStorage.setItem(scrollKey, `${Math.round(window.scrollY)}:${Date.now()}`);
     window.addEventListener("scroll", saveScroll, { passive: true });
     return () => {
       window.clearTimeout(restoreTimer);
@@ -702,6 +705,7 @@ export default function CommunityHome({
         <footer><button type="button" disabled={working} onClick={() => setPostConfirmation(null)}>Cancelar</button><button type="button" className={postConfirmation.action === "delete" ? "danger vinkulo-brand-action" : "vinkulo-brand-action"} disabled={working} onClick={() => { if (!working) void (postConfirmation.action === "delete" ? deletePost(postConfirmation.id, true) : archivePost(postConfirmation.id, true)); }}>{working ? "Aguarde…" : postConfirmation.action === "delete" ? "Excluir definitivamente" : "Ocultar publicação"}</button></footer>
       </ActionDialog>}
       <FeedDriveStorageNotice key={`${currentUserId}:${communityId}`} currentUserId={currentUserId} communityId={communityId}/>
+      {!readOnlyFeed && <FioPeek canRegister={permissions.includes("fio.register")} canAttend={permissions.includes("requests.manage")} requestsEnabled={requestsEnabled} />}
       <div id={introId} className={introStyles.intro} data-open={introOpen} aria-hidden={!introOpen} inert={!introOpen}>
       <div className={introStyles.introClip}>
       <header className="worship-welcome">

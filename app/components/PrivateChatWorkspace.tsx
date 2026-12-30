@@ -3,6 +3,7 @@ import VinkuloActionMark from "./VinkuloActionMark";
 import { playChatSound } from "../lib/chat-sounds";
 
 import SafeImage from "./SafeImage";
+import HierarchyTag from "./HierarchyTag";
 import ChatEmoji, { EmojiText } from "./ChatEmoji";
 import { CHAT_EMOJIS } from "../lib/chat-emojis";
 
@@ -14,6 +15,8 @@ type Person = {
   nome: string;
   foto_perfil: string | null;
   hierarquia: string;
+  grupo?: "MEMBRO" | "OFICIAL";
+  titulo?: string | null;
   ministerio: string;
   online: number;
   last_seen: string | null;
@@ -23,6 +26,8 @@ type Conversation = {
   participante_id: number;
   participante_nome: string;
   participante_foto: string | null;
+  grupo?: "MEMBRO" | "OFICIAL";
+  titulo?: string | null;
   hierarquia: string;
   ministerio: string;
   ultima_mensagem: string | null;
@@ -43,6 +48,7 @@ type Message = {
 };
 type Workspace = {
   people: Person[];
+  peopleLimited: boolean;
   conversations: Conversation[];
   currentUserId: number;
   retentionNotice: string;
@@ -50,6 +56,7 @@ type Workspace = {
 };
 type ApiResponse = {
   people?: Person[];
+  peopleLimited?: boolean;
   conversations?: Conversation[];
   messages?: Message[];
   currentUserId?: number;
@@ -85,6 +92,9 @@ const FALLBACK_RETENTION_NOTICE =
 const GROUP_GAP_MS = 3 * 60_000;
 const MESSAGE_POLL_MS = 3_000;
 const LIST_POLL_MS = 8_000;
+const LIST_FILTERS = [["todas", "Todas"], ["novas", "Não lidas"], ["OFICIAL", "Liderança"], ["MEMBRO", "Membros"]] as const;
+type ListFilter = (typeof LIST_FILTERS)[number][0];
+const plain = (value: string) => value.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/\p{Diacritic}/gu, "");
 const CHAT_THEMES = [["brisa", "Brisa", "Leve e azul"], ["jardim", "Jardim", "Verde que acolhe"], ["lavanda", "Lavanda", "Calma em lilás"], ["areia", "Areia", "Luz e aconchego"], ["aurora", "Aurora", "Cores em movimento"], ["oceano", "Oceano", "Ondas tranquilas"], ["por-do-sol", "Pôr do sol", "Um fim de tarde"], ["cosmos", "Cosmos", "Entre as estrelas"], ["sakura", "Sakura", "Pétalas ao vento"], ["montanhas", "Montanhas", "Respire fundo"], ["confete", "Confete", "Pequenas alegrias"], ["liso", "Essencial", "Só o que importa"]];
 
 export default function PrivateChatWorkspace({
@@ -210,6 +220,23 @@ export default function PrivateChatWorkspace({
     };
   }, [activeId, visible]);
   const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<ListFilter>("todas");
+  const [found, setFound] = useState<{ term: string; people: Person[] }>({ term: "", people: [] });
+  const peopleLimited = Boolean(workspace?.peopleLimited);
+  // Em comunidades grandes a lista inicial é um recorte: a busca completa vem
+  // do servidor, depois de uma pausa na digitação.
+  useEffect(() => {
+    const term = search.trim();
+    if (!peopleLimited || term.length < 2) return;
+    let current = true;
+    const timer = window.setTimeout(() => {
+      fetch(`/api/pilot/chat?q=${encodeURIComponent(term)}`, { cache: "no-store" })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((result) => { if (current && result) setFound({ term, people: (result as ApiResponse).people || [] }); })
+        .catch(() => undefined);
+    }, 300);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [search, peopleLimited]);
   const [loading, setLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -253,6 +280,7 @@ export default function PrivateChatWorkspace({
       workspaceLoadedRef.current = true;
       if (listRequest === listRequestRef.current) setWorkspace({
         people: result.people || [],
+        peopleLimited: Boolean(result.peopleLimited),
         conversations: result.conversations || [],
         currentUserId: Number(result.currentUserId || 0),
         retentionNotice: result.retentionNotice || FALLBACK_RETENTION_NOTICE,
@@ -561,34 +589,31 @@ export default function PrivateChatWorkspace({
   }
 
   const filteredPeople = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase("pt-BR");
+    const term = plain(search.trim());
+    if (filter === "novas") return [];
     const existingParticipants = new Set(
       (workspace?.conversations || []).map((item) => Number(item.participante_id)),
     );
-    return (workspace?.people || []).filter((person) => {
-      if (existingParticipants.has(Number(person.id))) return false;
-      if (!term) return true;
-      return [person.nome, person.hierarquia, person.ministerio]
-        .join(" ")
-        .toLocaleLowerCase("pt-BR")
-        .includes(term);
-    });
-  }, [workspace?.conversations, workspace?.people, search]);
+    const local = (workspace?.people || []).filter((person) =>
+      !term || plain([person.nome, person.titulo || person.hierarquia, person.ministerio].join(" ")).includes(term));
+    const known = new Set(local.map((person) => Number(person.id)));
+    const remote = term && found.term === search.trim() ? found.people.filter((person) => !known.has(Number(person.id))) : [];
+    return [...local, ...remote].filter((person) =>
+      !existingParticipants.has(Number(person.id)) && (filter === "todas" || person.grupo === filter));
+  }, [workspace?.conversations, workspace?.people, search, filter, found]);
   const filteredConversations = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase("pt-BR");
-    if (!term) return workspace?.conversations || [];
+    const term = plain(search.trim());
     return (workspace?.conversations || []).filter((conversation) =>
-      [
+      (filter === "todas" || (filter === "novas" ? Number(conversation.nao_lidas) > 0 : conversation.grupo === filter)) &&
+      (!term || plain([
         conversation.participante_nome,
-        conversation.hierarquia,
+        conversation.titulo || conversation.hierarquia,
         conversation.ministerio,
         conversation.ultima_mensagem || "",
-      ]
-        .join(" ")
-        .toLocaleLowerCase("pt-BR")
-        .includes(term),
+      ].join(" ")).includes(term)),
     );
-  }, [workspace?.conversations, search]);
+  }, [workspace?.conversations, search, filter]);
+  const unread = (workspace?.conversations || []).filter((conversation) => Number(conversation.nao_lidas) > 0).length;
   const activeConversation = workspace?.conversations.find((item) => Number(item.id) === activeId);
   const hasActiveConversation = Boolean(activeConversation);
   const readingUserId = visible && activeConversation ? Number(activeConversation.participante_id) : null;
@@ -659,11 +684,14 @@ export default function PrivateChatWorkspace({
             <span className="sr-only">Pesquisar pessoas</span>
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar conversa ou pessoa" />
           </label>
+          <div className="chat-filters" role="group" aria-label="Filtrar conversas">
+            {LIST_FILTERS.map(([id, label]) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}{id === "novas" && unread > 0 && <b>{unread}</b>}</button>)}
+          </div>
           <div className="private-chat-conversations">
             {loading ? (
               <p className="private-chat-list-hint">Carregando conversas…</p>
             ) : filteredConversations.length === 0 ? (
-              <p className="private-chat-list-hint">{search ? "Nada encontrado." : "Nenhuma conversa nesta semana ainda."}</p>
+              <p className="private-chat-list-hint">{search ? "Nenhuma conversa encontrada." : filter === "novas" ? "Você leu tudo." : "Nenhuma conversa nesta semana ainda."}</p>
             ) : (
               filteredConversations.map((conversation) => {
                 const ownLast = workspace ? Number(conversation.ultimo_remetente_id) === Number(workspace.currentUserId) : false;
@@ -678,6 +706,7 @@ export default function PrivateChatWorkspace({
                     <div className="private-chat-row-main">
                       <div className="private-chat-row-top">
                         <strong>{conversation.participante_nome}</strong>
+                        <HierarchyTag title={conversation.titulo} />
                         <time>{formatListTime(conversation.atualizado_em)}</time>
                       </div>
                       <div className="private-chat-row-bottom">
@@ -691,13 +720,14 @@ export default function PrivateChatWorkspace({
             )}
           </div>
           <div className="private-chat-people">
-            <strong>Iniciar conversa</strong>
+            {filteredPeople.length > 0 && <strong>{filter === "OFICIAL" ? "Fale com a liderança" : "Iniciar conversa"}</strong>}
             {filteredPeople.map((person) => (
               <button key={person.id} type="button" onClick={() => void startConversation(person)}>
                 <Avatar name={person.nome} photo={person.foto_perfil} online={Boolean(person.online)} />
-                <span><strong>{person.nome}</strong><small>{metadata(person.hierarquia, person.ministerio)}</small></span>
+                <span><span className="chat-person-name"><strong>{person.nome}</strong><HierarchyTag title={person.titulo} /></span><small>{person.titulo ? person.ministerio || "Liderança" : metadata(person.hierarquia, person.ministerio)}</small></span>
               </button>
             ))}
+            {peopleLimited && !search && filter !== "novas" && <p className="private-chat-list-hint">Procure pelo nome para achar mais pessoas.</p>}
           </div>
         </aside>
         {activeId > 0 && <section className="private-chat-thread" aria-live="polite">
@@ -716,7 +746,7 @@ export default function PrivateChatWorkspace({
                 <button type="button" onClick={() => changeActiveConversation(0)} aria-label="Voltar à lista">←</button>
                 <Avatar name={activeConversation.participante_nome} photo={activeConversation.participante_foto} online={Boolean(activeConversation.online)} />
                 <div>
-                  <strong>{activeConversation.participante_nome}</strong>
+                  <span className="chat-person-name"><strong>{activeConversation.participante_nome}</strong><HierarchyTag title={activeConversation.titulo} /></span>
                   <small className={activeConversation.online ? "chat-presence is-online" : "chat-presence"}>{presenceLabel(activeConversation)}</small>
                 </div>
                 <button className="chat-appearance-toggle" type="button" aria-label="Personalizar fundo" title="Personalizar fundo" aria-expanded={appearanceOpen} aria-controls="chat-appearance" onClick={() => { setAppearanceOpen(!appearanceOpen); setEmojiOpen(false); }}><ChatIcon name="palette" /></button>

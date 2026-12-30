@@ -501,7 +501,7 @@ test("padrão global evita divergência, dá acesso total ao proprietário e res
   assert.match(ownerPage, /Página \{safeDirectoryPage \+ 1\}/);
 });
 
-test("conversas ficam no perfil, isolam comunidade e respeitam membro versus oficial", async () => {
+test("conversas ficam no perfil, isolam comunidade e exigem vínculo ativo dos dois lados", async () => {
   const [chatApi, chatUi, presenceUi, presenceApi, notificationApi, notificationUi, dashboard] = await Promise.all([
     readFile(new URL("../app/api/pilot/chat/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/components/PrivateChatWorkspace.tsx", import.meta.url), "utf8"),
@@ -517,8 +517,9 @@ test("conversas ficam no perfil, isolam comunidade e respeitam membro versus ofi
   assert.match(chatApi, /usuario_menor_id/);
   assert.match(chatApi, /usuario_maior_id/);
   assert.doesNotMatch(chatApi, /createSystemNotification/);
-  assert.match(chatApi, /communicationGroup/);
-  assert.match(chatApi, /Membros conversam somente com membros/);
+  assert.match(chatApi, /activeMember\(targetUserId, access\.context\.comunidadeId\)/);
+  assert.match(chatApi, /activeMember\(row\.other_user_id, access\.context\.comunidadeId\)/);
+  assert.match(chatApi, /"chat-new"/);
   assert.match(chatUi, /aria-label="Mensagem"/);
   assert.match(chatUi, /aria-label=\{sending \? "Enviando mensagem" : "Enviar mensagem"\}/);
   assert.match(chatUi, /<form onSubmit=\{send\}/);

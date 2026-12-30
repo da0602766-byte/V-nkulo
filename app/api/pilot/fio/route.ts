@@ -2,6 +2,10 @@ import { getD1 } from "../../../../db";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission, type TenantContext } from "../../../lib/tenant";
 import { rateLimit } from "../../../lib/access-security";
+import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
+import { getSubscription } from "../../../lib/commerce";
+import { threadReadersSql } from "../../../lib/day-thread-audience";
+import { scheduleWebPushDelivery } from "../../../lib/push-delivery-queue";
 
 // O Fio do dia é uma leitura de várias fontes que já existem, ordenada pela
 // hora em que cada coisa aconteceu. Só os registros manuais nascem aqui — o
@@ -27,6 +31,8 @@ type ItemFio = {
   origemId: number;
   manual: boolean;
   autor?: string;
+  visibilidade?: Visibilidade;
+  podeRetirar?: boolean;
 };
 
 const formatadorDia = new Intl.DateTimeFormat("en-CA", {
@@ -119,6 +125,10 @@ function normalizarVisibilidade(valor: unknown): Visibilidade {
     : "LIDERANCA";
 }
 
+function comFuso(valor: string) {
+  return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(valor) ? `${valor.replace(" ", "T")}Z` : valor;
+}
+
 // Quem lê o quê. Um registro marcado para a pastoral não aparece para a
 // liderança comum, e o de liderança não aparece para membro — a filtragem é
 // feita no SQL, não na interface, para não depender de botão escondido.
@@ -152,8 +162,14 @@ export async function GET(request: Request) {
   const access = await requireTenantPermission("dashboard.view");
   if ("error" in access) return access.error;
   const { comunidadeId, userId, permissions } = access.context;
-  const { inicio, fim } = dia(new URL(request.url));
+  const endereco = new URL(request.url);
   const db = getD1();
+  if (access.context.communityAccess === "FEED_ONLY") {
+    return Response.json({ error: "O Fio do dia exige vínculo com a comunidade." }, { status: 403 });
+  }
+  if (endereco.searchParams.get("alcance") === "1") return alcance(db, access.context, access.user.nome);
+  if (endereco.searchParams.get("sinais") === "1") return sinais(db, access.context, dia(endereco));
+  const { inicio, fim } = dia(endereco);
   const itens: ItemFio[] = [];
 
   // Cultos e encontros do dia.
@@ -163,11 +179,12 @@ export async function GET(request: Request) {
         `SELECT id, titulo, descricao, local, inicia_em
          FROM eventos_comunidade
          WHERE comunidade_id = ?
+           AND (status = 'PUBLICADO' OR ? = 1)
            AND datetime(inicia_em) BETWEEN datetime(?) AND datetime(?)
          ORDER BY datetime(inicia_em) ASC
          LIMIT ?`,
       )
-      .bind(comunidadeId, inicio, fim, MAX_ITENS)
+      .bind(comunidadeId, permissions.includes("events.manage") ? 1 : 0, inicio, fim, MAX_ITENS)
       .all<{ id: number; titulo: string; descricao: string; local: string; inicia_em: string }>();
     for (const linha of eventos.results || []) {
       itens.push({
@@ -192,6 +209,7 @@ export async function GET(request: Request) {
        WHERE d.comunidade_id = ?
          AND d.usuario_id = ?
          AND d.ativo = 1
+         AND e.status NOT IN ('RASCUNHO', 'AGENDADA', 'CANCELADA', 'ARQUIVADA')
          AND datetime(e.inicia_em) BETWEEN datetime(?) AND datetime(?)
        ORDER BY datetime(e.inicia_em) ASC
        LIMIT ?`,
@@ -258,19 +276,24 @@ export async function GET(request: Request) {
       .first<{ total: number; primeiro: string | null }>(),
     db
       .prepare(
-        `SELECT id, titulo, criado_em
-         FROM publicacoes_piloto
-         WHERE comunidade_id = ?
-           AND status = 'PUBLICADA'
-           AND datetime(criado_em) BETWEEN datetime(?) AND datetime(?)
-         ORDER BY datetime(criado_em) ASC
+        `SELECT p.id, p.titulo, p.criado_em
+         FROM publicacoes_piloto p
+         WHERE p.comunidade_id = ?
+           AND p.status = 'PUBLICADA'
+           AND (p.audiencia_tipo <> 'MINISTERIOS' OR p.criado_por = ? OR ? = 1 OR EXISTS (
+             SELECT 1 FROM json_each(p.ministerios_json) audiencia
+             JOIN ministerio_voluntarios mv ON mv.ministerio_id = CAST(audiencia.value AS INTEGER)
+             JOIN ministerios_comunidade m ON m.id = mv.ministerio_id AND m.comunidade_id = p.comunidade_id
+             WHERE mv.usuario_id = ? AND mv.ativo = 1))
+           AND datetime(p.criado_em) BETWEEN datetime(?) AND datetime(?)
+         ORDER BY datetime(p.criado_em) ASC
          LIMIT 20`,
       )
-      .bind(comunidadeId, inicio, fim)
+      .bind(comunidadeId, userId, permissions.includes("feed.moderate") ? 1 : 0, userId, inicio, fim)
       .all<{ id: number; titulo: string; criado_em: string }>(),
     db
       .prepare(
-        `SELECT f.id, f.camada, f.titulo, f.detalhe, f.ocorre_em, u.nome AS autor
+        `SELECT f.id, f.camada, f.titulo, f.detalhe, f.ocorre_em, f.visibilidade, f.autor_usuario_id, u.nome AS autor
          FROM fio_registros f
          LEFT JOIN usuarios u ON u.id = f.autor_usuario_id
          WHERE f.comunidade_id = ?
@@ -283,7 +306,7 @@ export async function GET(request: Request) {
       .bind(comunidadeId, ...visiveis, userId, inicio, fim, MAX_ITENS)
       .all<{
         id: number; camada: string; titulo: string; detalhe: string;
-        ocorre_em: string; autor: string | null;
+        ocorre_em: string; visibilidade: string; autor_usuario_id: number; autor: string | null;
       }>(),
     permissions.includes("visitors.view")
       ? db
@@ -310,6 +333,7 @@ export async function GET(request: Request) {
          JOIN escalas_ministerio e ON e.id = d.escala_id
          WHERE d.comunidade_id = ?
            AND d.ativo = 1
+           AND e.status NOT IN ('RASCUNHO', 'AGENDADA', 'CANCELADA', 'ARQUIVADA')
            AND datetime(e.inicia_em) BETWEEN datetime(?) AND datetime(?)`,
       )
       .bind(comunidadeId, inicio, fim)
@@ -351,9 +375,14 @@ export async function GET(request: Request) {
       origemId: linha.id,
       manual: true,
       autor: linha.autor || undefined,
+      visibilidade: normalizarVisibilidade(linha.visibilidade),
+      podeRetirar: podeRetirar(access.context, linha),
     });
   }
 
+  // O banco grava "2026-12-30 12:35:00" em UTC, sem dizer que é UTC. Sem esta
+  // marca, o aparelho lia como hora local: o registro aparecia três horas depois.
+  for (const item of itens) item.ocorreEm = comFuso(item.ocorreEm);
   itens.sort(
     (esquerda, direita) =>
       Date.parse(esquerda.ocorreEm) - Date.parse(direita.ocorreEm),
@@ -418,6 +447,15 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
+  const avisar = corpo.avisar === true;
+  // Avisar mexe com o celular dos outros: poucas vezes seguidas, e o registro
+  // só é gravado depois de saber que o aviso cabe.
+  if (avisar && !await rateLimit(request, "fio-aviso", String(userId), 5)) {
+    return Response.json(
+      { error: "Você já avisou várias vezes agora há pouco. Registre sem aviso ou aguarde alguns minutos." },
+      { status: 429, headers: { "Retry-After": "900" } },
+    );
+  }
   const bruto = String(corpo.ocorreEm || "");
   const ocorreEm = bruto && !Number.isNaN(Date.parse(bruto))
     ? new Date(bruto).toISOString()
@@ -439,12 +477,149 @@ export async function POST(request: Request) {
     userId,
     "FIO_REGISTRO_CRIADO",
     "SUCESSO",
-    { registroId: inserido?.id, camada, visibilidade },
+    { registroId: inserido?.id, camada, visibilidade, avisar },
   );
+  const avisados = avisar && inserido?.id
+    ? await avisarLeitores(db, access.context, { id: inserido.id, titulo, visibilidade, autor: access.user.nome })
+    : 0;
 
   return Response.json({
     ok: true,
     id: inserido?.id,
+    avisados,
     message: "Registro adicionado ao fio do dia.",
   });
+}
+
+// Quem escreveu pode retirar o próprio registro. Quem modera o mural retira o
+// que foi mostrado à comunidade inteira, e nada do que é reservado.
+function podeRetirar(
+  context: Pick<TenantContext, "permissions" | "userId">,
+  registro: { autor_usuario_id: number; visibilidade: string },
+) {
+  return Number(registro.autor_usuario_id) === context.userId ||
+    (registro.visibilidade === "COMUNIDADE" && context.permissions.includes("feed.moderate"));
+}
+
+export async function DELETE(request: Request) {
+  const access = await requireTenantPermission("dashboard.view");
+  if ("error" in access) return access.error;
+  const { comunidadeId, userId } = access.context;
+  if (access.context.communityAccess === "FEED_ONLY") {
+    return Response.json({ error: "Ação não permitida." }, { status: 403 });
+  }
+  const corpo = (await request.json().catch(() => null)) as { id?: unknown } | null;
+  const id = Number(corpo?.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return Response.json({ error: "Registro inválido." }, { status: 400 });
+  const db = getD1();
+  const registro = await db
+    .prepare("SELECT autor_usuario_id, visibilidade FROM fio_registros WHERE id = ? AND comunidade_id = ? AND ativo = 1")
+    .bind(id, comunidadeId)
+    .first<{ autor_usuario_id: number; visibilidade: string }>();
+  // A mesma resposta para "não existe" e "não é seu": o número não revela nada.
+  if (!registro || !podeRetirar(access.context, registro)) {
+    return Response.json({ error: "Registro não encontrado." }, { status: 404 });
+  }
+  await db.batch([
+    db.prepare("UPDATE fio_registros SET ativo = 0, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND comunidade_id = ?")
+      .bind(id, comunidadeId),
+    // O aviso já entregue deixa de mostrar o que foi retirado.
+    db.prepare(`UPDATE notificacoes_sistema SET titulo = 'Registro retirado do Fio do dia', mensagem = 'Quem escreveu retirou este registro.'
+      WHERE comunidade_id = ? AND entidade_id = ? AND destino_rota = ?`)
+      .bind(comunidadeId, id, DESTINO_FIO),
+  ]);
+  await recordTenantAudit(db, access.context, userId, "FIO_REGISTRO_RETIRADO", "SUCESSO", {
+    registroId: id, visibilidade: registro.visibilidade, proprio: Number(registro.autor_usuario_id) === userId,
+  });
+  return Response.json({ ok: true });
+}
+
+const DESTINO_FIO = "/painel?view=fio";
+const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] || "Alguém";
+
+// As duas condições que valem para a comunidade inteira, e não para cada pessoa.
+async function regraDeLeitura(db: ReturnType<typeof getD1>, context: TenantContext) {
+  const [hierarquia, assinatura] = await Promise.all([
+    getCommunityHierarchy(context.comunidadeId, db),
+    getSubscription(context.comunidadeId),
+  ]);
+  const existe = {
+    people: context.modules.includes("people"),
+    pastoral: !assinatura || assinatura.plan.recursos.includes("reports"),
+  };
+  return (visibilidade: Visibilidade) => threadReadersSql(visibilidade, hierarquia?.levels, existe);
+}
+
+// Quantas pessoas vão ler, para quem escreve decidir antes de compartilhar.
+// Só números, e só das opções que esta pessoa pode usar.
+async function alcance(db: ReturnType<typeof getD1>, context: TenantContext, autor: string) {
+  if (!context.permissions.includes("fio.register")) {
+    return Response.json({ error: "Seu acesso ainda não registra no Fio do dia." }, { status: 403 });
+  }
+  const leitores = await regraDeLeitura(db, context);
+  const opcoes = visibilidadesParaEscrever(context);
+  const contagem = await db
+    .prepare(
+      `SELECT ${opcoes.map((opcao) => `SUM(CASE WHEN ${leitores(opcao)} THEN 1 ELSE 0 END) AS ${opcao}`).join(", ")}
+       FROM usuario_comunidades uc JOIN usuarios u ON u.id = uc.usuario_id AND u.ativo = 1
+       WHERE uc.comunidade_id = ? AND uc.status = 'ATIVO' AND uc.usuario_id <> ?`,
+    )
+    .bind(context.comunidadeId, context.userId)
+    .first<Record<string, number>>();
+  return Response.json(
+    { autor: primeiroNome(autor), alcance: Object.fromEntries(opcoes.map((opcao) => [opcao, Number(contagem?.[opcao] || 0)])) },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
+}
+
+// O que o mural precisa para convidar a pessoa ao Fio: quantos registros ela
+// fez hoje e quantos pedidos de oração chegaram na semana. Nunca o conteúdo, e
+// um pedido sozinho não aparece, para não apontar para alguém.
+async function sinais(db: ReturnType<typeof getD1>, context: TenantContext, hoje: { inicio: string; fim: string }) {
+  const linha = await db
+    .prepare(
+      `SELECT
+        (SELECT COUNT(*) FROM fio_registros WHERE comunidade_id = ?1 AND autor_usuario_id = ?2 AND ativo = 1
+          AND datetime(ocorre_em) BETWEEN datetime(?3) AND datetime(?4)) AS meus,
+        (SELECT COUNT(*) FROM solicitacoes_comunidade WHERE comunidade_id = ?1 AND solicitante_id <> ?2 AND tipo = 'ORACAO'
+          AND status <> 'CONCLUIDA' AND datetime(criado_em) >= datetime('now', '-7 days')) AS oracoes`,
+    )
+    .bind(context.comunidadeId, context.userId, hoje.inicio, hoje.fim)
+    .first<{ meus: number; oracoes: number }>();
+  const oracoes = Number(linha?.oracoes || 0);
+  return Response.json(
+    { meus: Number(linha?.meus || 0), oracoes: oracoes >= 2 ? oracoes : 0 },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
+}
+
+// O texto só aparece no aviso quando é para todos. Para a liderança e para os
+// pastores, a tela bloqueada diz apenas que há algo para ler.
+async function avisarLeitores(
+  db: ReturnType<typeof getD1>,
+  context: TenantContext,
+  registro: { id: number; titulo: string; visibilidade: Visibilidade; autor: string },
+) {
+  const leitores = await regraDeLeitura(db, context);
+  const nome = primeiroNome(registro.autor);
+  const [titulo, mensagem] = {
+    COMUNIDADE: [`${nome} registrou no Fio do dia`, registro.titulo],
+    LIDERANCA: ["Novo registro para a liderança", "Abra o Fio do dia para ler."],
+    PASTORAL: ["Novo registro reservado aos pastores", "Abra o Fio do dia para ler com privacidade."],
+  }[registro.visibilidade];
+  const resultado = await db
+    .prepare(
+      `INSERT INTO notificacoes_sistema
+        (tipo, titulo, mensagem, area, entidade_id, usuario_id, comunidade_id, remetente_usuario_id, destino_rota, criado_por)
+       SELECT 'INFO', ?, ?, 'USUARIOS', ?, uc.usuario_id, ?, ?, ?, 'VÍNKULO'
+       FROM usuario_comunidades uc JOIN usuarios u ON u.id = uc.usuario_id AND u.ativo = 1
+       WHERE uc.comunidade_id = ? AND uc.status = 'ATIVO' AND uc.usuario_id <> ?
+         AND ${leitores(registro.visibilidade)}`,
+    )
+    .bind(titulo.slice(0, 120), mensagem.slice(0, 500), registro.id, context.comunidadeId, context.userId, DESTINO_FIO,
+      context.comunidadeId, context.userId)
+    .run();
+  const total = Number(resultado.meta.changes || 0);
+  if (total) scheduleWebPushDelivery(db);
+  return total;
 }

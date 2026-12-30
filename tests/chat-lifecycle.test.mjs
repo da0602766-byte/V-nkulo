@@ -29,7 +29,7 @@ function harness() {
     exports, window, URL, document: {visibilityState:'visible',addEventListener(){},removeEventListener(){}},
     FormData: class {constructor(form) {this.form=form;} get() {return this.form.message;}},
     fetch: (url,options) => new Promise((resolve,reject) => requests.push({url,options,resolve,reject})),
-    require(name) {if(name==='react')return hooks;if(name==='react/jsx-runtime')return jsx;if(name==='./SafeImage')return {default:'SafeImage'};if(name==='./VinkuloActionMark')return {default:'VinkuloActionMark'};if(name==='./ChatEmoji')return {default:'ChatEmoji',EmojiText:'EmojiText'};if(name==='../lib/chat-sounds')return {playChatSound(...args){sounds.push(args);}};if(name==='../lib/chat-emojis')return {CHAT_EMOJIS:[]};throw Error(name);},
+    require(name) {if(name==='react')return hooks;if(name==='react/jsx-runtime')return jsx;if(name==='./SafeImage')return {default:'SafeImage'};if(name==='./HierarchyTag')return {default:'HierarchyTag'};if(name==='./VinkuloActionMark')return {default:'VinkuloActionMark'};if(name==='./ChatEmoji')return {default:'ChatEmoji',EmojiText:'EmojiText'};if(name==='../lib/chat-sounds')return {playChatSound(...args){sounds.push(args);}};if(name==='../lib/chat-emojis')return {CHAT_EMOJIS:[]};throw Error(name);},
   });
   return {
     requests, sounds,

@@ -1,3 +1,16 @@
+/* Filtros da lista e título de cada pessoa. */
+.chat-filters { flex:none; display:flex; gap:6px; margin:8px 0 0; padding:3px 4px; overflow-x:auto; scrollbar-width:none; }
+.chat-filters::-webkit-scrollbar { display:none; }
+.chat-filters button { flex:none; display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 14px; border:0; border-radius:13px; background:var(--pilot-surface-2); color:var(--pilot-text); font:inherit; font-size:13px; font-weight:600; cursor:pointer; transition:transform .2s,background .2s; }
+.chat-filters button:active { transform:scale(.95); }
+.chat-filters button[aria-pressed="true"] { background:var(--pilot-text); color:var(--pilot-surface); }
+.chat-filters b { display:grid; place-items:center; min-width:20px; height:20px; padding:0 5px; border-radius:99px; background:#6420e8; color:#fff; font-size:12px; }
+.chat-person-name { display:flex; align-items:center; gap:7px; min-width:0; }
+.chat-person-name>strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chat-redesign .private-chat-row-top>.hq-tag,.chat-person-name>.hq-tag { flex:none; }
+.chat-redesign .private-chat-row-top>.hq-tag { margin-right:auto; }
+.chat-dock .private-chat-people>p { padding:0 10px; }
+
 /* Compact desktop dock; full-screen mobile conversation. Portal surfaces inherit
    the active palette without depending on an ancestor inside the dashboard. */
 html body .chat-dock { --pilot-surface-opaque:var(--pilot-surface); color:var(--pilot-text); }

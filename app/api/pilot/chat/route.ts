@@ -7,6 +7,10 @@ import { scheduleWebPushDelivery } from "../../../lib/push-delivery-queue";
 // Folga para uma conversa intensa, mas insuficiente para inundar alguém com
 // mensagens e avisos: 240 envios por pessoa a cada 15 minutos.
 const CHAT_SEND_LIMIT = 240;
+// Começar conversa com muita gente em sequência é disparo, não conversa: 30
+// pessoas novas a cada 15 minutos. Quem já conversa nesta semana não conta.
+const CHAT_NEW_LIMIT = 30;
+const PEOPLE_LIMIT = 200;
 
 type Access = Awaited<ReturnType<typeof requireTenantPermission>>;
 type ValidAccess = Exclude<Access, { error: Response }>;
@@ -39,6 +43,8 @@ const MINISTRY_SUBQUERY = (userColumn: string, communityColumn: string) => `COAL
   WHERE mv.usuario_id = ${userColumn} AND mv.comunidade_id = ${communityColumn}
     AND mv.ativo = 1 AND m.status = 'ATIVO'
 ), '')`;
+const OFFICIAL_TITLE = "(SELECT oc3.titulo FROM oficiais_comunidade oc3 WHERE oc3.usuario_comunidade_id = uc.id LIMIT 1)";
+// Só organiza a lista (liderança e membros); não decide mais quem fala com quem.
 const COMMUNICATION_GROUP_CASE = `CASE
   WHEN uc.papel IN ('ADMIN_COMUNIDADE', 'SUPERADMIN', 'PASTOR', 'LIDER')
     OR EXISTS (SELECT 1 FROM oficiais_comunidade oc2 WHERE oc2.usuario_comunidade_id = uc.id)
@@ -62,7 +68,17 @@ export async function GET(request: Request) {
     );
   }
 
-  const communicationGroup = await communicationClass(access.user.id, access.context.comunidadeId);
+  // Busca no servidor: a lista inicial é cortada, e ninguém pode ficar de fora
+  // só porque a comunidade cresceu.
+  const term = url.searchParams.get("q");
+  if (term !== null) {
+    const text = term.trim().slice(0, 60);
+    return Response.json(
+      { people: text.length < 2 ? [] : (await listPeople(access, text)).map(withLastSeen) },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   if (summaryOnly) {
     const [conversations, notificationPreference] = await Promise.all([
       getD1().prepare(
@@ -82,9 +98,8 @@ export async function GET(request: Request) {
            AND uc.comunidade_id = c.comunidade_id AND uc.status = 'ATIVO'
          WHERE c.comunidade_id = ? AND c.ciclo_semana = strftime('%Y-%W','now')
            AND (? IN (c.usuario_menor_id, c.usuario_maior_id))
-           AND (${COMMUNICATION_GROUP_CASE}) = ?
          ORDER BY c.atualizado_em DESC LIMIT 100`,
-      ).bind(access.user.id, access.user.id, access.user.id, access.user.id, access.context.comunidadeId, access.user.id, communicationGroup).all<Record<string, unknown>>(),
+      ).bind(access.user.id, access.user.id, access.user.id, access.user.id, access.context.comunidadeId, access.user.id).all<Record<string, unknown>>(),
       getD1().prepare("SELECT valor FROM configuracoes WHERE chave = ? LIMIT 1")
         .bind(`notification_preferences:${access.user.id}`).first<{ valor: string }>(),
     ]);
@@ -96,31 +111,14 @@ export async function GET(request: Request) {
     );
   }
   const [people, conversations, notificationPreference] = await Promise.all([
-    getD1().prepare(
-      `SELECT u.id, u.nome, u.foto_perfil,
-        ${HIERARCHY_CASE} AS hierarquia,
-        ${MINISTRY_SUBQUERY("u.id", "uc.comunidade_id")} AS ministerio,
-        CASE WHEN EXISTS (
-          SELECT 1 FROM presencas_comunidade pc
-          WHERE pc.usuario_id = u.id AND pc.comunidade_id = uc.comunidade_id
-            AND datetime(pc.ultima_atividade) >= datetime('now', '-5 minutes')
-        ) THEN 1 ELSE 0 END AS online,
-        (SELECT pc.ultima_atividade FROM presencas_comunidade pc
-          WHERE pc.usuario_id = u.id AND pc.comunidade_id = uc.comunidade_id) AS ultima_atividade,
-        (SELECT pc.exibir_ultima_atividade FROM presencas_comunidade pc
-          WHERE pc.usuario_id = u.id AND pc.comunidade_id = uc.comunidade_id) AS exibir_ultima_atividade
-       FROM usuario_comunidades uc
-       JOIN usuarios u ON u.id = uc.usuario_id
-       WHERE uc.comunidade_id = ? AND uc.status = 'ATIVO' AND u.ativo = 1
-         AND u.id <> ?
-         AND (${COMMUNICATION_GROUP_CASE}) = ?
-       ORDER BY u.nome LIMIT 200`,
-    ).bind(access.context.comunidadeId, access.user.id, communicationGroup).all<Record<string, unknown>>(),
+    listPeople(access),
     getD1().prepare(
       `SELECT c.id, c.atualizado_em,
         u.id AS participante_id, u.nome AS participante_nome,
         u.foto_perfil AS participante_foto,
         ${HIERARCHY_CASE} AS hierarquia,
+        ${COMMUNICATION_GROUP_CASE} AS grupo,
+        ${OFFICIAL_TITLE} AS titulo,
         ${MINISTRY_SUBQUERY("u.id", "c.comunidade_id")} AS ministerio,
         CASE WHEN EXISTS (
           SELECT 1 FROM presencas_comunidade pc
@@ -148,9 +146,8 @@ export async function GET(request: Request) {
          AND uc.comunidade_id = c.comunidade_id AND uc.status = 'ATIVO'
        WHERE c.comunidade_id = ? AND c.ciclo_semana = strftime('%Y-%W','now')
          AND (? IN (c.usuario_menor_id, c.usuario_maior_id))
-         AND (${COMMUNICATION_GROUP_CASE}) = ?
        ORDER BY c.atualizado_em DESC LIMIT 100`,
-    ).bind(access.user.id, access.user.id, access.user.id, access.user.id, access.context.comunidadeId, access.user.id, communicationGroup).all<Record<string, unknown>>(),
+    ).bind(access.user.id, access.user.id, access.user.id, access.user.id, access.context.comunidadeId, access.user.id).all<Record<string, unknown>>(),
     getD1().prepare("SELECT valor FROM configuracoes WHERE chave = ? LIMIT 1")
       .bind(`notification_preferences:${access.user.id}`).first<{ valor: string }>(),
   ]);
@@ -166,11 +163,11 @@ export async function GET(request: Request) {
   }
 
   return Response.json({
-    people: people.results.map(withLastSeen),
+    people: people.map(withLastSeen),
+    peopleLimited: people.length >= PEOPLE_LIMIT,
     conversations: conversations.results.map(withLastSeen),
     messages,
     currentUserId: access.user.id,
-    communicationGroup,
     messageNotificationsEnabled,
     retentionNotice: CHAT_RETENTION_NOTICE,
     nextPurgeAt: nextWeeklyPurgeAt().toISOString(),
@@ -194,26 +191,35 @@ export async function POST(request: Request) {
       { status: 429, headers: { "Retry-After": "900" } },
     );
   }
-  const communicationGroup = await communicationClass(access.user.id, access.context.comunidadeId);
-  const target = await targetMetadata(targetUserId, access.context.comunidadeId);
-  if (!target) return Response.json({ error: "Usuário indisponível nesta comunidade." }, { status: 404 });
-  if (target.communication_group !== communicationGroup) {
-    return Response.json({ error: "Membros conversam somente com membros; oficiais conversam somente com oficiais." }, { status: 403 });
+  // Todos com vínculo ativo conversam entre si, inclusive membro e oficial. O
+  // vínculo da outra pessoa é conferido aqui, na comunidade desta sessão.
+  if (!await activeMember(targetUserId, access.context.comunidadeId)) {
+    return Response.json({ error: "Usuário indisponível nesta comunidade." }, { status: 404 });
   }
 
   const low = Math.min(access.user.id, targetUserId);
   const high = Math.max(access.user.id, targetUserId);
   const db = getD1();
-  await db.prepare(
-    `INSERT OR IGNORE INTO conversas_privadas
-      (comunidade_id, usuario_menor_id, usuario_maior_id, ciclo_semana)
-     VALUES (?, ?, ?, strftime('%Y-%W','now'))`,
-  ).bind(access.context.comunidadeId, low, high).run();
-  const conversation = await db.prepare(
+  const findConversation = () => db.prepare(
     `SELECT id FROM conversas_privadas WHERE comunidade_id = ?
       AND usuario_menor_id = ? AND usuario_maior_id = ?
       AND ciclo_semana = strftime('%Y-%W','now') LIMIT 1`,
   ).bind(access.context.comunidadeId, low, high).first<{ id: number }>();
+  let conversation = await findConversation();
+  if (!conversation) {
+    if (!await rateLimit(request, "chat-new", String(access.user.id), CHAT_NEW_LIMIT)) {
+      return Response.json(
+        { error: "Você começou muitas conversas em pouco tempo. Aguarde alguns minutos." },
+        { status: 429, headers: { "Retry-After": "900" } },
+      );
+    }
+    await db.prepare(
+      `INSERT OR IGNORE INTO conversas_privadas
+        (comunidade_id, usuario_menor_id, usuario_maior_id, ciclo_semana)
+       VALUES (?, ?, ?, strftime('%Y-%W','now'))`,
+    ).bind(access.context.comunidadeId, low, high).run();
+    conversation = await findConversation();
+  }
   if (!conversation) return Response.json({ error: "Não foi possível abrir a conversa." }, { status: 500 });
   if (!message) return Response.json({ ok: true, conversationId: conversation.id });
 
@@ -328,32 +334,49 @@ async function ownedConversation(access: ValidAccess, id: number) {
       AND ciclo_semana = strftime('%Y-%W','now')
       AND (? IN (usuario_menor_id, usuario_maior_id)) LIMIT 1`,
   ).bind(access.user.id, id, access.context.comunidadeId, access.user.id).first<{ id: number; other_user_id: number }>();
-  if (!row) return null;
-  const [currentGroup, otherGroup] = await Promise.all([
-    communicationClass(access.user.id, access.context.comunidadeId),
-    communicationClass(row.other_user_id, access.context.comunidadeId),
-  ]);
-  return currentGroup === otherGroup ? row : null;
+  // A conversa só abre enquanto a outra pessoa também faz parte da comunidade.
+  return row && await activeMember(row.other_user_id, access.context.comunidadeId) ? row : null;
 }
 
-async function communicationClass(userId: number, communityId: number) {
-  const row = await getD1().prepare(
-    `SELECT ${COMMUNICATION_GROUP_CASE} AS communication_group
-     FROM usuarios u
-     JOIN usuario_comunidades uc ON uc.usuario_id = u.id
-     WHERE u.id = ? AND u.ativo = 1 AND uc.comunidade_id = ?
-       AND uc.status = 'ATIVO' LIMIT 1`,
-  ).bind(userId, communityId).first<{ communication_group: "MEMBRO" | "OFICIAL" }>();
-  return row?.communication_group || "MEMBRO";
-}
-
-async function targetMetadata(userId: number, communityId: number) {
-  return getD1().prepare(
-    `SELECT u.id, u.nome,
-      ${COMMUNICATION_GROUP_CASE} AS communication_group
-     FROM usuarios u JOIN usuario_comunidades uc ON uc.usuario_id = u.id
+async function activeMember(userId: number, communityId: number) {
+  return Boolean(await getD1().prepare(
+    `SELECT u.id FROM usuarios u JOIN usuario_comunidades uc ON uc.usuario_id = u.id
      WHERE u.id = ? AND u.ativo = 1 AND uc.comunidade_id = ? AND uc.status = 'ATIVO' LIMIT 1`,
-  ).bind(userId, communityId).first<{ id: number; nome: string; communication_group: string }>();
+  ).bind(userId, communityId).first());
+}
+
+// Liderança primeiro: quem procura ajuda acha com quem falar sem rolar. O termo
+// entra como parâmetro, com os curingas do LIKE neutralizados.
+async function listPeople(access: ValidAccess, term = "") {
+  // O LIKE do SQLite só ignora maiúsculas sem acento: "ângela" não acharia
+  // "Ângela". A segunda forma, com iniciais maiúsculas, cobre os nomes.
+  const lower = term.toLocaleLowerCase("pt-BR");
+  const pattern = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
+  const titled = lower.replace(/(^|\s)(\S)/g, (_, space: string, letter: string) => space + letter.toLocaleUpperCase("pt-BR"));
+  const result = await getD1().prepare(
+    `SELECT u.id, u.nome, u.foto_perfil,
+      ${HIERARCHY_CASE} AS hierarquia,
+      ${COMMUNICATION_GROUP_CASE} AS grupo,
+      ${OFFICIAL_TITLE} AS titulo,
+      ${MINISTRY_SUBQUERY("u.id", "uc.comunidade_id")} AS ministerio,
+      CASE WHEN EXISTS (
+        SELECT 1 FROM presencas_comunidade pc
+        WHERE pc.usuario_id = u.id AND pc.comunidade_id = uc.comunidade_id
+          AND datetime(pc.ultima_atividade) >= datetime('now', '-5 minutes')
+      ) THEN 1 ELSE 0 END AS online,
+      (SELECT pc.ultima_atividade FROM presencas_comunidade pc
+        WHERE pc.usuario_id = u.id AND pc.comunidade_id = uc.comunidade_id) AS ultima_atividade,
+      (SELECT pc.exibir_ultima_atividade FROM presencas_comunidade pc
+        WHERE pc.usuario_id = u.id AND pc.comunidade_id = uc.comunidade_id) AS exibir_ultima_atividade
+     FROM usuario_comunidades uc
+     JOIN usuarios u ON u.id = uc.usuario_id
+     WHERE uc.comunidade_id = ? AND uc.status = 'ATIVO' AND u.ativo = 1
+       AND u.id <> ?
+       AND (? = '' OR u.nome LIKE ? ESCAPE '\\' OR u.nome LIKE ? ESCAPE '\\')
+     ORDER BY CASE grupo WHEN 'OFICIAL' THEN 0 ELSE 1 END, u.nome LIMIT ?`,
+  ).bind(access.context.comunidadeId, access.user.id, term, pattern(lower), pattern(titled), term ? 40 : PEOPLE_LIMIT)
+    .all<Record<string, unknown>>();
+  return result.results;
 }
 
 async function senderMetadata(userId: number, communityId: number) {

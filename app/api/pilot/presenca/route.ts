@@ -13,6 +13,7 @@ type PresenceRow = {
   online: number;
   biografia: string;
   communication_group: "MEMBRO" | "OFICIAL";
+  vinculo_ativo: number;
   owner_email: string;
   owner_criado_em: string;
 };
@@ -38,6 +39,7 @@ async function listPresence(
   const result = await getD1()
     .prepare(
       `SELECT p.usuario_id, u.nome, u.foto_perfil, oc.titulo AS titulo_oficial,
+        CASE WHEN uc.id IS NULL THEN 0 ELSE 1 END AS vinculo_ativo,
         u.email AS owner_email, u.criado_em AS owner_criado_em,
         COALESCE(json_extract(u.cadastro_dados, '$.biografia.value'), '') AS biografia,
         CASE
@@ -81,7 +83,6 @@ async function listPresence(
   const current = result.results.find(
     (item) => Number(item.usuario_id) === Number(currentUserId),
   );
-  const currentCommunicationGroup = current?.communication_group || "MEMBRO";
 
   return {
     people: result.results.map((item) => ({
@@ -105,7 +106,7 @@ async function listPresence(
       }),
       canMessage:
         Number(item.usuario_id) !== Number(currentUserId) &&
-        item.communication_group === currentCommunicationGroup,
+        Number(item.vinculo_ativo) === 1,
       communicationGroup: item.communication_group,
     })),
     currentUserId,

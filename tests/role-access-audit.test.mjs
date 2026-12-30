@@ -178,21 +178,25 @@ test('pastor não altera nem remove proprietário cadastrado, mesmo com papel me
 });
 
 
-test('ADMIN legado com vínculo membro continua no grupo de comunicação de membros',async()=>{
+test('ADMIN legado aparece no chat como membro e conversa com todos os vinculados',async()=>{
   const f=await roleFixture();
   try {
     const legacy=await f.account('MEMBRO',{perfil:'ADMIN'}), member=await f.account('MEMBRO'), leader=await f.account('LIDER');
     const data=await (await f.call('/api/pilot/chat',{cookie:legacy.cookie})).json();
-    assert.ok(data.people.some(p=>p.id===member.id));
-    assert.ok(!data.people.some(p=>p.id===leader.id));
+    assert.equal(data.people.find(p=>p.id===member.id).grupo,'MEMBRO');
+    assert.equal(data.people.find(p=>p.id===leader.id).grupo,'OFICIAL');
+    const seen=await (await f.call('/api/pilot/chat',{cookie:member.cookie})).json();
+    assert.equal(seen.people.find(p=>p.id===legacy.id).grupo,'MEMBRO','o perfil legado não vira oficial');
     await f.call('/api/pilot/presenca',{cookie:member.cookie,method:'POST'});
     await f.call('/api/pilot/presenca',{cookie:leader.cookie,method:'POST'});
     const presence=await (await f.call('/api/pilot/presenca',{cookie:legacy.cookie,method:'POST'})).json();
     assert.equal(presence.people.find(p=>p.userId===member.id).canMessage,true);
-    assert.equal(presence.people.find(p=>p.userId===leader.id).canMessage,false);
-    const denied=await f.call('/api/pilot/chat',{cookie:legacy.cookie,method:'POST',body:{targetUserId:leader.id,message:'Mensagem fictícia'}});
-    assert.equal(denied.status,403);
+    assert.equal(presence.people.find(p=>p.userId===leader.id).canMessage,true);
+    const outsider=await f.account('MEMBRO',{community:2});
+    const denied=await f.call('/api/pilot/chat',{cookie:legacy.cookie,method:'POST',body:{targetUserId:outsider.id,message:'Mensagem fictícia'}});
+    assert.equal(denied.status,404);
     assert.equal(f.db.prepare('SELECT COUNT(*) n FROM conversas_privadas').get().n,0);
+    assert.equal((await f.call('/api/pilot/chat',{cookie:legacy.cookie,method:'POST',body:{targetUserId:leader.id,message:'Mensagem fictícia'}})).status,201);
     assert.equal((await f.call('/api/pilot/chat',{cookie:legacy.cookie,method:'POST',body:{targetUserId:member.id}})).status,200);
   } finally {f.db.close();}
 });

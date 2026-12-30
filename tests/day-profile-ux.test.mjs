@@ -12,7 +12,7 @@ function harness(path, props={}) {
  const hooks={useState(initial){const i=cursor++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return[slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value}]},useRef(initial){const i=cursor++;return slots[i]??={current:initial}},useMemo:memo,useCallback:(fn,deps)=>memo(()=>fn,deps),useEffect(fn,deps){const i=cursor++;if(!slots[i]||!same(slots[i].deps,deps)){slots[i]?.cleanup?.();slots[i]={deps,effect:fn};effects.push(()=>{slots[i].cleanup=fn()})}}};
  const clock={setTimeout(fn){timers.set(++timerId,fn);return timerId},clearTimeout(id){timers.delete(id)},setInterval(){return ++timerId},clearInterval(){}};
  const exports={};
- runInNewContext(ts.transpileModule(readFileSync(new URL('../app/components/'+path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:name=>name==='react'?hooks:name==='react/jsx-runtime'?jsx:name==='./WorkspaceDrafts'?{useWorkspaceDraft(){}}:{default:'stub'},Date,Error,AbortController,URL,FormData:class{constructor(form){this.form=form}get(key){return this.form[key]??null}},window:{...clock,location:{href:'https://example.invalid/painel?view=conta'}},fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,resolve}))});
+ runInNewContext(ts.transpileModule(readFileSync(new URL('../app/components/'+path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:name=>name==='react'?hooks:name==='react/jsx-runtime'?jsx:name==='./WorkspaceDrafts'?{useWorkspaceDraft(){}}:{default:'stub'},Date,Error,AbortController,URL,FormData:class{constructor(form){this.form=form}get(key){return this.form[key]??null}},window:{...clock,addEventListener(){},removeEventListener(){},location:{href:'https://example.invalid/painel?view=conta'}},fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,resolve}))});
  return {requests,resume(){for(const slot of slots){if(slot?.effect){slot.cleanup?.();slot.cleanup=slot.effect();}}},render(){cursor=0;return exports.default(props)},flush(){for(const effect of effects.splice(0))effect();const batch=[...timers.values()];timers.clear();for(const fn of batch)fn()}};
 }
 function nodes(node){if(Array.isArray(node))return node.flatMap(nodes);if(!node||typeof node!=='object')return[];return[node,...nodes(node.props?.children)]}
@@ -44,8 +44,24 @@ test('Fio limpa seleção sem resultados e permite voltar ao dia atual',async()=
  const today=find(f.render(),'input',n=>n.props.type==='date').props.value;change(find(f.render(),'input',n=>n.props.type==='date'),'2026-01-01');button(f.render(),'Voltar para hoje').props.onClick();assert.equal(find(f.render(),'input',n=>n.props.type==='date').props.value,today);
 });
 test('Fio bloqueia registro duplicado e preserva rascunho após erro',async()=>{
- const f=day();await reply(f.requests[0],{itens:[],resumo});button(f.render(),'Registrar no fio').props.onClick();change(find(f.render(),'input',n=>n.props.maxLength===160),'Registro de teste');const submit=find(f.render(),'form').props.onSubmit;submit({preventDefault(){}});submit({preventDefault(){}});assert.equal(f.requests.filter(r=>r.options.method==='POST').length,1);assert.equal(find(f.render(),'input',n=>n.props.type==='date').props.disabled,true);
- await reply(f.requests.at(-1),{error:'Sem conexão'},503);const tree=f.render();assert.match(text(tree),/Sem conexão.*Seus dados continuam/);assert.equal(find(tree,'input',n=>n.props.maxLength===160).props.value,'Registro de teste');assert.equal(button(tree,'Registrar').props.disabled,false);
+ const screen=day();await reply(screen.requests[0],{itens:[],resumo});find(screen.render(),'button',n=>/Registrar no Fio/.test(text(n))).props.onClick();
+ assert.ok(nodes(screen.render()).find(n=>n.props?.audiences&&n.props?.onSaved),'abre o registro');
+ const saved=[],f=harness('DayThreadComposer.tsx',{day:'2026-01-02',today:'2026-01-02',dayLabel:'2 de janeiro',audiences:['COMUNIDADE','LIDERANCA'],onClose(){},onSaved:m=>saved.push(m)});
+ f.render();f.flush();await reply(f.requests[0],{alcance:{COMUNIDADE:40,LIDERANCA:3}});
+ change(find(f.render(),'input',n=>n.props.maxLength===160),'Registro de teste');find(f.render(),'form').props.onSubmit({preventDefault(){}});
+ let tree=f.render();assert.match(text(tree),/3pessoas vão ler e receber um aviso/);assert.equal(f.requests.filter(r=>r.options.method==='POST').length,0,'nada é enviado antes da confirmação');
+ const send=()=>button(f.render(),'Compartilhar com a liderança');const click=send().props.onClick;click();click();
+ assert.equal(f.requests.filter(r=>r.options.method==='POST').length,1);assert.equal(button(f.render(),'Enviando…').props.disabled,true);
+ await reply(f.requests.at(-1),{error:'Sem conexão'},503);tree=f.render();assert.match(text(tree),/Sem conexão.*O que você escreveu continua/);assert.equal(send().props.disabled,false);assert.equal(saved.length,0);
+ send().props.onClick();const body=JSON.parse(f.requests.at(-1).options.body);assert.equal(body.titulo,'Registro de teste');assert.equal(body.visibilidade,'LIDERANCA');assert.equal(body.avisar,true);
+ await reply(f.requests.at(-1),{avisados:3});assert.deepEqual(saved,['Enviado à liderança. 3 pessoas avisadas.']);
+});
+test('Fio só envia para a comunidade inteira depois do gesto de confirmação',async()=>{
+ const f=harness('DayThreadComposer.tsx',{day:'2026-01-02',today:'2026-01-02',dayLabel:'',audiences:['COMUNIDADE','PASTORAL'],onClose(){},onSaved(){}});f.render();f.flush();await reply(f.requests[0],{},503);
+ change(find(f.render(),'input',n=>n.props.maxLength===160),'Cirurgia da minha mãe');find(f.render(),'form').props.onSubmit({preventDefault(){}});
+ let tree=f.render();const slide=nodes(tree).find(n=>n.props?.onConfirm);assert.equal(slide.props.label,'Deslize para compartilhar');assert.match(text(tree),/Qualquer pessoa com vínculo ativo vai ler/);
+ assert.match(text(tree),/Parece um assunto pessoal/);button(tree,'Mandar só para os pastores').props.onClick();tree=f.render();
+ assert.equal(nodes(tree).find(n=>n.props?.onConfirm),undefined);assert.ok(button(tree,'Enviar aos pastores'));assert.doesNotMatch(text(tree),/Parece um assunto pessoal/);
 });
 test('Perfil oferece recuperação de falha de carregamento',async()=>{
  const f=account();await reply(f.requests[0],{error:'Conta indisponível'},503);assert.match(text(f.render()),/Conta indisponível/);button(f.render(),'Tentar novamente').props.onClick();assert.match(text(f.render()),/Carregando sua conta/);f.render();f.flush();await reply(f.requests.at(-1),accountData);assert.match(text(f.render()),/Meu perfil e privacidade/);

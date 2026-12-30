@@ -39,7 +39,7 @@
   color:#fff; box-shadow:0 4px 11px color-mix(in srgb,var(--vm-accent) 28%,transparent);
   animation:vm-icon-arrive .4s var(--vm-snap) backwards;
 }
-.pilot-dashboard[data-motion-experience="premium"] .pilot-sidebar nav button.active .pilot-sidebar-label { color:var(--vm-ink)!important; }
+.pilot-dashboard[data-motion-experience="premium"] .pilot-sidebar nav button.active .pilot-sidebar-label { color:inherit!important; }
 .pilot-dashboard[data-motion-experience="premium"] .pilot-sidebar-controls button { border-radius:11px; }
 @media (hover:hover) and (pointer:fine) {
   .pilot-dashboard[data-motion-experience="premium"] .pilot-sidebar nav :is(button,a):not(.active):hover { transform:translateX(3px); }

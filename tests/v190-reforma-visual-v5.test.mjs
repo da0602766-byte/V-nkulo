@@ -139,7 +139,8 @@ test("a janela do fio usa o dia civil de São Paulo sem depender do fuso do serv
 
 test("as permissões usadas pelo fio existem no catálogo oficial", async () => {
   const route = await read("app/api/pilot/fio/route.ts");
-  const policy = await read("app/lib/tenant-policy.mjs");
+  // O registro no Fio é decidido pela hierarquia, no catálogo dela.
+  const policy = await read("app/lib/tenant-policy.mjs") + await read("app/lib/community-hierarchy.mjs");
   const usadas = [...route.matchAll(/permissions\.includes\("([a-z.]+)"\)/g)].map((m) => m[1]);
   assert.ok(usadas.length >= 3);
   for (const permissao of new Set(usadas)) {

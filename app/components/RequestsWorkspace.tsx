@@ -380,8 +380,10 @@ export default function RequestsWorkspace({ communityId }: { communityName: stri
   }, [opsGeneralCursor, operationalFilters]);
   useEffect(() => {
     const open = () => { setMode("member"); openCreate("ORACAO"); };
+    const openVisit = () => { setMode("member"); openCreate("VISITA"); };
     window.addEventListener("vinkulo:new-request", open);
-    return () => window.removeEventListener("vinkulo:new-request", open);
+    window.addEventListener("vinkulo:new-visit-request", openVisit);
+    return () => { window.removeEventListener("vinkulo:new-request", open); window.removeEventListener("vinkulo:new-visit-request", openVisit); };
   }, []);
 
   const myRequests = useMemo(() => items.filter((item) => Boolean(item.is_mine)), [items]);

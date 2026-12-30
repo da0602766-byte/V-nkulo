@@ -1,6 +1,7 @@
 "use client";
 import { navigateDocument } from '../lib/document-navigation';
 import { preloadWorkspace } from '../lib/workspace-preload';
+import { OPEN_AREA_EVENT, type OpenAreaDetail } from "../lib/open-area";
 import VinkuloMark from "./VinkuloMark";
 import SafeImage from "./SafeImage";
 import LabModuleNav from "./LabModuleNav";
@@ -937,6 +938,19 @@ function PilotDashboardContent({
     // WorkspaceDeck restores the position of each visited area.
   }, [openingVisitors]);
 
+  // O mural e o Fio convidam a pessoa para outra área. O convite vale só para as
+  // áreas que já estão no menu dela; as permissões continuam no servidor.
+  useEffect(() => {
+    if (active.communityAccess === "FEED_ONLY") return;
+    const open = (event: Event) => {
+      const detail = (event as CustomEvent<OpenAreaDetail>).detail;
+      const target = allowedMenu.find((item) => item.id === detail?.view);
+      if (target) openView(target.id, detail.event ? { event: detail.event } : undefined);
+    };
+    window.addEventListener(OPEN_AREA_EVENT, open);
+    return () => window.removeEventListener(OPEN_AREA_EVENT, open);
+  }, [active.communityAccess, allowedMenu, openView]);
+
   // O painel de presença ("Quem está online") pede a conversa por evento em vez
   // de abrir uma segunda tela de chat: no celular vai para a aba Mensagens, no
   // desktop abre o popover. Quem pode falar com quem continua sendo decidido em
@@ -1462,6 +1476,7 @@ function PilotDashboardContent({
               userName={userName}
               userPhotoUrl={userPhotoUrl}
               eventsEnabled={allowedMenu.some((item) => item.id === "eventos")}
+              requestsEnabled={allowedMenu.some((item) => item.id === "solicitacoes")}
               onNavigate={(next, create) => openView(next === "escalas" ? "ministerios" : next, create ? { event: next === "eventos" ? "vinkulo:new-event" : next === "escalas" ? "vinkulo:new-schedule" : "vinkulo:new-request" } : undefined)}
               readOnlyFeed={active.communityAccess === "FEED_ONLY"}
             />

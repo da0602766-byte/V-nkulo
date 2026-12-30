@@ -112,7 +112,7 @@ test("chat: não envia nem exibe depois de leitura, perda de vínculo, mudança 
   assert.equal(f.sends.length, 0);
 });
 
-test("chat: sessão, destinatário, comunidade e classe de comunicação impedem acesso indevido", async t => {
+test("chat: sessão, destinatário, comunidade e vínculo impedem acesso indevido", async t => {
   const f = await fixture(t); await f.post();
   f.as(f.outsider); assert.equal((await f.request()).status, 404);
   f.as(f.recipient, f.sender); assert.equal((await f.request()).status, 404);
@@ -121,11 +121,11 @@ test("chat: sessão, destinatário, comunidade e classe de comunicação impedem
   f.database.prepare("UPDATE notificacoes_push_dispositivos SET vinculo_id=? WHERE usuario_id=?").run(crypto.randomUUID(), f.recipient);
   assert.equal((await f.request()).status, 404);
   f.database.prepare("UPDATE usuario_comunidades SET papel='LIDER' WHERE usuario_id=?").run(f.recipient);
-  assert.equal((await f.post()).status, 403);
+  assert.equal((await f.post()).status, 201, "membro e oficial conversam; o cargo não fecha a conversa");
   f.database.prepare("DELETE FROM usuario_comunidades WHERE usuario_id=?").run(f.recipient);
   assert.equal((await f.post()).status, 404);
   f.feedOnly(); assert.equal((await f.post()).status, 403);
-  assert.equal(f.database.prepare("SELECT COUNT(*) n FROM mensagens_privadas").get().n, 1);
+  assert.equal(f.database.prepare("SELECT COUNT(*) n FROM mensagens_privadas").get().n, 2);
 });
 
 test("chat: retenção semanal apaga também metadados e fila, sem repetir histórico", async t => {
