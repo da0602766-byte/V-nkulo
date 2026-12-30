@@ -103,6 +103,15 @@ test('cell request notifies leaders, decision notifies requester without duplica
     assert.equal((await call('other',`/api/pilot/celulas/${cell}`,decision,'PATCH')).status,403);
     assert.equal((await call('leader',`/api/pilot/celulas/${cell}`,decision,'PATCH')).status,200);
     assert.equal((await call('leader',`/api/pilot/celulas/${cell}`,decision,'PATCH')).status,409);
+    const inside=()=>JSON.parse(db.prepare('SELECT membros FROM celulas WHERE id=?').get(cell).membros).filter(m=>m.userId===ids.member);
+    assert.equal(inside().length,1,'quem é aprovado entra na célula, uma vez só');
+    const seen=(await call('member','/api/pilot/celulas')).data.celulas.find(c=>c.id===cell);
+    assert.equal(seen.minha_participacao,'MEMBER');
+    assert.ok(seen.membros.every(m=>!('email' in m)&&!('telefone' in m)&&!('note' in m)),'participante não vê contato dos outros');
+    assert.deepEqual((await call('other','/api/pilot/celulas')).data.celulas.find(c=>c.id===cell).membros,[]);
+    const cover=fotoCapa=>call('leader',`/api/pilot/celulas/${cell}`,{acao:'CONFIGURACOES_ATUALIZAR',nome:'Célula QA',diasReuniao:['QUA'],fotoCapa},'PATCH');
+    assert.equal((await cover('https://fora.example/rastreio.png')).status,400);
+    assert.equal((await cover('/api/storage/media/abc.def')).status,200);
     assert.equal(db.prepare("SELECT count(*) n FROM notificacoes_sistema WHERE titulo='Resposta à solicitação de célula' AND usuario_id=?").get(ids.member).n,1);
   } finally {db.close();}
 });

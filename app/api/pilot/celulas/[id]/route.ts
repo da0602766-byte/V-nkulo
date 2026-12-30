@@ -1,9 +1,14 @@
 import { getD1 } from "../../../../../db";
+import { rateLimit } from "../../../../lib/access-security";
 import { createSystemNotification } from "../../../../lib/system-notifications";
 import { recordTenantAudit } from "../../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../../lib/tenant";
 
 type Context = { params: Promise<{ id: string }> };
+// Imagem enviada pelo sistema ou guardada só no aparelho; nunca um endereço de fora.
+const COVER = /^\/(?:api\/storage\/media|api\/pilot\/uploads\/images\/cell-cover|local-media)\/[A-Za-z0-9_./-]+$/;
+const MEMBER_LIMIT = 100;
+const FULL = { error: `Esta célula chegou a ${MEMBER_LIMIT} pessoas. Remova alguém ou abra uma nova célula.` };
 type StoredCellMember = { id: string; kind: "COMMUNITY" | "EXTERNAL"; userId?: number; name: string; note?: string; role?: "LEADER" | "VICE_LEADER" | "MEMBER" };
 
 export async function GET(request: Request, context: Context) {
@@ -35,12 +40,12 @@ export async function PATCH(request: Request, context: Context) {
   const access = await requireTenantPermission("cells.view");
   if ("error" in access) return access.error;
   const id = Number((await context.params).id);
-  const payload = await request.json() as Record<string, unknown>;
+  const payload = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   const db = getD1();
   const existing = await db.prepare(
-    `SELECT id, nome, membros, lider_usuario_id, vice_lider_usuario_id, ativo, criado_por
+    `SELECT id, nome, membros, lider_usuario_id, vice_lider_usuario_id, ativo, criado_por, foto_capa
      FROM celulas WHERE id = ? AND comunidade_id = ? AND escopo_confirmado = 1`,
-  ).bind(id, access.context.comunidadeId).first<{ id: number; nome: string; membros: string; lider_usuario_id: number | null; vice_lider_usuario_id: number | null; ativo: number; criado_por: string }>();
+  ).bind(id, access.context.comunidadeId).first<{ id: number; nome: string; membros: string; lider_usuario_id: number | null; vice_lider_usuario_id: number | null; ativo: number; criado_por: string; foto_capa: string | null }>();
   if (!existing) return Response.json({ error: "Célula não encontrada." }, { status: 404 });
   const manager = access.context.permissions.includes("cells.manage");
   const operator = manager || existing.criado_por.trim().toLocaleLowerCase("pt-BR") === access.user.email.trim().toLocaleLowerCase("pt-BR") || existing.lider_usuario_id === access.user.id || existing.vice_lider_usuario_id === access.user.id;
@@ -70,6 +75,9 @@ export async function PATCH(request: Request, context: Context) {
       `SELECT id FROM celula_solicitacoes WHERE celula_id = ? AND comunidade_id = ? AND usuario_id = ? AND status = 'PENDENTE' LIMIT 1`,
     ).bind(id, access.context.comunidadeId, access.user.id).first();
     if (duplicate) return Response.json({ error: "Você já possui uma solicitação pendente para esta célula." }, { status: 409 });
+    if (!(await rateLimit(request, "cell-join", String(access.user.id), 15))) {
+      return Response.json({ error: "Muitos pedidos em pouco tempo. Aguarde 15 minutos e tente novamente." }, { status: 429 });
+    }
     const created = await db.prepare(
       `INSERT INTO celula_solicitacoes (comunidade_id, celula_id, usuario_id, nome, contato, mensagem)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -87,6 +95,11 @@ export async function PATCH(request: Request, context: Context) {
 
   if (action.startsWith("MEMBRO_")) {
     const members = parseMembers(existing.membros);
+    // A lista é gravada inteira: se outra pessoa mudou antes, nada se perde.
+    const changed = async (saved: { meta: { changes?: number } }, event: string) => saved.meta.changes
+      ? audited(db, access.context, access.user.id, id, event)
+      : Response.json({ error: "A lista de participantes mudou agora há pouco. Confira e tente de novo." }, { status: 409 });
+    if (action.startsWith("MEMBRO_ADICIONAR") && members.length >= MEMBER_LIMIT) return Response.json(FULL, { status: 409 });
     if (action === "MEMBRO_ADICIONAR_INTERNO") {
       const userId = Number(payload.usuarioId);
       const member = await db.prepare(
@@ -101,24 +114,22 @@ export async function PATCH(request: Request, context: Context) {
       members.push({ id: `x-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, kind: "EXTERNAL", name, note: String(payload.descricaoExterna || "").trim().slice(0, 300), role: "MEMBER" });
     } else if (action === "MEMBRO_REMOVER") {
       const target = members.find((item) => item.id === String(payload.membroId || ""));
-      if (target?.userId === existing.lider_usuario_id) return Response.json({ error: "Defina outro líder antes de remover o líder atual." }, { status: 409 });
+      if (!target) return Response.json({ error: "Essa pessoa não está mais na célula." }, { status: 409 });
+      if (target.userId && target.userId === existing.lider_usuario_id) return Response.json({ error: "Defina outro líder antes de remover o líder atual." }, { status: 409 });
       const filtered = members.filter((item) => item.id !== String(payload.membroId || ""));
-      await db.prepare(
-        `UPDATE celulas SET membros = ?, vice_lider_usuario_id = CASE WHEN vice_lider_usuario_id = ? THEN NULL ELSE vice_lider_usuario_id END, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND comunidade_id = ?`,
-      ).bind(JSON.stringify(filtered), target?.userId || -1, id, access.context.comunidadeId).run();
-      return audited(db, access.context, access.user.id, id, "MEMBRO_REMOVIDO");
+      return changed(await db.prepare(
+        `UPDATE celulas SET membros = ?, vice_lider_usuario_id = CASE WHEN vice_lider_usuario_id = ? THEN NULL ELSE vice_lider_usuario_id END, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND comunidade_id = ? AND membros = ?`,
+      ).bind(JSON.stringify(filtered), target.userId || -1, id, access.context.comunidadeId, existing.membros).run(), "MEMBRO_REMOVIDO");
     } else if (action === "MEMBRO_PROMOVER_VICE") {
       const target = members.find((item) => item.id === String(payload.membroId || "") && item.kind === "COMMUNITY" && item.userId);
-      if (!target) return Response.json({ error: "Selecione um membro cadastrado na comunidade." }, { status: 400 });
+      if (!target || target.userId === existing.lider_usuario_id) return Response.json({ error: "Selecione um membro cadastrado na comunidade." }, { status: 400 });
       members.forEach((item) => { if (item.role === "VICE_LEADER") item.role = "MEMBER"; });
       target.role = "VICE_LEADER";
-      await db.prepare(`UPDATE celulas SET membros = ?, vice_lider_usuario_id = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND comunidade_id = ?`)
-        .bind(JSON.stringify(members), target.userId, id, access.context.comunidadeId).run();
-      return audited(db, access.context, access.user.id, id, "VICE_LIDER_DEFINIDO");
+      return changed(await db.prepare(`UPDATE celulas SET membros = ?, vice_lider_usuario_id = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND comunidade_id = ? AND membros = ?`)
+        .bind(JSON.stringify(members), target.userId, id, access.context.comunidadeId, existing.membros).run(), "VICE_LIDER_DEFINIDO");
     } else return Response.json({ error: "Ação de integrante inválida." }, { status: 400 });
-    await db.prepare(`UPDATE celulas SET membros = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND comunidade_id = ?`)
-      .bind(JSON.stringify(members), id, access.context.comunidadeId).run();
-    return audited(db, access.context, access.user.id, id, "INTEGRANTES_ATUALIZADOS");
+    return changed(await db.prepare(`UPDATE celulas SET membros = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND comunidade_id = ? AND membros = ?`)
+      .bind(JSON.stringify(members), id, access.context.comunidadeId, existing.membros).run(), "INTEGRANTES_ATUALIZADOS");
   }
 
   if (action === "AGENDA_CRIAR") {
@@ -191,10 +202,31 @@ export async function PATCH(request: Request, context: Context) {
   if (action === "SOLICITACAO_DECIDIR") {
     const requestId = Number(payload.solicitacaoId);
     const status = payload.status === "APROVADA" ? "APROVADA" : "RECUSADA";
-    const decision = await db.prepare(`UPDATE celula_solicitacoes SET status = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND celula_id = ? AND comunidade_id = ? AND status = 'PENDENTE'`)
-      .bind(status, requestId, id, access.context.comunidadeId).run();
+    const cid = access.context.comunidadeId;
+    const applicant = await db.prepare(`SELECT s.usuario_id, s.nome, s.contato, u.id AS membro_id, u.nome AS membro_nome FROM celula_solicitacoes s
+      LEFT JOIN usuario_comunidades uc ON uc.usuario_id=s.usuario_id AND uc.comunidade_id=s.comunidade_id AND uc.status='ATIVO'
+      LEFT JOIN usuarios u ON u.id=uc.usuario_id AND u.ativo=1
+      WHERE s.id=? AND s.comunidade_id=? AND s.celula_id=?`)
+      .bind(requestId,cid,id).first<{ usuario_id: number | null; nome: string; contato: string; membro_id: number | null; membro_nome: string | null }>();
+    // Quem é aprovado entra na célula na mesma gravação. Sem conta na
+    // comunidade, entra como visitante de fora, com o contato que deixou.
+    const entry: StoredCellMember = applicant?.membro_id
+      ? { id: `u-${applicant.membro_id}`, kind: "COMMUNITY", userId: applicant.membro_id, name: applicant.membro_nome || applicant.nome, role: "MEMBER" }
+      : { id: `x-s${requestId}`, kind: "EXTERNAL", name: applicant?.nome || "Visitante", note: applicant?.contato || "", role: "MEMBER" };
+    const current = parseMembers(existing.membros);
+    if (status === "APROVADA" && current.length >= MEMBER_LIMIT && !current.some((item) => item.id === entry.id || (entry.userId && item.userId === entry.userId))) {
+      return Response.json(FULL, { status: 409 });
+    }
+    const [decision] = await db.batch([
+      db.prepare(`UPDATE celula_solicitacoes SET status = ?, atualizado_em = CURRENT_TIMESTAMP WHERE id = ? AND celula_id = ? AND comunidade_id = ? AND status = 'PENDENTE'`)
+        .bind(status, requestId, id, cid),
+      ...(status === "APROVADA" ? [db.prepare(`UPDATE celulas SET membros = json_insert(CASE WHEN json_valid(membros) THEN membros ELSE '[]' END, '$[#]', json(?)), atualizado_em = CURRENT_TIMESTAMP
+        WHERE id = ? AND comunidade_id = ? AND changes() = 1 AND NOT EXISTS (
+          SELECT 1 FROM json_each(CASE WHEN json_valid(celulas.membros) THEN celulas.membros ELSE '[]' END) m
+          WHERE json_extract(m.value, '$.id') = ? OR json_extract(m.value, '$.userId') = ?)`)
+        .bind(JSON.stringify(entry), id, cid, entry.id, entry.userId ?? -1)] : []),
+    ]);
     if (!decision.meta.changes) return Response.json({ error:"Essa solicitação não está mais pendente." }, {status:409});
-    const applicant = await db.prepare("SELECT usuario_id FROM celula_solicitacoes WHERE id=? AND comunidade_id=? AND celula_id=?").bind(requestId,access.context.comunidadeId,id).first<{usuario_id:number}>();
     if (applicant?.usuario_id) await createSystemNotification(db, { titulo:"Resposta à solicitação de célula", mensagem:`Sua solicitação para ${existing.nome} foi ${status === "APROVADA" ? "aprovada" : "recusada"}.`, area:"SOLICITACOES", entidadeId:requestId, usuarioId:applicant.usuario_id, comunidadeId:access.context.comunidadeId, destinoRota:`/painel?view=celulas&celula=${id}`, criadoPor:access.user.email });
     return audited(db, access.context, access.user.id, id, `SOLICITACAO_${status}`);
   }
@@ -215,7 +247,9 @@ export async function PATCH(request: Request, context: Context) {
     const temas = Array.isArray(payload.temas)
       ? [...new Set(payload.temas.map((item) => String(item).trim().slice(0, 40)).filter(Boolean))].slice(0, 12)
       : [];
-    const fotoCapa = String(payload.fotoCapa || "").trim().slice(0, 500) || null;
+    const fotoCapa = String(payload.fotoCapa || "").trim().slice(0, 600) || null;
+    // A capa que já estava salva continua valendo.
+    if (fotoCapa && fotoCapa !== existing.foto_capa && (!COVER.test(fotoCapa) || fotoCapa.includes(".."))) return Response.json({ error: "A capa precisa ser uma imagem enviada pelo Vínkulo." }, { status: 400 });
     const duplicate = await db.prepare(
       `SELECT id FROM celulas WHERE comunidade_id = ? AND nome = ? COLLATE NOCASE AND ativo = 1 AND id != ?`,
     ).bind(access.context.comunidadeId, nome, id).first();

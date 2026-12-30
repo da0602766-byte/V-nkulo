@@ -75,6 +75,13 @@ export async function GET(request: Request) {
     Number.isInteger(requestedReportSize) && requestedReportSize > 0
       ? Math.min(requestedReportSize, 250)
       : 250;
+  const memberLists = new Map(result.results.map((cell) => [Number(cell.id), parseArray(cell.membros)]));
+  // Só as pessoas citadas nas células. A lista da comunidade inteira vai
+  // apenas para quem administra, que escolhe líderes e integrantes nela.
+  const mentioned = [...new Set(result.results.flatMap((cell) => [
+    cell.lider_usuario_id, cell.vice_lider_usuario_id,
+    ...memberLists.get(Number(cell.id))!.map((member) => (member as Record<string, unknown>).userId),
+  ]).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
   const [agenda, reports, requests, users, requestsForUser] = await Promise.all([
     db.prepare(
       `SELECT id, celula_id, titulo, inicia_em, termina_em, lembrete,
@@ -106,18 +113,22 @@ export async function GET(request: Request) {
        ORDER BY criado_em DESC LIMIT 250`,
     ).bind(access.context.comunidadeId).all(),
     db.prepare(
-      `SELECT u.id, u.nome, u.email, u.telefone, u.foto_perfil, uc.papel FROM usuario_comunidades uc
+      `SELECT u.id, u.nome, u.email, u.telefone, u.foto_perfil, uc.papel, COALESCE(oc.titulo, '') AS titulo
+       FROM usuario_comunidades uc
        JOIN usuarios u ON u.id = uc.usuario_id
+       LEFT JOIN oficiais_comunidade oc ON oc.usuario_comunidade_id = uc.id
        WHERE uc.comunidade_id = ? AND uc.status = 'ATIVO' AND u.ativo = 1
-       ORDER BY u.nome ASC LIMIT 250`,
-    ).bind(access.context.comunidadeId).all<{
+         AND (? = 1 OR u.id IN (SELECT value FROM json_each(?)))
+       ORDER BY u.nome ASC LIMIT 2000`,
+    ).bind(access.context.comunidadeId, canManage ? 1 : 0, JSON.stringify(mentioned)).all<{
       id: number;
       nome: string;
       email: string;
       telefone: string | null;
       foto_perfil: string | null;
-        papel: string;
-      }>(),
+      papel: string;
+      titulo: string;
+    }>(),
     db.prepare(
       `SELECT id, celula_id, status, criado_em, atualizado_em
        FROM celula_solicitacoes
@@ -146,7 +157,8 @@ export async function GET(request: Request) {
   const cells = result.results.map((cell) => {
     const creatorEmail = String(cell.criado_por || "").trim().toLocaleLowerCase("pt-BR");
     const canOperate = canManage || creatorEmail === access.user.email.trim().toLocaleLowerCase("pt-BR") || Number(cell.lider_usuario_id) === access.user.id || Number(cell.vice_lider_usuario_id) === access.user.id;
-    const members = parseArray(cell.membros);
+    const members = memberLists.get(Number(cell.id))!;
+    const leader = usersById.get(Number(cell.lider_usuario_id));
     const ownRequest = requestsForUser.results.find((request) => Number(request.celula_id) === Number(cell.id));
     const memberOfCell = members.some((member) => {
       const source = member as Record<string, unknown>;
@@ -164,17 +176,31 @@ export async function GET(request: Request) {
       ...cellData,
       observacoes: canOperate ? cell.observacoes : null,
       membros_total: members.filter((member) => String((member as Record<string, unknown>).kind) === "COMMUNITY").length,
+      lider_titulo: leader?.titulo || "",
+      lider_papel: leader?.papel || "MEMBRO",
+      lider_foto: leader?.foto_perfil || null,
       minha_participacao: (ownMembership?.role as string | undefined) || (ownMembership ? "MEMBER" : null),
       membros: canOperate ? members.map((member) => {
         const source = member as Record<string, unknown>;
         const profile = usersById.get(Number(source.userId));
         return profile ? {
           ...source,
+          name: profile.nome,
+          titulo: profile.titulo,
           email: profile.email,
           telefone: profile.telefone,
           fotoPerfil: profile.foto_perfil,
           papelComunidade: profile.papel,
         } : source;
+      }) : ownMembership ? members.flatMap((member) => {
+        // Quem participa vê com quem caminha: nome, foto e papel, sem contato.
+        // Visitantes de fora e quem já saiu da comunidade não aparecem.
+        const source = member as Record<string, unknown>;
+        const profile = usersById.get(Number(source.userId));
+        return source.kind === "COMMUNITY" && profile ? [{
+          id: `u-${profile.id}`, kind: "COMMUNITY", userId: profile.id, name: profile.nome, role: source.role || "MEMBER",
+          titulo: profile.titulo, papelComunidade: profile.papel, fotoPerfil: profile.foto_perfil,
+        }] : [];
       }) : [],
       dias_reuniao: parseArray(cell.dias_reuniao),
       temas: parseArray(cell.temas),
@@ -193,7 +219,7 @@ export async function GET(request: Request) {
     minhasSolicitacoes: requestsForUser.results,
     // Nulo quando o histórico de relatórios chegou ao fim.
     nextReportCursor,
-    availableUsers: canManage ? users.results.map((user) => ({ id: user.id, nome: user.nome, papel: user.papel })) : [],
+    availableUsers: canManage ? users.results.map((user) => ({ id: user.id, nome: user.nome, papel: user.papel, titulo: user.titulo })) : [],
     canManage,
   }, { headers: { "Cache-Control": "no-store" } });
 }
@@ -210,7 +236,7 @@ function parseArray(value: unknown) {
 export async function POST(request: Request) {
   const access = await requireTenantPermission("cells.manage");
   if ("error" in access) return access.error;
-  const payload = await request.json() as Record<string, unknown>;
+  const payload = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   const nome = String(payload.nome || "").trim().slice(0, 100);
   const legacyRequest = !payload.liderUsuarioId && Boolean(String(payload.responsavel || "").trim());
   const liderUsuarioId = Number(payload.liderUsuarioId || (legacyRequest ? access.user.id : 0));
@@ -220,7 +246,7 @@ export async function POST(request: Request) {
   const rede = String(payload.rede || "").trim().slice(0, 80);
   const dias = Array.isArray(payload.diasReuniao)
     ? payload.diasReuniao.map(String).filter((day) => ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB"].includes(day))
-    : String(payload.diasReuniao || "").split(",").filter(Boolean);
+    : String(payload.diasReuniao || "").split(",").filter((day) => ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB"].includes(day));
   if (legacyRequest && !dias.length) dias.push("QUA");
   if (!nome || !Number.isInteger(liderUsuarioId) || liderUsuarioId <= 0 || !dias.length) {
     return Response.json({ error: "Informe nome, líder e ao menos um dia de reunião." }, { status: 400 });
