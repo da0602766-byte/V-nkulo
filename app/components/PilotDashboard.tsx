@@ -56,9 +56,9 @@ const ParkingWorkspace = dynamic(() => import("./ParkingWorkspace"), { loading: 
 const HierarchySettings = dynamic(() => import("./HierarchySettings"), { loading: moduleLoading });
 const People = dynamic(() => import("../vk/people/People"), { loading: moduleLoading });
 const MyArea = dynamic(() => import("../vk/people/People").then((module) => module.MyArea), { loading: moduleLoading });
-const PrivateChatWorkspace = dynamic(() => import("./PrivateChatWorkspace"), { loading: moduleLoading });
+const Chat = dynamic(() => import("../vk/chat/Chat"), { loading: moduleLoading });
 const Requests = dynamic(() => import("../vk/requests/Requests"), { loading: moduleLoading });
-const CellsWorkspace = dynamic(() => import("./CellsWorkspace"), { loading: moduleLoading });
+const Cells = dynamic(() => import("../vk/cells/Cells"), { loading: moduleLoading });
 
 
 const EditorialSidebarSchedule = dynamic(() => import("./EditorialSidebarSchedule"), { loading: () => null });
@@ -325,6 +325,7 @@ function PilotDashboardContent({
     return () => { stop(); setChatPlayer(null); };
   }, [active.userId]);
   const readingChatUserRef = useRef<number | null>(null);
+  const clearChatTarget = useCallback(() => setChatTargetUserId(null), []);
   const handleReadingChat = useCallback((id: number | null) => { readingChatUserRef.current = id; }, []);
 
   useEffect(() => {
@@ -771,9 +772,9 @@ function PilotDashboardContent({
                 {visibleView === "eventos" && <Page title="Calendário"><Island name="eventos"><EventsWorkspace permissions={active.permissions} communityName={active.comunidadeNome} communitySlug={active.comunidadeSlug} /></Island></Page>}
                 {visibleView === "ministerios" && <Ministries key={active.comunidadeId} preferenceKey={`${active.comunidadeId}:${active.userId}`} permissions={active.permissions} communityName={active.comunidadeNome} userId={active.userId} canPeople={allowedMenu.some((item) => item.id === "pessoas")} canChat={canChat} />}
                 {visibleView === "solicitacoes" && <Requests key={active.comunidadeId} communityId={active.comunidadeId} />}
-                {visibleView === "celulas" && <Page title="Células"><Island name="celulas"><CellsWorkspace permissions={active.permissions} communityName={active.comunidadeNome} memberMode={active.papel === "MEMBRO"} /></Island></Page>}
+                {visibleView === "celulas" && <Cells key={active.comunidadeId} canChat={canChat} />}
                 {visibleView === "estacionamento" && <Page title="Estacionamento"><Island name="estacionamento"><ParkingWorkspace key={active.comunidadeId} communityName={active.comunidadeNome} memberMode={!active.permissions.includes("parking.view")} reportsEnabled={active.permissions.includes("reports.view")} /></Island></Page>}
-                {visibleView === "mensagens" && <Page title="Mensagens"><Island name="mensagens"><PrivateChatWorkspace key={active.comunidadeId} initialTargetUserId={chatTargetUserId} openSequence={chatOpenSequence} visible onReadingChange={handleReadingChat} onClose={() => leave({ view: "inicio", conversation: null })} /></Island></Page>}
+                {visibleView === "mensagens" && <Chat key={active.comunidadeId} target={chatTargetUserId} sequence={chatOpenSequence} canPeople={hasArea("pessoas")} onOpened={clearChatTarget} onReading={handleReadingChat} />}
                 {visibleView === "pessoas" && <People key={active.comunidadeId} permissions={active.permissions} access={active.hierarchy?.access} canPlan={can("schedules.manage") && allowedMenu.some((item) => item.id === "ministerios")} canCheck={can("schedules.manage")} />}
                 {visibleView === "redes" && features.networkModuleEnabled && <Page title="Redes"><Island name="redes"><NetworkWorkspace /></Island></Page>}
                 {visibleView === "comunidade" && <Page title="Gestão"><Island name="comunidade"><CommunityCentral key={`${active.comunidadeId}:comunidade`} communityId={active.comunidadeId} mode="overview" reportsEnabled={active.permissions.includes("reports.view")} reportPreferenceKey={`${active.comunidadeId}:${active.userId}`} canScheduleReports={active.isCommunityOwner} userName={userName} allowedViews={[...allowedMenu.map((item) => item.id), "conta"]} onNotifications={openNotices} /></Island></Page>}

@@ -3,6 +3,7 @@ import { CHAT_RETENTION_NOTICE, nextWeeklyPurgeAt } from "../../../lib/chat-rete
 import { requireTenantPermission } from "../../../lib/tenant";
 import { rateLimit } from "../../../lib/access-security";
 import { scheduleWebPushDelivery } from "../../../lib/push-delivery-queue";
+import { clearTyping, isTyping, markTyping } from "../../../lib/chat-typing";
 
 // Folga para uma conversa intensa, mas insuficiente para inundar alguém com
 // mensagens e avisos: 240 envios por pessoa a cada 15 minutos.
@@ -49,6 +50,12 @@ const COMMUNICATION_GROUP_CASE = `CASE
   WHEN uc.papel IN ('ADMIN_COMUNIDADE', 'SUPERADMIN', 'PASTOR', 'LIDER')
     OR EXISTS (SELECT 1 FROM oficiais_comunidade oc2 WHERE oc2.usuario_comunidade_id = uc.id)
   THEN 'OFICIAL' ELSE 'MEMBRO' END`;
+// "Receber mensagens de membros": escolha de cada oficial, por comunidade.
+const preferenceKey = (communityId: number, userId: number) => `chat_preferences:${communityId}:${userId}`;
+const PAUSED = (userColumn: string, communityColumn: string) => `EXISTS (
+  SELECT 1 FROM configuracoes cp
+  WHERE cp.chave = 'chat_preferences:' || ${communityColumn} || ':' || ${userColumn}
+    AND json_valid(cp.valor) AND json_extract(cp.valor, '$.membros') = 0)`;
 
 export async function GET(request: Request) {
   const access = await chatAccess();
@@ -63,7 +70,7 @@ export async function GET(request: Request) {
     if (!owned) return Response.json({ error: "Conversa não encontrada." }, { status: 404 });
     const messages = await loadMessages(access, conversationId);
     return Response.json(
-      { messages, currentUserId: access.user.id },
+      { messages, currentUserId: access.user.id, typing: isTyping(conversationId, Number(owned.other_user_id)) },
       { headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -74,7 +81,7 @@ export async function GET(request: Request) {
   if (term !== null) {
     const text = term.trim().slice(0, 60);
     return Response.json(
-      { people: text.length < 2 ? [] : (await listPeople(access, text)).map(withLastSeen) },
+      { people: text.length < 2 ? [] : (await listPeople(access, text)).map((row) => withLastSeen(row, false)) },
       { headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -110,8 +117,9 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   }
-  const [people, conversations, notificationPreference] = await Promise.all([
+  const [people, me, conversations, notificationPreference] = await Promise.all([
     listPeople(access),
+    chatProfile(access.user.id, access.context.comunidadeId),
     getD1().prepare(
       `SELECT c.id, c.atualizado_em,
         u.id AS participante_id, u.nome AS participante_nome,
@@ -119,6 +127,9 @@ export async function GET(request: Request) {
         ${HIERARCHY_CASE} AS hierarquia,
         ${COMMUNICATION_GROUP_CASE} AS grupo,
         ${OFFICIAL_TITLE} AS titulo,
+        uc.id AS vinculo_id,
+        ${PAUSED("u.id", "c.comunidade_id")} AS pausa,
+        EXISTS (SELECT 1 FROM mensagens_privadas mp WHERE mp.conversa_id = c.id AND mp.remetente_id = u.id) AS respondeu,
         ${MINISTRY_SUBQUERY("u.id", "c.comunidade_id")} AS ministerio,
         CASE WHEN EXISTS (
           SELECT 1 FROM presencas_comunidade pc
@@ -163,10 +174,16 @@ export async function GET(request: Request) {
   }
 
   return Response.json({
-    people: people.map(withLastSeen),
+    people: people.map((row) => withLastSeen(row, me.mostra)),
     peopleLimited: people.length >= PEOPLE_LIMIT,
-    conversations: conversations.results.map(withLastSeen),
+    conversations: conversations.results.map(({ pausa, respondeu, ...row }) => ({
+      ...withLastSeen(row, me.mostra),
+      // Mesma regra do envio: a pausa não corta quem já teve resposta na semana.
+      pausado: me.grupo === "MEMBRO" && row.grupo === "OFICIAL" && Boolean(pausa) && !respondeu,
+    })),
     messages,
+    canPauseMembers: me.grupo === "OFICIAL",
+    acceptsMembers: !me.pausa,
     currentUserId: access.user.id,
     messageNotificationsEnabled,
     retentionNotice: CHAT_RETENTION_NOTICE,
@@ -195,6 +212,9 @@ export async function POST(request: Request) {
   // vínculo da outra pessoa é conferido aqui, na comunidade desta sessão.
   if (!await activeMember(targetUserId, access.context.comunidadeId)) {
     return Response.json({ error: "Usuário indisponível nesta comunidade." }, { status: 404 });
+  }
+  if (await pausedForMembers(targetUserId, access.user.id, access.context.comunidadeId)) {
+    return Response.json({ error: "Esta pessoa não está recebendo mensagens de membros agora." }, { status: 403 });
   }
 
   const low = Math.min(access.user.id, targetUserId);
@@ -255,6 +275,7 @@ export async function POST(request: Request) {
   ]);
   const inserted = saved[0]?.results?.[0] as { id: number; criado_em: string } | undefined;
   if (!inserted) return Response.json({ error: "Não foi possível enviar a mensagem." }, { status: 500 });
+  clearTyping(conversation.id, access.user.id);
   scheduleWebPushDelivery(db);
 
   const item: Message = {
@@ -279,10 +300,24 @@ export async function PATCH(request: Request) {
   const access = await chatAccess();
   if ("error" in access) return access.error;
   const payload = await safeJson(request);
+  if (payload && "acceptMembers" in payload) {
+    if (typeof payload.acceptMembers !== "boolean") return badRequest("Escolha se deseja receber mensagens de membros.");
+    const me = await chatProfile(access.user.id, access.context.comunidadeId);
+    if (me.grupo !== "OFICIAL") return Response.json({ error: "Essa escolha é da liderança." }, { status: 403 });
+    await getD1().prepare(`INSERT INTO configuracoes (chave, valor, atualizado_por, atualizado_em)
+      VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizado_por = excluded.atualizado_por, atualizado_em = CURRENT_TIMESTAMP`)
+      .bind(preferenceKey(access.context.comunidadeId, access.user.id), JSON.stringify({ membros: payload.acceptMembers }), String(access.user.id)).run();
+    return Response.json({ ok: true, acceptsMembers: payload.acceptMembers });
+  }
   const conversationId = Number(payload?.conversationId || 0);
   if (!Number.isInteger(conversationId) || conversationId <= 0) return badRequest("Conversa inválida.");
   const owned = await ownedConversation(access, conversationId);
   if (!owned) return Response.json({ error: "Conversa não encontrada." }, { status: 404 });
+  if (payload?.typing === true) {
+    markTyping(conversationId, access.user.id);
+    return Response.json({ ok: true });
+  }
   await getD1().prepare(
     `UPDATE mensagens_privadas
      SET lida_em = COALESCE(lida_em, CURRENT_TIMESTAMP),
@@ -345,6 +380,28 @@ async function activeMember(userId: number, communityId: number) {
   ).bind(userId, communityId).first());
 }
 
+async function chatProfile(userId: number, communityId: number) {
+  const row = await getD1().prepare(
+    `SELECT ${COMMUNICATION_GROUP_CASE} AS grupo, ${PAUSED("uc.usuario_id", "uc.comunidade_id")} AS pausa,
+      COALESCE((SELECT pc.exibir_ultima_atividade FROM presencas_comunidade pc
+        WHERE pc.usuario_id = uc.usuario_id AND pc.comunidade_id = uc.comunidade_id), 1) AS mostra
+     FROM usuario_comunidades uc WHERE uc.usuario_id = ? AND uc.comunidade_id = ? AND uc.status = 'ATIVO' LIMIT 1`,
+  ).bind(userId, communityId).first<{ grupo: "MEMBRO" | "OFICIAL"; pausa: number; mostra: number }>();
+  // Sem vínculo de membro só chega aqui quem administra a comunidade por fora.
+  return { grupo: row?.grupo || "OFICIAL", pausa: row?.grupo === "OFICIAL" && Boolean(row.pausa), mostra: Boolean(row?.mostra ?? 1) };
+}
+
+/** A pausa vale para membros, menos quando a própria pessoa já escreveu nesta semana. */
+async function pausedForMembers(targetUserId: number, userId: number, communityId: number) {
+  const [target, me] = await Promise.all([chatProfile(targetUserId, communityId), chatProfile(userId, communityId)]);
+  if (!target.pausa || me.grupo !== "MEMBRO") return false;
+  return !await getD1().prepare(
+    `SELECT 1 AS respondeu FROM mensagens_privadas mp JOIN conversas_privadas c ON c.id = mp.conversa_id
+     WHERE c.comunidade_id = ? AND c.usuario_menor_id = ? AND c.usuario_maior_id = ?
+       AND c.ciclo_semana = strftime('%Y-%W','now') AND mp.remetente_id = ? LIMIT 1`,
+  ).bind(communityId, Math.min(userId, targetUserId), Math.max(userId, targetUserId), targetUserId).first();
+}
+
 // Liderança primeiro: quem procura ajuda acha com quem falar sem rolar. O termo
 // entra como parâmetro, com os curingas do LIKE neutralizados.
 async function listPeople(access: ValidAccess, term = "") {
@@ -358,6 +415,7 @@ async function listPeople(access: ValidAccess, term = "") {
       ${HIERARCHY_CASE} AS hierarquia,
       ${COMMUNICATION_GROUP_CASE} AS grupo,
       ${OFFICIAL_TITLE} AS titulo,
+      uc.id AS vinculo_id,
       ${MINISTRY_SUBQUERY("u.id", "uc.comunidade_id")} AS ministerio,
       CASE WHEN EXISTS (
         SELECT 1 FROM presencas_comunidade pc
@@ -392,11 +450,12 @@ async function senderMetadata(userId: number, communityId: number) {
 
 // Mesma regra de privacidade do painel de presença (app/api/pilot/presenca):
 // "visto por último" só aparece se a pessoa estiver online agora ou se ela
-// mesma optou por compartilhar a última atividade.
-function withLastSeen(row: Record<string, unknown>) {
+// mesma optou por compartilhar a última atividade. E é uma troca: quem esconde
+// a própria também não vê a dos outros.
+function withLastSeen(row: Record<string, unknown>, viewerShares: boolean) {
   const { ultima_atividade, exibir_ultima_atividade, online, ...rest } = row;
   const isOnline = Number(online) === 1;
-  const sharesLastSeen = Boolean(exibir_ultima_atividade);
+  const sharesLastSeen = Boolean(exibir_ultima_atividade) && viewerShares;
   return {
     ...rest,
     online: isOnline ? 1 : 0,

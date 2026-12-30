@@ -108,9 +108,15 @@ export async function GET(request: Request) {
       reportPageSize + 1,
     ).all<{ id: number; data_reuniao: string; celula_id: number }>(),
     db.prepare(
-      `SELECT id, celula_id, nome, contato, mensagem, status, criado_em
-       FROM celula_solicitacoes WHERE comunidade_id = ?
-       ORDER BY criado_em DESC LIMIT 250`,
+      // Pendentes primeiro: o histórico antigo não pode empurrar quem espera.
+      `SELECT s.id, s.celula_id, s.nome, s.contato, s.mensagem, s.status, s.criado_em,
+        u.id AS usuario_id, u.foto_perfil, uc.papel, COALESCE(oc.titulo, '') AS titulo
+       FROM celula_solicitacoes s
+       LEFT JOIN usuario_comunidades uc ON uc.usuario_id = s.usuario_id AND uc.comunidade_id = s.comunidade_id AND uc.status = 'ATIVO'
+       LEFT JOIN usuarios u ON u.id = uc.usuario_id AND u.ativo = 1
+       LEFT JOIN oficiais_comunidade oc ON oc.usuario_comunidade_id = uc.id
+       WHERE s.comunidade_id = ? AND s.status = 'PENDENTE'
+       ORDER BY s.criado_em DESC LIMIT 250`,
     ).bind(access.context.comunidadeId).all(),
     db.prepare(
       `SELECT u.id, u.nome, u.email, u.telefone, u.foto_perfil, uc.papel, COALESCE(oc.titulo, '') AS titulo
@@ -219,7 +225,7 @@ export async function GET(request: Request) {
     minhasSolicitacoes: requestsForUser.results,
     // Nulo quando o histórico de relatórios chegou ao fim.
     nextReportCursor,
-    availableUsers: canManage ? users.results.map((user) => ({ id: user.id, nome: user.nome, papel: user.papel, titulo: user.titulo })) : [],
+    availableUsers: canManage ? users.results.map((user) => ({ id: user.id, nome: user.nome, papel: user.papel, titulo: user.titulo, foto_perfil: user.foto_perfil })) : [],
     canManage,
   }, { headers: { "Cache-Control": "no-store" } });
 }
@@ -244,6 +250,7 @@ export async function POST(request: Request) {
   const endereco = String(payload.enderecoPublico || "").trim().slice(0, 240);
   const descricao = String(payload.descricaoPublica || "").trim().slice(0, 700);
   const rede = String(payload.rede || "").trim().slice(0, 80);
+  const horario = String(payload.horarioTexto || "").trim().slice(0, 120);
   const dias = Array.isArray(payload.diasReuniao)
     ? payload.diasReuniao.map(String).filter((day) => ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB"].includes(day))
     : String(payload.diasReuniao || "").split(",").filter((day) => ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB"].includes(day));
@@ -268,10 +275,10 @@ export async function POST(request: Request) {
   const result = await db.prepare(
     `INSERT INTO celulas
      (comunidade_id, nome, responsavel, membros, observacoes, dias_reuniao,
-      endereco_publico, descricao_publica, rede, lider_usuario_id, ativo,
+      endereco_publico, descricao_publica, rede, horario_texto, lider_usuario_id, ativo,
       escopo_confirmado, criado_por)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`,
-  ).bind(access.context.comunidadeId, nome, responsibleName, JSON.stringify(members), observacoes || null, JSON.stringify([...new Set(dias)]), endereco, descricao, rede, leader.id, access.user.email).run();
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`,
+  ).bind(access.context.comunidadeId, nome, responsibleName, JSON.stringify(members), observacoes || null, JSON.stringify([...new Set(dias)]), endereco, descricao, rede, horario, leader.id, access.user.email).run();
   const cellId = Number(result.meta.last_row_id);
   await recordTenantAudit(db, access.context, access.user.id, "CELULA_V45_CRIADA", "SUCESSO", { celulaId: cellId, dias });
   return Response.json({ id: cellId }, { status: 201 });

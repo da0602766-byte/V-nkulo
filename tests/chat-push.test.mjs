@@ -37,6 +37,7 @@ async function fixture(t) {
     "../../../lib/access-security": await moduleAt("app/lib/access-security.ts", {
       "../../db": { getD1: () => d1 }, "../../db/runtime-env": { getRuntimeEnv: () => ({ AUTH_SECRET: "segredo-ficticio-do-chat" }) }, "./local-auth": {},
     }),
+    "../../../lib/chat-typing": await moduleAt("app/lib/chat-typing.ts", {}),
     "../../../lib/chat-retention": retention, "../../../lib/push-delivery-queue": { scheduleWebPushDelivery: db => wakeups.push(db) },
   });
   const queue = await moduleAt("app/lib/push-delivery-queue.ts", {
@@ -220,4 +221,68 @@ test("chat: conversa longa mostra as mensagens mais recentes em ordem", async t 
   assert.equal(messages.length, 500);
   assert.equal(messages.at(-1).mensagem, "mensagem 520");
   assert.equal(messages[0].mensagem, "mensagem 21");
+});
+
+const call = (chat, method, body, query = "") => chat[method](new Request(`https://test.invalid/api/pilot/chat${query}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }));
+
+test("chat: oficial pausa mensagens de membros no servidor, sem cortar quem já teve resposta", async t => {
+  const f = await fixture(t);
+  f.database.prepare("UPDATE usuario_comunidades SET papel='PASTOR' WHERE usuario_id=?").run(f.recipient);
+  assert.equal((await call(f.chat, "PATCH", { acceptMembers: false })).status, 403, "a escolha é da liderança");
+  f.asChat(f.recipient);
+  assert.equal((await call(f.chat, "PATCH", { acceptMembers: "não" })).status, 400);
+  assert.equal((await call(f.chat, "PATCH", { acceptMembers: false })).status, 200);
+  let mine = await (await call(f.chat, "GET")).json();
+  assert.equal(mine.canPauseMembers, true); assert.equal(mine.acceptsMembers, false);
+
+  f.asChat(f.sender);
+  const total = () => f.database.prepare("SELECT (SELECT COUNT(*) FROM conversas_privadas) c, (SELECT COUNT(*) FROM mensagens_privadas) m, (SELECT COUNT(*) FROM notificacoes_sistema) n").get();
+  const before = total();
+  assert.equal((await f.post("oi")).status, 403);
+  assert.deepEqual(total(), before, "nada é gravado nem avisado");
+  assert.equal((await f.post("entre membros continua", f.outsider)).status, 201);
+
+  // Outro oficial não é membro: a pausa não vale para ele.
+  f.database.prepare("UPDATE usuario_comunidades SET papel='LIDER' WHERE usuario_id=?").run(f.outsider);
+  f.asChat(f.outsider);
+  assert.equal((await f.post("de líder para pastor")).status, 201);
+
+  // Quem recebeu resposta nesta semana ainda pode escrever.
+  f.asChat(f.recipient);
+  assert.equal((await f.post("Tudo bem?", f.sender)).status, 201);
+  f.asChat(f.sender);
+  const talk = (await (await call(f.chat, "GET")).json()).conversations.find(item => item.participante_id === f.recipient);
+  assert.equal(talk.pausado, false); assert.ok(!("pausa" in talk) && !("respondeu" in talk), "a escolha da outra pessoa não vaza");
+  assert.equal((await f.post("Tudo!")).status, 201);
+
+  // Quem deixou de ser oficial não fica inalcançável por uma escolha antiga.
+  f.database.prepare("DELETE FROM mensagens_privadas").run();
+  assert.equal((await f.post("de novo")).status, 403);
+  f.database.prepare("UPDATE usuario_comunidades SET papel='MEMBRO' WHERE usuario_id=?").run(f.recipient);
+  assert.equal((await f.post("de novo")).status, 201);
+});
+
+test("chat: digitando só aparece para a outra pessoa da conversa e não grava nada", async t => {
+  const f = await fixture(t);
+  const { conversationId } = await (await f.post("começo")).json();
+  const seen = async user => { f.asChat(user); const response = await call(f.chat, "GET", null, `?conversation=${conversationId}&messagesOnly=1`); return response.status === 200 ? (await response.json()).typing : response.status; };
+  const read = () => f.database.prepare("SELECT lida_em FROM mensagens_privadas").get().lida_em;
+  assert.equal(await seen(f.recipient), false);
+  assert.equal((await call(f.chat, "PATCH", { conversationId, typing: true })).status, 200);
+  assert.equal(read(), null, "escrever não confirma leitura");
+  assert.equal(await seen(f.sender), true); assert.equal(await seen(f.recipient), false);
+  assert.equal(await seen(f.outsider), 404);
+  assert.equal((await call(f.chat, "PATCH", { conversationId, typing: true })).status, 404);
+  f.asChat(f.recipient); await f.post("pronto", f.sender);
+  assert.equal(await seen(f.sender), false, "enviar encerra o aviso");
+});
+
+test("chat: última atividade é uma troca, quem esconde a própria não vê a dos outros", async t => {
+  const f = await fixture(t);
+  await f.post("oi");
+  const put = f.database.prepare("INSERT OR REPLACE INTO presencas_comunidade(usuario_id,comunidade_id,ultima_atividade,exibir_ultima_atividade) VALUES (?,1,datetime('now','-2 hours'),?)");
+  const last = async () => (await (await call(f.chat, "GET")).json()).conversations[0].last_seen;
+  put.run(f.recipient, 1); put.run(f.sender, 1); assert.ok(await last());
+  put.run(f.sender, 0); assert.equal(await last(), null);
+  put.run(f.sender, 1); put.run(f.recipient, 0); assert.equal(await last(), null);
 });

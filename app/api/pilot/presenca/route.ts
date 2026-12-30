@@ -84,6 +84,8 @@ async function listPresence(
     (item) => Number(item.usuario_id) === Number(currentUserId),
   );
 
+  // É uma troca: quem esconde a própria última atividade não vê a dos outros.
+  const currentShares = current ? Boolean(current.exibir_ultima_atividade) : true;
   return {
     people: result.results.map((item) => ({
       userId: Number(item.usuario_id),
@@ -94,7 +96,7 @@ async function listPresence(
       online: Boolean(item.online),
       lastSeen:
         item.online ||
-        Boolean(item.exibir_ultima_atividade) ||
+        (currentShares && Boolean(item.exibir_ultima_atividade)) ||
         Number(item.usuario_id) === Number(currentUserId)
           ? item.ultima_atividade
           : null,
@@ -110,9 +112,7 @@ async function listPresence(
       communicationGroup: item.communication_group,
     })),
     currentUserId,
-    currentUserSharesLastSeen: current
-      ? Boolean(current.exibir_ultima_atividade)
-      : true,
+    currentUserSharesLastSeen: currentShares,
   };
 }
 

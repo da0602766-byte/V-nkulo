@@ -10,10 +10,10 @@ const loaders: Record<string, () => Promise<unknown>> = {
   redes: () => import("../components/NetworkWorkspace"),
   estacionamento: () => import("../components/ParkingWorkspace"),
   pessoas: () => import("../vk/people/People"),
-  mensagens: () => import("../components/PrivateChatDock"),
+  mensagens: () => import("../vk/chat/Chat"),
   solicitacoes: () => import("../vk/requests/Requests"),
   ministerios: () => import("../vk/ministry/Ministries"),
-  celulas: () => import("../components/CellsWorkspace"),
+  celulas: () => import("../vk/cells/Cells"),
 };
 const pending = new Map<string, Promise<unknown>>();
 export function preloadWorkspace(view: string) {
