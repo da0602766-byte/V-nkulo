@@ -75,3 +75,42 @@ test('pedidos: "sem responsável" conta só o que está aberto e sem dono',async
   assert.equal((await f.call(FILA,{cookie:pastor.cookie,method:'PATCH',body:{action:'ASSUMIR_ITEM',itemId:item}})).status,200);
   const after=await metrics();assert.equal(after.unassigned,2);assert.equal(after.open,3);
 });
+
+test('pedidos: nota interna e resultado da equipe nunca chegam a quem pediu',async t=>{
+  const f=await community(t,{...HIERARCHY_MODELS.equilibrado.levels}),author=await f.account('MEMBRO'),pastor=f.official(await f.account('PASTOR'),'PASTOR'),second=f.official(await f.account('PASTOR'),'PASTOR'),stranger=await f.account('MEMBRO'),foreign=await f.account('PASTOR',{community:2});
+  const act=async(person,body)=>{const r=await f.call(FILA,{cookie:person.cookie,method:'PATCH',body});return r.status;};
+  const {data}=await f.post(author,{tipo:'VISITA',visibilidade:'PRIVADA'}),itemId=f.db.prepare('SELECT id FROM solicitacao_repositorio_itens WHERE solicitacao_id=?').get(data.id).id;
+  for(const person of [author,stranger])for(const body of [{action:'ASSUMIR_ITEM'},{action:'DEVOLVER_ITEM'},{action:'AJUSTAR_ITEM',prioridade:'URGENTE'},{action:'ADICIONAR_EVENTO',tipo:'NOTA_INTERNA',mensagem:'tentativa'}])assert.ok([403,404].includes(await act(person,{itemId,...body})),body.action);
+  assert.equal(await act(foreign,{action:'ASSUMIR_ITEM',itemId}),404,'outra comunidade');
+  assert.equal(await act(pastor,{action:'ASSUMIR_ITEM',itemId}),200);assert.equal(await act(second,{action:'ASSUMIR_ITEM',itemId}),409);
+  assert.equal(await act(second,{action:'DEVOLVER_ITEM',itemId}),409,'só quem assumiu devolve');assert.equal(await act(pastor,{action:'DEVOLVER_ITEM',itemId}),200);
+  assert.equal(await act(pastor,{action:'ASSUMIR_ITEM',itemId}),200);
+  assert.equal(await act(pastor,{action:'AJUSTAR_ITEM',itemId}),400);assert.equal(await act(pastor,{action:'AJUSTAR_ITEM',itemId,prioridade:'MAXIMA'}),400);assert.equal(await act(pastor,{action:'AJUSTAR_ITEM',itemId,prioridade:'URGENTE'}),200);
+  assert.equal(await act(pastor,{action:'ADICIONAR_EVENTO',itemId,tipo:'NOTA_INTERNA',mensagem:'Segredo da equipe.'}),200);
+  assert.equal(await act(pastor,{action:'ADICIONAR_EVENTO',itemId,tipo:'REGISTRO_VISITA',mensagem:'Resultado reservado.'}),200);
+  assert.equal(await act(pastor,{action:'ADICIONAR_EVENTO',itemId,tipo:'ATUALIZACAO_MEMBRO',mensagem:'Vamos aí na quinta.'}),200);
+  assert.equal(await act(pastor,{action:'DEVOLVER_ITEM',itemId}),409,'depois de andar, não volta sozinho');
+  const mine=JSON.stringify((await f.get(PEDIDOS,author)).data);assert.match(mine,/Vamos aí na quinta/);assert.doesNotMatch(mine,/Segredo da equipe|Resultado reservado/);
+  assert.match(JSON.stringify((await f.get(FILA,second)).data),/Segredo da equipe/);
+  assert.doesNotMatch(JSON.stringify((await f.get(PEDIDOS,stranger)).data)+JSON.stringify((await f.get(FILA,stranger)).data),/Vamos aí|Pedido reservado|Segredo/);
+  // Quem pede e também atende não lê as notas sobre o próprio pedido.
+  const own=(await f.post(pastor,{tipo:'VISITA',visibilidade:'PRIVADA'})).data.id,ownItem=f.db.prepare('SELECT id FROM solicitacao_repositorio_itens WHERE solicitacao_id=?').get(own).id;
+  assert.equal(await act(second,{action:'ADICIONAR_EVENTO',itemId:ownItem,tipo:'NOTA_INTERNA',mensagem:'Nota sobre o pastor.'}),200);
+  assert.doesNotMatch(JSON.stringify((await f.get(PEDIDOS,pastor)).data)+JSON.stringify((await f.get(FILA,pastor)).data),/Nota sobre o pastor/);
+});
+
+test('pedidos gerais: abrir, encerrar e excluir seguem o mesmo público',async t=>{
+  const f=await community(t,{...HIERARCHY_MODELS.equilibrado.levels}),author=await f.account('MEMBRO'),stranger=await f.account('MEMBRO'),admin=await f.account('ADMIN_COMUNIDADE'),pastor=f.official(await f.account('PASTOR'),'PASTOR');
+  const send=async(path,method,person,body)=>{const r=await f.call(path,{cookie:person.cookie,method,body});return r.status;};
+  const pastoral=(await f.post(author,{tipo:'ACONSELHAMENTO',visibilidade:'PASTORAL'})).data.id,open={action:'ASSUMIR_ITEM',solicitacaoId:pastoral};
+  for(const person of [author,stranger,admin])assert.equal(await send(FILA,'PATCH',person,open),404,'aconselhamento é de quem pastoreia');
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM solicitacao_repositorio_itens WHERE solicitacao_id=?').get(pastoral).n,0,'a tentativa não abre ficha');
+  assert.equal(await send(FILA,'PATCH',pastor,open),200);
+  for(const person of [stranger,admin]){assert.equal(await send(PEDIDOS+'/excluir','DELETE',person,{id:pastoral}),404);assert.ok(await send(PEDIDOS,'PATCH',person,{action:'CONFIRMAR_RESOLVIDO',id:pastoral})>=403);}
+  assert.ok(f.db.prepare('SELECT 1 x FROM solicitacoes_comunidade WHERE id=?').get(pastoral));
+  assert.equal(await send(PEDIDOS,'PATCH',author,{action:'CONFIRMAR_RESOLVIDO',id:pastoral}),200);
+  assert.equal(await send(PEDIDOS+'/excluir','DELETE',author,{id:pastoral}),200);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM solicitacoes_comunidade WHERE id=?').get(pastoral).n,0);
+  f.db.prepare("UPDATE usuarios SET telefone='(11) 98888-7777' WHERE id=?").run(pastor.id);
+  const list=(await f.get(FILA,author)).data;assert.ok(list.pastores.some(item=>item.id===pastor.id));assert.doesNotMatch(JSON.stringify(list.pastores),/98888/,'telefone só de quem liberou o WhatsApp');
+});
