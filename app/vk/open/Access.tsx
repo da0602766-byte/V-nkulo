@@ -107,6 +107,11 @@ export function AcceptInvite({ token, community, email, level, role }: { token: 
     <p className={k("lgm")} role="alert">{gate.message}</p><Submit state={gate.state}>Aceitar convite</Submit><Back /></form></Gate>;
 }
 
+/** Moldura para quando não há o que mostrar: endereço que não existe ou tela que falhou. */
+export function Stopped({ t, s, children }: { t: string; s: string; children: ReactNode }) {
+  return <Gate><Title t={t} s={s} />{children}</Gate>;
+}
+
 export function Denied() {
   return <Gate><Title t="Esta área não está aberta para você" s="Seu acesso não inclui este conteúdo. Se deveria incluir, fale com quem cuida da sua comunidade." />
     <button type="button" className={k("btn w")} onClick={() => navigateDocument("/painel")}><span className={k("lbl")}>Voltar para a comunidade</span></button><form action="/api/auth/logout" method="post" style={{ marginTop: 10 }}><button type="submit" className={k("btn s w")}><span className={k("lbl")}>Entrar com outra conta</span></button></form></Gate>;

@@ -616,6 +616,7 @@ html:has(.vk-chat2){scrollbar-gutter:auto!important}.vk-conv .vk-msgs>.vk-empty{
 .vk ::placeholder{color:#757575;opacity:1}.vk-gpg textarea{field-sizing:content;max-height:min(60vh,420px)}
 /* o rodapé antigo do celular reservava espaço embaixo de toda página */
 body:has(.vk-solo),body:has(.vk-lgw),body:has(.vk-asw){padding-bottom:0}
+body:has(.vk-lgw) .global-feedback-launcher{display:none}
 /* foto do próprio perfil, com a câmera na borda */
 .vk-av-ed{position:relative;display:inline-block;border-radius:50%;transition:.3s var(--spring)}.vk-av-ed:active{transform:scale(.95)}.vk-av-ed>span:last-child{position:absolute;right:-4px;bottom:8px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--act);color:#fff;border:3px solid var(--bg)}.vk-av-ed[aria-busy]{opacity:.6}
 /* formulário de acesso alto: não passa por baixo da marca */

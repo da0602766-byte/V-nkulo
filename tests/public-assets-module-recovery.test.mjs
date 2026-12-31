@@ -80,7 +80,7 @@ test('a screen that fails to load hands the failure over instead of waiting fore
 test('route-level error recovery provides the same safe action', () => {
   let resets = 0, reloads = 0;
   const { default: ErrorPage } = load('app/error.tsx', {
-    'react/jsx-runtime': { jsx, jsxs: jsx }, './components/StableLink': { default: 'a' }, './lib/module-load-error': moduleError,
+    'react/jsx-runtime': { jsx, jsxs: jsx }, './components/StableLink': { default: 'a' }, './lib/module-load-error': moduleError, './vk/k': { k: String }, './vk/open/Access': { Stopped: 'main' },
   }, { window: { location: { reload: () => reloads++ } } });
   const reset = () => resets++;
   const normal = findButton(ErrorPage({error: new Error('Falha'), reset}));

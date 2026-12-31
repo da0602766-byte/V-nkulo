@@ -1,31 +1,14 @@
 "use client";
 
-import Link from "./components/StableLink";
+import StableLink from "./components/StableLink";
 import { isModuleLoadError } from "./lib/module-load-error";
+import { k } from "./vk/k";
+import { Stopped } from "./vk/open/Access";
 
-export default function ErrorPage({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
-  const reloadRequired = isModuleLoadError(error);
-  return (
-    <main className="app-error-page" role="alert">
-      <section className="app-error-card">
-        <p className="pilot-kicker">NÃO FOI POSSÍVEL ABRIR ESTA TELA</p>
-        <h1>A navegação foi interrompida.</h1>
-        <p>
-          {reloadRequired ? "Não foi possível carregar os arquivos desta tela. Atualize a página para obter a versão atual. Alterações ainda não salvas podem ser perdidas." : "Seus dados salvos continuam preservados. Tente novamente ou volte para a visão geral."}
-        </p>
-        <div className="app-error-actions">
-          <button type="button" onClick={reloadRequired ? () => window.location.reload() : reset}>
-            {reloadRequired ? "Atualizar página" : "Tentar novamente"}
-          </button>
-          <Link href="/painel?view=inicio">Voltar à visão geral</Link>
-        </div>
-      </section>
-    </main>
-  );
+export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  const stale = isModuleLoadError(error);
+  return <div role="alert"><Stopped t={stale ? "O Vínkulo foi atualizado" : "Esta tela não abriu"}
+    s={stale ? "Atualize a página para continuar na versão nova. O que ainda não foi salvo pode se perder." : "O que você já salvou continua guardado. Tente de novo ou volte para o início."}>
+    <button type="button" className={k("btn w")} onClick={stale ? () => window.location.reload() : reset}>{stale ? "Atualizar página" : "Tentar novamente"}</button>
+    <StableLink className={k("btn s w")} href="/painel?view=inicio" style={{ marginTop: 10 }}><span className={k("lbl")}>Voltar ao início</span></StableLink></Stopped></div>;
 }

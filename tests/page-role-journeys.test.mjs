@@ -10,7 +10,7 @@ for(const role of ['member','official','admin'])test(`páginas por perfil: ${rol
     for(const view of views){
       const response=await f.as(role,'/painel?view='+view);
       assert.equal(response.status,200,`${role}: ${view}`);const html=await response.text();
-      assert.doesNotMatch(html,/A navegação foi interrompida|Internal Server Error/);
+      assert.doesNotMatch(html,/Esta tela não abriu|Internal Server Error/);
       if(denied[role].includes(view))assert.match(html,/Esta área não está liberada para você/,`${role}: ${view}`);
     }
     for(const url of ['/api/pilot/central','/api/pilot/agenda','/api/pilot/eventos','/api/pilot/ministerios','/api/pilot/celulas','/api/pilot/anotacoes','/api/pilot/notificacoes','/api/pilot/presenca','/api/pilot/chat','/api/conta/perfil','/api/storage/preferences','/api/pilot/comunidades']){
@@ -28,7 +28,7 @@ test('páginas públicas, entrada e links inválidos retornam resposta tratada n
   try{
     for(const role of ['member','official','admin'])for(const url of ['/','/comunidades','/comunidades/nao-existe','/login','/log1','/planos','/contato','/termos','/privacidade','/exclusao-de-dados','/acesso-negado','/sem-comunidade','/vincular-cpf','/ativar-admin','/primeiro-acesso','/redefinir-senha','/login/google-concluido','/proprietario','/proprietario/acesso','/convite/invalido','/cadastro-membro/invalido','/acesso/invalido','/contratacao/invalido','/escala/invalido','/compartilhar/publicacao/999999','/painel/modulos/nao-existe']){
       const response=await f.as(role,url);assert.ok(response.status<500,`${role}: ${url} ${response.status}`);
-      const html=await response.text();assert.doesNotMatch(html,/A navegação foi interrompida|Internal Server Error/,`${role}: ${url}`);
+      const html=await response.text();assert.doesNotMatch(html,/Esta tela não abriu|Internal Server Error/,`${role}: ${url}`);
     }
   }finally{f.db.close();}
 });

@@ -1,5 +1,10 @@
-import Link from "./components/StableLink";
+import StableLink from "./components/StableLink";
+import { k } from "./vk/k";
+import { Stopped } from "./vk/open/Access";
+
+export const metadata = { title: "Endereço não encontrado | Vínkulo" };
 
 export default function NotFound() {
-  return <main className="pilot-state-page"><span aria-hidden="true">404</span><p className="pilot-kicker">PÁGINA NÃO ENCONTRADA</p><h1>Este endereço não existe ou não está disponível.</h1><p>Links privados e módulos desativados não revelam informações internas.</p><Link href="/">Voltar ao início</Link></main>;
+  return <Stopped t="Este endereço não está disponível" s="O link pode ter vencido, já ter sido usado ou estar incompleto. Se alguém enviou para você, peça um novo.">
+    <StableLink className={k("btn w")} href="/"><span className={k("lbl")}>Voltar ao início</span></StableLink></Stopped>;
 }
