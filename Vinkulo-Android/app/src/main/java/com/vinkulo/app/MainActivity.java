@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     private static final int FILE_PICKER = 401;
     private static final int CAMERA_PERMISSION = 402;
     private static final int NOTIFICATION_PERMISSION = 403;
+    private static final int STORAGE_PERMISSION = 404;
     private static final String NOTIFICATION_CHANNEL = "vinkulo_alertas";
     private static final String EXTRA_NOTIFICATION_URL = "vinkulo_notification_url";
 
@@ -75,6 +76,7 @@ public class MainActivity extends Activity {
     private View legacyOfflineView;
     private ValueCallback<Uri[]> fileCallback;
     private JavaScriptReplyProxy pendingPushReply;
+    private DeviceFiles deviceFiles;
     private final ArrayDeque<PermissionRequest> pendingMediaRequests = new ArrayDeque<>();
     private boolean awaitingMediaPermissionResult;
     private boolean resolvingLocalBack;
@@ -130,7 +132,10 @@ public class MainActivity extends Activity {
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false);
+        deviceFiles = new DeviceFiles(this, () -> runOnUiThread(() ->
+                requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, STORAGE_PERMISSION)));
         installNativeBridge();
+        installFileBridge();
         if (BuildConfig.OFFLINE_AVAILABLE) {
             installOfflineBridge();
             installVisitorBridge();
@@ -305,6 +310,7 @@ public class MainActivity extends Activity {
         if (modules != null) modules.close();
         if (pending != null) pending.close();
         pendingPushReply = null;
+        if (deviceFiles != null) deviceFiles.close();
         if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
         while (!pendingMediaRequests.isEmpty()) pendingMediaRequests.poll().deny();
         if (webView != null) {
@@ -518,6 +524,20 @@ public class MainActivity extends Activity {
                 + "showNotification:function(title,body,tag,url){VinkuloNative.postMessage(JSON.stringify({action:'notification',title:title,body:body,tag:tag,url:url}));}"
                 + "});}";
         WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton(APP_URL));
+    }
+
+    /** Pages of the official site hand over generated files, such as a QR Code, in confirmed pieces. */
+    private void installFileBridge() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
+        WebViewCompat.addWebMessageListener(webView, "VinkuloFiles", Collections.singleton(APP_URL),
+                (view, message, origin, mainFrame, reply) -> {
+                    if (!mainFrame || !NativePolicy.trusted(origin.toString()) || OfflinePolicy.localPage(view.getUrl())
+                            || message.getType() != WebMessageCompat.TYPE_STRING) return;
+                    deviceFiles.message(message.getData(), json -> runOnUiThread(() -> {
+                        if (webView == null) return;
+                        try { reply.postMessage(json); } catch (IllegalStateException ignored) { /* The page has already left. */ }
+                    }));
+                });
     }
 
     private void hideLegacyOfflineEntry() {
@@ -834,7 +854,9 @@ public class MainActivity extends Activity {
             request.setTitle(filename);
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename);
+                // Photos belong in the gallery; everything else stays in Downloads.
+                boolean image = FileSavePolicy.image(FileSavePolicy.type(mimeType));
+                request.setDestinationInExternalPublicDir(image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS, filename);
             } else {
                 request.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, filename);
             }
@@ -996,6 +1018,8 @@ public class MainActivity extends Activity {
             JavaScriptReplyProxy reply = pendingPushReply;
             pendingPushReply = null;
             if (reply != null) replyPushToken(reply);
+        } else if (requestCode == STORAGE_PERMISSION) {
+            deviceFiles.permissionResult(granted);
         }
     }
 

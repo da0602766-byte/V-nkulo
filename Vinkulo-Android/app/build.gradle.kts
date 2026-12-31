@@ -13,8 +13,8 @@ android {
         applicationId = "com.vinkulo.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 30
-        versionName = "1.24.3"
+        versionCode = 31
+        versionName = "1.25.0"
         buildConfigField("boolean", "OFFLINE_AVAILABLE", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions {
