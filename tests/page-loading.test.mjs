@@ -21,12 +21,13 @@ function nodes(node) {
   if (Array.isArray(node)) return node.flatMap(nodes);
   return node && typeof node === 'object' ? [node, ...nodes(node.props?.children)] : [];
 }
-function panel(user = {id: 7, ativo: true, system_owner: false}, setup = null) {
+function panel(user = {id: 7, ativo: true, system_owner: false}, setup = null, copia = '') {
   const calls = [];
   const context = {comunidadeId: 3, permissions: ['feed.view']};
   const feed = [{id: 10, titulo: 'Mural autorizado'}];
   const run = page('app/painel/page.tsx', {
     'next/navigation': {redirect: path => {throw Error('redirect:' + path);}},
+    'next/headers': {cookies: async () => ({get: name => name === 'vk_copia' && copia ? {value: copia} : undefined})},
     '../../db': {getD1: () => ({})},
     '../lib/local-auth': {getSessionState: async () => ({user, reason: 'cookie_ausente'})},
     '../lib/tenant': {getActiveTenantContext: async () => ({context, memberships: []})},
@@ -57,6 +58,16 @@ test('início e endereço inválido preservam o mural autorizado na primeira ren
   for (const view of ['inicio', 'inexistente']) assert.equal((await f.run(view)).props.feed, f.feed);
   assert.equal(f.calls.length, 2);
   assert.deepEqual(f.calls[0], [3, 7, false, false]);
+});
+
+test('quem já tem a semana guardada não recebe o mural de novo; cópia de outra conta ou comunidade não vale', async () => {
+  const saved = panel(undefined, null, '7.3');
+  assert.equal((await saved.run('inicio')).props.feed.length, 0);
+  assert.equal(saved.calls.length, 0);
+  for (const copia of ['8.3', '7.4', '7', 'x']) {
+    const f = panel(undefined, null, copia);
+    assert.equal((await f.run('inicio')).props.feed, f.feed);
+  }
 });
 
 test('login, conta desativada e montagem da comunidade são resolvidos antes de consultar o mural', async () => {

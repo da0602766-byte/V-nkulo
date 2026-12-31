@@ -6,6 +6,7 @@ import { k } from "../k";
 import Sheet from "../Sheet";
 import { snd } from "../sound";
 import { Btn, Ic, Icn, Note, Opt, Slide, Tog } from "../ui";
+import { groupOf, useClosed } from "./Limits";
 import type { Audience } from "./model";
 import { ReaderList, useReaders } from "./Readers";
 import { TrackCard } from "./Track";
@@ -31,7 +32,8 @@ export default function Compose({ draft, setDraft, audience, hasPhone, onClose, 
   const [choosing, setChoosing] = useState(false);
   const [sent, setSent] = useState(0);
   const [sending, setSending] = useState(false);
-  const kind = draft.kind || "ORACAO", look = REQUEST_LOOK[kind], care = isCare(kind);
+  const closed = useClosed("abrir");
+  const kind = draft.kind || "ORACAO", stop = draft.kind ? closed[groupOf(draft.kind)] : undefined, look = REQUEST_LOOK[kind], care = isCare(kind);
   const set = (change: Partial<Draft>) => setDraft({ ...draft, ...change });
   const readers = useReaders(kind, draft.reach === "PASTORES", step === 4 && draft.reach !== "ESCOLHER" && !sent);
   const written = draft.title.trim().length > 2 && draft.text.trim().length > 9;
@@ -57,7 +59,8 @@ export default function Compose({ draft, setDraft, audience, hasPhone, onClose, 
   if (choosing) return <Choose draft={draft} set={set} audience={audience} onClose={() => onClose(false)} onBack={() => setChoosing(false)} />;
 
   return <Sheet full t={TITLES[step - 1]} step={step} steps={4} busy={sending} onClose={() => onClose(false)} onBack={step > 1 ? () => setStep(step - 1) : undefined}
-    foot={step < 4 ? <Btn disabled={step === 1 ? !draft.kind : step === 2 ? !written : needsPhone} onClick={() => setStep(step + 1)}>Continuar</Btn> : <Slide disabled={nobody} onDone={send}>Deslize para enviar</Slide>}>
+    foot={step < 4 ? <Btn disabled={Boolean(stop) || (step === 1 ? !draft.kind : step === 2 ? !written : needsPhone)} onClick={() => setStep(step + 1)}>Continuar</Btn> : <Slide disabled={nobody || Boolean(stop)} onDone={send}>Deslize para enviar</Slide>}>
+    {stop && <div role="status" style={{ marginBottom: 14 }}><Note i="clock" c="warn">{stop.error} O que você escreveu continua aqui.</Note></div>}
     {step === 1 && <div className={k("stack")} role="radiogroup" aria-label="Do que você precisa?">{REQUEST_KINDS.map((id) => <Opt key={id} on={draft.kind === id} go={() => set({ kind: id, reach: defaultReach(id), audience: [] })}>
       <Icn n={REQUEST_LOOK[id].icon} c={draft.kind === id ? "v" : ""} /><span className={k("g")}><b className={k("b")}>{REQUEST_LOOK[id].label}</b><span className={k("mute sm")} style={{ display: "block" }}>{REQUEST_LOOK[id].hint}</span></span></Opt>)}</div>}
     {step === 2 && <div className={k("stack")}>

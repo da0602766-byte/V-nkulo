@@ -7,6 +7,7 @@ import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage"
 import { getSubscription } from "../../../lib/commerce";
 import { threadReadersSql } from "../../../lib/day-thread-audience";
 import { scheduleWebPushDelivery } from "../../../lib/push-delivery-queue";
+import { overLimit } from "../../../lib/send-limits";
 
 // O Fio do dia é uma leitura de várias fontes que já existem, ordenada pela
 // hora em que cada coisa aconteceu. Só os registros manuais nascem aqui — o
@@ -450,6 +451,8 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
+  const blocked = await overLimit(db, "fio", userId);
+  if (blocked) return blocked;
   const avisar = corpo.avisar === true;
   // Avisar mexe com o celular dos outros: poucas vezes seguidas, e o registro
   // só é gravado depois de saber que o aviso cabe.

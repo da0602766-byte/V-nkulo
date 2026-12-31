@@ -8,6 +8,7 @@ import {
   makeStorageReference,
   uploadDriveFile,
 } from "../../lib/google-integration";
+import { overLimit } from "../../lib/send-limits";
 
 const FEEDBACK_TYPES = new Set(["PROBLEMA", "SUGESTAO", "MELHORIA", "DENUNCIA"]);
 const FEEDBACK_CATEGORIES = new Set([
@@ -60,6 +61,8 @@ export async function POST(request: Request) {
   if (tipo === "DENUNCIA" && entidadeTipo !== "PUBLICACAO") {
     return Response.json({ error: "A denúncia precisa estar vinculada a uma publicação." }, { status: 400 });
   }
+  const blocked = await overLimit(getD1(), "feedback", user.id);
+  if (blocked) return blocked;
 
   const hasImage = image instanceof File && image.size > 0;
   if (hasImage && (!IMAGE_TYPES.has(image.type) || image.size > MAX_IMAGE_BYTES)) {

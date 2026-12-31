@@ -1,5 +1,6 @@
 import { getD1 } from "../../db";
 import { contentHash, safeFileName } from "./file-copy";
+import { googleDriveWriteError } from "./google-drive-errors";
 
 const API = "https://www.googleapis.com/drive/v3/files";
 type Copy = { drive_id: string; content_hash: string; status: string; name: string; mime_type: string; size: number };
@@ -53,9 +54,12 @@ export async function copyFileToDrive(userId: number, account: string, token: st
       body: JSON.stringify({ id: record.drive_id, name: record.name, appProperties: { vinkuloManaged: "true", vinkuloCopyHash: hash } }),
     });
     if (start.status !== 409) {
+      // Drive cheio, autorização vencida ou recusa: a pessoa recebe o motivo certo.
+      if (!start.ok) throw await googleDriveWriteError(start);
       const uploadUrl = start.headers.get("location");
-      if (!start.ok || !uploadUrl || new URL(uploadUrl).origin !== "https://www.googleapis.com") throw new Error("O Drive não iniciou o envio. Tente novamente.");
+      if (!uploadUrl || new URL(uploadUrl).origin !== "https://www.googleapis.com") throw new Error("O Drive não iniciou o envio. Tente novamente.");
       const sent = await fetch(uploadUrl, { method: "PUT", headers: { ...auth, "Content-Type": record.mime_type }, body: file });
+      if (sent.status === 403) throw await googleDriveWriteError(sent);
       if (!sent.ok && sent.status !== 409) throw new Error("O envio foi interrompido. Tente novamente; a cópia não será duplicada.");
     }
     await verifyCopy(token, record.drive_id, hash);

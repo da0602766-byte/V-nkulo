@@ -4,6 +4,7 @@ import {
   getSessionUser,
   isSystemOwnerAccount,
 } from "../../../../lib/local-auth";
+import { overLimit } from "../../../../lib/send-limits";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -124,6 +125,8 @@ export async function POST(request: Request, context: Context) {
       { status: 409 },
     );
   }
+  const blocked = await overLimit(db, "comentario", user.id);
+  if (blocked) return blocked;
 
   const result = await db
     .prepare(

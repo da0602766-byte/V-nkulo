@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { saveMade, savedText } from "../../lib/device-files";
 import { authorizeGoogle } from "../../lib/google-authorization-client";
 import { navigateDocument } from "../../lib/document-navigation";
 import { MAX_VISITOR_ARCHIVE_BYTES, validateVisitorArchive, type VisitorArchive } from "../../lib/visitor-drive-format";
@@ -48,9 +49,7 @@ export default function Storage({ onBack, onShare, onState }: { onBack: () => vo
   const download = async () => {
     const response = await fetch("/api/pilot/visitantes/backup", { cache: "no-store" });
     if (!response.ok) throw new Error((await response.json().catch(() => null) as { error?: string } | null)?.error || "O backup não foi baixado.");
-    const url = URL.createObjectURL(await response.blob()), link = document.createElement("a");
-    link.href = url; link.download = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "")?.[1] || "vinkulo-visitantes.json"; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-    say({ i: "dl", t: "Backup baixado", s: "Confira na pasta de downloads" });
+    say({ i: "dl", ...savedText(await saveMade([await response.blob()], /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") || "")?.[1] || "vinkulo-visitantes.json", "application/json")) });
   };
   const choose = async (file?: File) => {
     if (!file) return;

@@ -1,5 +1,6 @@
 import { getD1 } from "../../../../db";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { overLimit } from "../../../lib/send-limits";
 
 /**
  * Ferramentas de Relacionamento
@@ -651,6 +652,8 @@ export async function POST(request: Request) {
 
   // ============================================
   // POST: CONTACT LOGGING
+  const blocked = await overLimit(db, "cadastro", access.user.id);
+  if (blocked) return blocked;
   // ============================================
   if (tipo === "CONTATO") {
     const visitanteId = Number(corpo.visitanteId || 0);

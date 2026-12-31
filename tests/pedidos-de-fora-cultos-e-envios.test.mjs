@@ -62,8 +62,8 @@ test("pedido de fora respeita o limite por aparelho", async () => {
   const f = await roleFixture();
   try {
     const status = [];
-    for (let i = 0; i < 8; i += 1) status.push((await f.worker.fetch(new Request(`https://audit.invalid/api/public/pedidos/1-${"b".repeat(32)}`, { method: "POST", headers: { origin: "https://audit.invalid", "content-type": "application/json", "cf-connecting-ip": "192.0.2.250" }, body: JSON.stringify(prayer) }), f.env, f.context)).status);
-    assert.deepEqual(status, [404, 404, 404, 404, 404, 404, 429, 429]);
+    for (let i = 0; i < 32; i += 1) status.push((await f.worker.fetch(new Request(`https://audit.invalid/api/public/pedidos/1-${"b".repeat(32)}`, { method: "POST", headers: { origin: "https://audit.invalid", "content-type": "application/json", "cf-connecting-ip": "192.0.2.250" }, body: JSON.stringify(prayer) }), f.env, f.context)).status);
+    assert.deepEqual(status, [...Array(30).fill(404), 429, 429], "a rede inteira tem freio; quem pede tem o seu próprio limite");
   } finally { f.db.close(); }
 });
 

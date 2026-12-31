@@ -1,6 +1,14 @@
 "use client";
 import { readLocalMedia } from "./local-media";
 import { MAX_COPY_BYTES, safeFileName } from "./file-copy";
+import { nativeFilesReady, saveNatively } from "./native-files";
+
+export type SavedHow = "galeria" | "downloads" | "shared" | "started";
+/** O que dizer depois de salvar: cada caminho deixa o arquivo em um lugar diferente. */
+export const savedText = (how: SavedHow): { t: string; s: string } => ({
+  galeria: { t: "Salvo na galeria", s: "Está no álbum Vínkulo do seu celular" }, downloads: { t: "Arquivo salvo", s: "Está em Downloads, na pasta Vínkulo" },
+  shared: { t: "Arquivo enviado", s: "Para a opção que você escolheu" }, started: { t: "Download iniciado", s: "Confira a pasta Downloads" },
+})[how];
 
 export async function prepareDeviceFile(source: string, name = "arquivo") {
   const url = new URL(source, window.location.origin);
@@ -22,29 +30,38 @@ export async function prepareDeviceFile(source: string, name = "arquivo") {
   return new File([blob], safeFileName(serverName || name, blob.type), { type: blob.type || "application/octet-stream" });
 }
 
-/** Call from a fresh click: mobile share sheets require a live user gesture. */
-export async function savePreparedFile(file: File, source?: string) {
+/** Só o navegador do celular precisa de um segundo toque: é ele que abre a janela de compartilhar. */
+export const needsFreshTap = () => !window.VinkuloAndroid && !nativeFilesReady() && Boolean(navigator.share) && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+/**
+ * Guarda no aparelho um arquivo já pronto. Chame a partir de um toque: a janela
+ * de compartilhar do celular exige um gesto recente. `personal` marca o que não
+ * pode passar pelo servidor, nem por um instante.
+ */
+export async function savePreparedFile(file: File, source?: string, personal = false): Promise<SavedHow> {
+  if (nativeFilesReady()) return saveNatively(file);
+  const from = source ? new URL(source, location.origin) : null, served = from?.origin === location.origin && from.pathname.startsWith("/api/") ? from : null;
+  // App Android antigo: só baixa de um endereço do Vínkulo e recusa o que foi montado na tela.
+  if (window.VinkuloAndroid) {
+    if (!served && personal) throw new Error("Atualize o aplicativo Vínkulo para baixar este arquivo. Ele só existe neste aparelho e não passa pelo servidor.");
+    const target = served || new URL(await handOff(file), location.origin);
+    target.searchParams.set("download", "1");
+    window.location.assign(target.href);
+    return "started";
+  }
   const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   if (mobile && navigator.share && navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title: file.name });
-    return "shared";
-  }
-  if (window.VinkuloAndroid && source) {
-    const url = new URL(source, location.origin);
-    if (url.origin === location.origin && url.pathname.startsWith("/api/")) {
-      url.searchParams.set("download", "1");
-      window.location.assign(url.href);
-      return "started";
-    }
+    try { await navigator.share({ files: [file], title: file.name }); return "shared"; }
+    // O toque ficou velho enquanto o arquivo era preparado: baixa direto.
+    catch (error) { if ((error as Error).name !== "NotAllowedError") throw error; }
   }
   const objectUrl = URL.createObjectURL(file);
   const anchor = document.createElement("a");
   // Prefer an attachment response for system files. Embedded browsers can
   // refuse blob downloads even when the regular browser handles them.
-  const downloadUrl = source ? new URL(source, location.origin) : null;
-  if (downloadUrl?.origin === location.origin && /^\/api\/(pilot\/uploads\/|storage\/media\/|storage\/copies|pilot\/(escalas|diaconia)\/\d+\/pdf)/.test(downloadUrl.pathname)) {
-    downloadUrl.searchParams.set("download", "1");
-    anchor.href = downloadUrl.href;
+  if (served && /^\/api\/(pilot\/uploads\/|storage\/media\/|storage\/copies|pilot\/(escalas|diaconia)\/\d+\/pdf)/.test(served.pathname)) {
+    served.searchParams.set("download", "1");
+    anchor.href = served.href;
   } else anchor.href = objectUrl;
   anchor.download = file.name;
   anchor.rel = "noopener";
@@ -54,6 +71,19 @@ export async function savePreparedFile(file: File, source?: string) {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   return "started";
 }
+
+/** Entrega o arquivo ao servidor só para o app antigo baixar em seguida. */
+async function handOff(file: File) {
+  const response = await fetch("/api/storage/entrega", { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream", "X-Vinkulo-Name": encodeURIComponent(file.name) }, body: file });
+  const data = await response.json().catch(() => null) as { url?: string; error?: string } | null;
+  if (!response.ok || !data?.url) throw new Error(data?.error || "Não foi possível preparar o arquivo. Tente novamente.");
+  return data.url;
+}
+
+/** Texto ou imagem montados na tela, prontos para salvar com o nome certo. */
+export const saveMade = (parts: BlobPart[], name: string, type: string, personal = false) => savePreparedFile(new File(parts, name, { type }), undefined, personal);
+/** Baixa de um endereço do Vínkulo e guarda no lugar certo do aparelho. */
+export async function saveFrom(source: string, name: string) { return savePreparedFile(await prepareDeviceFile(source, name), source); }
 
 export async function syncFileToDrive(file: File, notify = true) {
   const form = new FormData();

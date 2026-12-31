@@ -7,6 +7,7 @@ import { notifyUser } from "../../../../lib/pilot-notifications";
 import { PRAYERS, VISITS } from "../../../../lib/prayer-suggestions";
 import { resolveRepositoryRecipients } from "../../../../lib/request-recipients";
 import { routeRequestToRepository } from "../../../../lib/request-repositories";
+import { outsideRequestLimit } from "../../../../lib/request-limits";
 
 const headers = { "Cache-Control": "no-store" };
 const refuse = (error: string, status = 400) => Response.json({ error }, { status, headers });
@@ -17,7 +18,8 @@ const PERIODS: Record<string, [string, string]> = { MANHA: ["Manhã", "09:00"], 
 /** Oração ou visita pedida por quem não tem conta, pelo link que a comunidade compartilhou. */
 export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params, network = request.headers.get("cf-connecting-ip") || "local";
-  if (!await rateLimit(request, "pedido-fora", network, 6)) return refuse("Você já enviou alguns pedidos. Aguarde 15 minutos para enviar outro.", 429);
+  // Freio para robôs; o limite de cada pessoa é contado depois de conferir o pedido.
+  if (!await rateLimit(request, "pedido-fora", network, 30)) return refuse("Muitos pedidos saíram desta rede. Aguarde 15 minutos para enviar outro.", 429);
   const db = getD1(), open = await openOutsideLink(db, token);
   if (!open) return refuse("Este link não recebe mais pedidos. Peça um novo à comunidade.", 404);
   if (!await rateLimit(request, "pedido-fora-link", String(open.community.id), 80)) return refuse("Muitos pedidos chegaram agora. Tente de novo em alguns minutos.", 429);
@@ -53,6 +55,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   }
   const theme = (visit ? VISITS : PRAYERS).find((item) => item.id === body.tema);
   const title = `${visit ? "Visita" : "Oração"}${theme ? `: ${theme.t}` : " (pedido de fora)"}`, pastoral = body.pastores === true;
+  const blocked = await outsideRequestLimit(db, open.community.id, kind, network, phone || "");
+  if (blocked) return blocked;
   const author = await externalAccount(db);
   if (!author) return refuse("Não foi possível enviar agora. Tente novamente.", 503);
   const community = open.community.id;

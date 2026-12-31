@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import PilotDashboard from "../components/PilotDashboard";
 import Welcome from "../vk/account/Welcome";
@@ -66,7 +67,8 @@ export default async function PilotPanelPage({
     await Promise.all([
       // Other workspaces do not render the feed. CommunityHome fetches it on
       // mount when the user later navigates back to the overview.
-      initialView === "inicio"
+      // Quem já tem a semana guardada neste navegador recebe só o que mudou.
+      initialView === "inicio" && (await cookies()).get("vk_copia")?.value !== `${session.user.id}.${tenant.context.comunidadeId}`
         ? getPilotFeed(tenant.context.comunidadeId, session.user.id, tenant.context.permissions.includes("feed.moderate"), session.user.system_owner === true)
         : Promise.resolve([]),
       getPilotFeatureState(tenant.context.comunidadeId),

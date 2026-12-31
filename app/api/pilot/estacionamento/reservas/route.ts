@@ -5,6 +5,7 @@ import { maskDocument, normalizeBrazilianPhone, onlyDigits, validateCpfCnpj } fr
 import { notifyUser } from "../../../../lib/pilot-notifications";
 import { requireTenantPermission } from "../../../../lib/tenant";
 import { recordTenantAudit } from "../../../../lib/tenant-audit";
+import { overLimit } from "../../../../lib/send-limits";
 
 function normalizeReservationCode(value: unknown) {
   const match = String(value || "").trim().toUpperCase().match(/VK-[A-F0-9]{8,32}/);
@@ -73,6 +74,8 @@ export async function POST(request: Request) {
   if (!vagaId || nome.length < 5 || (!validEmail && !validDocument && !linkedCpf) || !phone || vehiclePlate.length < 6 || !["CARRO", "MOTO", "VAN", "OUTRO"].includes(vehicleType) || vehicleModel.length < 2 || !vehicleColor || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
     return Response.json({ error: "Revise os dados do usuário, veículo, contato e período da reserva." }, { status: 400 });
   }
+  const blocked = await overLimit(db, "inscricao", access.user.id);
+  if (blocked) return blocked;
   let eventTitle = "";
   if (eventId) {
     const linkedEvent = await db.prepare(

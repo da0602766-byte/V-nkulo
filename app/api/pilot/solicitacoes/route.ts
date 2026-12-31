@@ -10,7 +10,8 @@ import { GENERAL_REPOSITORY, ensureGeneralRequestItem, eventsFor, loadItemEvents
 import { resolveRepositoryRecipients } from "../../../lib/request-recipients";
 import { cleanupExternalContacts, EXTERNAL_JOIN, REQUESTER_NAME, REQUESTER_OUTSIDE, REQUESTER_PHONE } from "../../../lib/external-requests";
 import { loadRequestReaders } from "../../../lib/request-readers";
-import { rateLimit } from "../../../lib/access-security";
+
+import { memberRequestLimit } from "../../../lib/request-limits";
 
 const TYPES = new Set([
   "ORACAO",
@@ -467,10 +468,6 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  // Cada pedido avisa a equipe inteira: sem teto, uma conta encheria os celulares.
-  if (!(await rateLimit(request, "pedido", String(access.user.id), 15))) {
-    return Response.json({ error: "Você enviou muitos pedidos em pouco tempo. Aguarde alguns minutos." }, { status: 429 });
-  }
   const db = getD1();
   const canBroadcast = canManageRequests(access.context);
   const resolved = hasExplicitAudience
@@ -493,6 +490,9 @@ export async function POST(request: Request) {
   if (resolved.userIds.size < 1) {
     return Response.json({ error: "Selecione pelo menos um destinatário autorizado." }, { status: 400 });
   }
+  // Cada pedido avisa a equipe inteira: sem teto, uma conta encheria os celulares.
+  const blocked = await memberRequestLimit(db, access.context.comunidadeId, tipo, access.user.id);
+  if (blocked) return blocked;
   const result = await db
     .prepare(
       `INSERT INTO solicitacoes_comunidade

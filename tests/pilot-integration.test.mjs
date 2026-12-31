@@ -5479,6 +5479,8 @@ test("solicitações paginam por cursor respeitando o agrupamento por status", a
 // id, então o cursor precisa atravessar os quatro grupos sem pular nada.
 test("itens de oração e visita da Central paginam por cursor sem perder a fila", async () => {
   const { database, d1 } = await createPilotD1();
+  // A comunidade deste teste aceita mais pedidos por hora do que o padrão.
+  database.prepare("INSERT INTO configuracoes(chave, valor, atualizado_por) VALUES ('limites_pedidos:1', ?, 'teste')").run(JSON.stringify({ grupos: { ORACAO: { hora: 20, dia: 50 }, VISITA: { hora: 20, dia: 50 }, OUTROS: { hora: 20, dia: 50 } } }));
   await createPilotUser(database, {
     nome: "Pastor Central Cursor",
     email: "pastor.central.cursor@example.test",
@@ -5635,6 +5637,8 @@ test("itens de oração e visita da Central paginam por cursor sem perder a fila
 // quando a página carregada é bem menor que o total.
 test("cartões do painel contam a fila inteira, não só o lote carregado", async () => {
   const { database, d1 } = await createPilotD1();
+  // A comunidade deste teste aceita mais pedidos por hora do que o padrão.
+  database.prepare("INSERT INTO configuracoes(chave, valor, atualizado_por) VALUES ('limites_pedidos:1', ?, 'teste')").run(JSON.stringify({ grupos: { ORACAO: { hora: 20, dia: 50 }, VISITA: { hora: 20, dia: 50 }, OUTROS: { hora: 20, dia: 50 } } }));
   const pastorId = await createPilotUser(database, {
     nome: "Pastor Métricas Central",
     email: "pastor.metricas.central@example.test",

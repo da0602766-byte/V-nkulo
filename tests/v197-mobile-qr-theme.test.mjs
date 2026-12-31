@@ -37,7 +37,7 @@ test("PDF preserva personalização e usa download compatível com aplicativo", 
   // download de PDF vivo hoje sai da escala ministerial.
   const bridge = await read("app/lib/androidNativeBridge.ts");
   assert.match(bridge, /downloadFile\?: \(url: string, filename: string\)/);
-  assert.match(bridge, /navigator\.canShare\?\.\(\{ files: \[file\] \}\)/);
+  assert.match(await read("app/lib/device-files.ts"), /navigator\.canShare\?\.\(\{ files: \[file\] \}\)/);
 });
 
 test("central de notificações permite ativar avisos do aparelho", async () => {

@@ -4,6 +4,7 @@ import { requireTenantPermission } from "../../../lib/tenant";
 import { rateLimit } from "../../../lib/access-security";
 import { scheduleWebPushDelivery } from "../../../lib/push-delivery-queue";
 import { clearTyping, isTyping, markTyping } from "../../../lib/chat-typing";
+import { overLimit } from "../../../lib/send-limits";
 
 // Folga para uma conversa intensa, mas insuficiente para inundar alguém com
 // mensagens e avisos: 240 envios por pessoa a cada 15 minutos.
@@ -242,6 +243,8 @@ export async function POST(request: Request) {
   }
   if (!conversation) return Response.json({ error: "Não foi possível abrir a conversa." }, { status: 500 });
   if (!message) return Response.json({ ok: true, conversationId: conversation.id });
+  const blocked = await overLimit(db, "mensagem", access.user.id);
+  if (blocked) return blocked;
 
   const sender = await senderMetadata(access.user.id, access.context.comunidadeId);
   // D1 batch is an atomic transaction: the latest message below is the one

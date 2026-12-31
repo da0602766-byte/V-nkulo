@@ -3,6 +3,7 @@ import { parseParkingOccurrence } from "../../../../lib/parking-validation";
 import { recordTenantAudit } from "../../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../../lib/tenant";
 import { createSystemNotification } from "../../../../lib/system-notifications";
+import { overLimit } from "../../../../lib/send-limits";
 
 export async function POST(request: Request) {
   const access = await requireTenantPermission("parking.edit");
@@ -15,6 +16,8 @@ export async function POST(request: Request) {
   }
   const db = getD1();
   if (parsed.movimentacaoId) {
+  const blocked = await overLimit(db, "evento", access.user.id);
+  if (blocked) return blocked;
     const movement = await db
       .prepare(
         `SELECT id FROM estacionamento_movimentacoes

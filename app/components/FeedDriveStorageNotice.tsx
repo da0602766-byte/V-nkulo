@@ -48,14 +48,15 @@ export default function FeedDriveStorageNotice({currentUserId,communityId}:{curr
     return()=>{active.current=false;request.current?.abort();request.current=null;lastCheck.current=0;window.clearTimeout(initial);window.clearInterval(interval);window.removeEventListener('focus',onFocus);document.removeEventListener('visibilitychange',onFocus);};
   },[refresh]);
   useEffect(()=>{if(!feedback)return;const timer=window.setTimeout(()=>setFeedback(''),8000);return()=>window.clearTimeout(timer);},[feedback]);
-  const visible=checks.filter(c=>memory[c.id]?.full);
+  const visible=checks.filter(c=>memory[c.id]?.full),almost=checks.find(c=>c.own&&c.status==='AVAILABLE'&&Number(c.almost)>=90)?.almost;
   function collapse(id:string,collapsed:boolean) {
     setMemory(previous=>({...previous,[id]:{full:true,collapsed}}));
     requestAnimationFrame(()=>{group.current?.querySelector<HTMLButtonElement>(`[data-drive-notice="${id}"] [data-focus="${collapsed?'reopen':'close'}"]`)?.focus();});
   }
-  if(!visible.length&&!feedback)return null;
+  if(!visible.length&&!feedback&&!almost)return null;
   return <div className="feed-drive-notices" ref={group} aria-live="polite">
     {feedback&&<p className="fd-verified" role="status">{feedback}</p>}
+    {almost&&<section className="feed-drive-notice" data-collapsed aria-label="Drive quase cheio"><div className="fd-compact"><FeedIcon name="cloud"/><p>{`Seu Google Drive está com ${almost}% ocupado. Libere espaço antes que as cópias parem.`}</p><a className="fd-action fd-quiet" href="/painel?view=conta&espaco=1">Liberar</a></div></section>}
     {visible.map(check=>{
       const collapsed=memory[check.id]?.collapsed,heading=`fd-heading-${communityId}-${check.id}`,content=`fd-content-${communityId}-${check.id}`;
       return <section className="feed-drive-notice" key={check.id} data-drive-notice={check.id} data-collapsed={collapsed} aria-labelledby={heading}>
@@ -64,7 +65,7 @@ export default function FeedDriveStorageNotice({currentUserId,communityId}:{curr
             <FullCloud/>
             <div className="fd-warning-head"><span className="fd-storage-label">UM CUIDADO COM SEUS DADOS</span><h2 id={heading}>{check.own?'Seu Google Drive está cheio':'O Drive compartilhado com você está cheio'}</h2><p className="fd-warning-copy">{check.own?'Novos cadastros e alterações podem não ser salvos. Libere espaço para continuar.':'Novos cadastros e alterações nessa lista podem não ser salvos. O responsável pelo Drive precisa liberar espaço.'}</p><p className="fd-note"><FeedIcon name="shield"/>Seus dados já salvos continuam preservados.</p></div>
             <button type="button" className="fd-close" data-focus="close" onClick={()=>collapse(check.id,true)} aria-label="Fechar detalhes do aviso de armazenamento"><FeedIcon name="close"/></button>
-            <div className="fd-actions">{check.own?<a className="fd-action fd-primary" href="https://one.google.com/storage" target="_blank" rel="noopener noreferrer">Como liberar espaço</a>:<button type="button" className="fd-action fd-primary" aria-expanded={helpOpen} aria-controls={`${content}-help`} onClick={()=>setHelpOpen(value=>!value)}>O que posso fazer?</button>}<button type="button" className="fd-action fd-quiet" disabled={checking} onClick={()=>void refresh(true)}>{checking?'Verificando…':'Verificar novamente'}</button></div>
+            <div className="fd-actions">{check.own?<><a className="fd-action fd-primary" href="/painel?view=conta&espaco=1">Liberar espaço</a><a className="fd-action fd-quiet" href="https://one.google.com/storage" target="_blank" rel="noopener noreferrer">Ver no Google</a></>:<button type="button" className="fd-action fd-primary" aria-expanded={helpOpen} aria-controls={`${content}-help`} onClick={()=>setHelpOpen(value=>!value)}>O que posso fazer?</button>}<button type="button" className="fd-action fd-quiet" disabled={checking} onClick={()=>void refresh(true)}>{checking?'Verificando…':'Verificar novamente'}</button></div>
             {!check.own&&<p className="fd-shared-guide" id={`${content}-help`} hidden={!helpOpen}>Avise a pessoa que compartilhou a lista para liberar espaço na conta Google.</p>}
             {(failed||check.status==='UNKNOWN')&&<p className="fd-check-status" role="status">Não foi possível verificar agora. O último aviso permanece até a confirmação de espaço disponível.</p>}
           </div>

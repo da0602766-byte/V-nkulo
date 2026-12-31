@@ -7,6 +7,7 @@ import { hasCalendarConflict } from "../../../lib/calendar-conflict";
 import { announceToCommunity, whenText } from "../../../lib/calendar-notices";
 import { calendarNormalize } from "../../../lib/calendar-management";
 import { hasGlobalScheduleManagement } from "../../../lib/ministry-access";
+import { overLimit } from "../../../lib/send-limits";
 
 // A agenda é uma leitura só: várias fontes que já existem no banco viram
 // camadas de um mesmo calendário. Só os compromissos pessoais nascem aqui.
@@ -272,6 +273,8 @@ export async function POST(request: Request) {
   const db = getD1();
   const publico = corpo.visibilidade === "PUBLICO";
   if (corpo.aceitarConflito !== true && await hasCalendarConflict(db,comunidadeId,userId,iniciaEm,terminaEmBruto||null,'PESSOAL')) return Response.json({error:"Você já tem um compromisso nesse horário. Confirme a sobreposição para continuar.",conflito:true},{status:409});
+  const blocked = await overLimit(db, "evento", userId);
+  if (blocked) return blocked;
   const canApprove = access.context.permissions.includes("events.manage") || access.user.system_owner === true;
   const approvalStatus = publico && !canApprove ? "PENDENTE" : "APROVADA";
   const criado = await db

@@ -8,10 +8,11 @@ import { buzz } from "../nav";
 import { say, sayError } from "../say";
 import Sheet from "../Sheet";
 import { Btn, Empty, Hold, Ic, Note, Opt, Seg, Tag, Tog } from "../ui";
+import { PausePersonSheet } from "./Limits";
 import { CONTACT_NAMES, EVENT_NAMES, canCare, finishStatus, localValue, statusName, statusesOf, told, type Assignee, type Row } from "./model";
 import type { RequestStore } from "./store";
 
-type View = "" | "who" | "date" | "visit" | "status" | "story" | "delete";
+type View = "" | "pause" | "who" | "date" | "visit" | "status" | "story" | "delete";
 const person = (item: Assignee) => face({ id: item.id, nome: item.nome, foto: item.foto, papel: item.papel, titulo: item.funcao === item.papel ? "" : item.funcao });
 
 export async function take(store: RequestStore, row: Row) {
@@ -63,6 +64,7 @@ export default function CareSheet({ row, store, onClose }: { row: Row; store: Re
     <h3 style={{ margin: "22px 0 10px" }}>Histórico</h3>
     {row.events.length ? row.events.map((event) => { const [name, icon] = EVENT_NAMES[event.tipo] || ["Atualização", "eye"]; return <div key={event.id} className={k("ev", event.tipo === "ATUALIZACAO_MEMBRO" ? "pub" : event.visivel_membro ? "" : "int")}><div className={k("row sm b")} style={{ gap: 7, marginBottom: 3 }}><Ic n={icon} s={15} />{name}<span className={k("mute")} style={{ fontWeight: 400 }}>{firstName(event.autor_nome)}, {requestAgo(event.criado_em)}</span></div><span style={{ overflowWrap: "anywhere" }}>{event.mensagem}</span></div>; }) : <p className={k("mute")}>Nenhum registro ainda.</p>}
     {row.final && row.owner && <button type="button" className={k("link")} style={{ marginTop: 8 }} onClick={() => setView("who")}><Ic n="swap" s={18} />Transferir</button>}
+    {store.central.canManageRepositories && !row.outside && row.person.id && row.person.id !== store.central.currentActor.id ? <button type="button" className={k("link")} style={{ marginTop: 14, display: "flex" }} onClick={() => setView("pause")}><Ic n="clock" s={18} />Pausar pedidos desta pessoa</button> : null}
     <button type="button" className={k("link")} style={{ color: "var(--bad)", marginTop: 14 }} onClick={() => setView("delete")}><Ic n="trash" s={18} />Excluir pedido</button>
   </Sheet>
     {view === "who" && <WhoSheet row={row} people={people} store={store} onClose={close} />}
@@ -70,6 +72,7 @@ export default function CareSheet({ row, store, onClose }: { row: Row; store: Re
     {view === "visit" && <DateSheet title="Quando é a visita?" value={row.visit} days onClose={close} save={async (value) => { await update({ visitaAgendadaEm: value, status: ["ABERTO", "AGUARDANDO_CONTATO", "EM_PROCESSO"].includes(row.status) ? "VISITA_AGENDADA" : row.status }); say({ i: "cal", t: "Visita marcada", s: told(row) }); }} />}
     {view === "status" && <StatusSheet row={row} onClose={close} save={update} />}
     {view === "story" && <StorySheet row={row} actor={store.central.currentActor.id} store={store} save={update} onClose={close} />}
+    {view === "pause" && row.person.id && <PausePersonSheet id={row.person.id} name={first(row.person.nome)} onClose={close} />}
     {view === "delete" && <Sheet t="Excluir este pedido?" onClose={close} foot={<><Btn c="s" onClick={close}>Manter pedido</Btn><Hold i="trash" onDone={() => { close(); onClose(); store.remove(row.requestId); }}>Segure para excluir</Hold></>}><p>“{row.title}”, de {row.person.nome}, some com todo o histórico, para a equipe e para quem pediu.</p></Sheet>}
   </>;
 }

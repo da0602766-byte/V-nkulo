@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { chatSoundsEnabled, setChatSoundsEnabled } from "../../lib/chat-sounds";
 import { ask, isAbort } from "../api";
 import { Av, HqL, type Face } from "../face";
+import ColorPick from "../Color";
 import { AccessSheet } from "../Hier";
 import { k } from "../k";
 import { say, sayError } from "../say";
@@ -46,14 +47,17 @@ export const PurgeSheet = ({ at, onClose }: { at: string | null; onClose: () => 
   <p>Para proteger a privacidade de todos, as conversas são apagadas uma vez por semana.</p><Note i="clock"><span>Próxima limpeza: {purgeAt(at)}. Guarde antes o que for importante.</span></Note></div></Sheet>;
 
 export function LookSheet({ inbox, look, onLook, onClose }: { inbox: Inbox; look: Look; onLook: (change: Partial<Look>) => void; onClose: () => void }) {
-  const [sound, setSound] = useState(() => chatSoundsEnabled()), [shares, setShares] = useState<boolean | null>(null);
+  const [sound, setSound] = useState(() => chatSoundsEnabled()), [shares, setShares] = useState<boolean | null>(null), [tint, setTint] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     ask<{ currentUserSharesLastSeen?: boolean }>("/api/pilot/presenca", { signal: controller.signal }).then((result) => setShares(result.currentUserSharesLastSeen !== false)).catch(() => undefined);
     return () => controller.abort();
   }, []);
   const share = (value: boolean) => { setShares(value); ask("/api/pilot/presenca", { method: "PATCH", body: { shareLastSeen: value }, fallback: "Não foi possível salvar a privacidade." }).catch((cause) => { setShares(!value); sayError(cause); }); };
-  return <Sheet t="Seu chat, do seu jeito" onClose={onClose}>
+  if (tint) return <Sheet t="Sua cor" stepKey="cor" step={2} onBack={() => setTint(false)} onClose={onClose} foot={<Btn i="check" onClick={() => { setTint(false); say({ i: "check", t: "Fundo do seu jeito", s: "Vale para as suas conversas neste aparelho" }); }}>Usar esta cor</Btn>}>
+    <div className={k("camo conversa")} data-fundo="sua" style={{ "--fundo": look.livre } as React.CSSProperties} aria-hidden="true"><i>Oi! Tudo bem por aí?</i><i style={{ background: look.cor || "var(--act)" }}>Tudo ótimo, graças a Deus</i></div>
+    <ColorPick value={look.livre} onChange={(livre) => onLook({ fundo: "sua", livre })} /></Sheet>;
+  return <Sheet t="Seu chat, do seu jeito" stepKey="jeito" step={1} onClose={onClose}>
     <div className={k("lab")} style={{ marginBottom: 10 }}>Cor das suas mensagens</div>
     <div className={k("row")} style={{ flexWrap: "wrap" }}>{COLORS.map((color, index) => <button key={color} type="button" className={k("ib")} aria-label={COLOR_NAMES[index]} aria-pressed={look.cor === color} onClick={() => onLook({ cor: color })} style={{ background: color || "#6420E8", color: "#fff", width: 52, height: 52 }}>{look.cor === color && <Ic n="check" />}</button>)}</div>
     <div style={{ marginTop: 14 }}>
@@ -63,7 +67,7 @@ export function LookSheet({ inbox, look, onLook, onClose }: { inbox: Inbox; look
     </div>
     <div className={k("lab")} style={{ margin: "16px 0 10px" }}>Fundo da conversa</div>
     <div className={k("fundos")} role="group" aria-label="Fundo da conversa">{BACKS.map(([id, name]) => <button key={id} type="button" aria-pressed={look.fundo === id} onClick={() => onLook({ fundo: id })}><span data-fundo={id === "liso" ? undefined : id} aria-hidden="true"><i /><i style={{ background: look.cor || "var(--act)" }} /></span>{name}</button>)}
-      <label data-on={look.fundo === "sua" || undefined}><span data-fundo="sua" style={{ "--fundo": look.livre } as React.CSSProperties}><i /><i style={{ background: look.cor || "var(--act)" }} /><input type="color" aria-label="Escolher a cor do fundo" value={look.livre} onChange={(event) => onLook({ fundo: "sua", livre: event.target.value })} onClick={() => onLook({ fundo: "sua" })} /></span>Sua cor</label></div>
+      <button type="button" aria-pressed={look.fundo === "sua"} aria-haspopup="dialog" onClick={() => { onLook({ fundo: "sua" }); setTint(true); }}><span data-fundo="sua" style={{ "--fundo": look.livre } as React.CSSProperties} aria-hidden="true"><i /><i style={{ background: look.cor || "var(--act)" }} /><em><Ic n="cor" s={17} /></em></span>Sua cor</button></div>
   </Sheet>;
 }
 

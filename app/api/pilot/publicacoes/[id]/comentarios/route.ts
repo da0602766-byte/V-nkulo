@@ -3,6 +3,7 @@ import { parsePublicCommentPayload } from "../../../../../lib/feed-validation";
 import { isSystemOwnerAccount } from "../../../../../lib/local-auth";
 import { postReaderSql } from "../../../../../lib/post-audience";
 import { requireTenantPermission } from "../../../../../lib/tenant";
+import { overLimit } from "../../../../../lib/send-limits";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -70,6 +71,8 @@ export async function POST(request: Request, context: Context) {
   if (!post.comentarios_habilitados) {
     return Response.json({ error: "Os comentários estão desativados nesta publicação." }, { status: 409 });
   }
+  const blocked = await overLimit(db, "comentario", access.user.id);
+  if (blocked) return blocked;
   const result = await db
     .prepare(
       `INSERT INTO comentarios_publicacao

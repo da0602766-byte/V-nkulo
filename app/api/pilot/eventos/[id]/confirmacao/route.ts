@@ -1,6 +1,7 @@
 import { getD1 } from "../../../../../../db";
 import { recordTenantAudit } from "../../../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../../../lib/tenant";
+import { overLimit } from "../../../../../lib/send-limits";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -24,6 +25,8 @@ export async function POST(request: Request, context: Context) {
   }
 
   const db = getD1();
+  const blocked = await overLimit(db, "inscricao", access.user.id);
+  if (blocked) return blocked;
   const event = await db
     .prepare(
       `SELECT e.id, e.capacidade,

@@ -19,6 +19,7 @@ import {
   PARKING_CATALOG_ITEMS,
   type CatalogModelItem,
 } from "../../lib/parking-catalog";
+import { ColorField } from "../../vk/Color";
 
 export type DockSection =
   | "selecionar"
@@ -443,16 +444,10 @@ export default function ParkingInspectorPanel({
             </div>
 
             <div className="pbe-row-inline">
-              <label className="pbe-field pbe-color-field">
+              <div className="pbe-field pbe-color-field">
                 <span>Cor</span>
-                <input
-                  type="color"
-                  className="pbe-input"
-                  value={primary.color}
-                  disabled={primary.locked}
-                  onChange={(e) => onPatchSelected({ color: e.target.value })}
-                />
-              </label>
+                <ColorField label="Cor" className="pbe-input" value={primary.color} disabled={primary.locked} onChange={(color) => onPatchSelected({ color })} />
+              </div>
               <label className="pbe-check">
                 <input
                   type="checkbox"
@@ -945,17 +940,10 @@ export default function ParkingInspectorPanel({
             </div>
 
             <div className="pbe-row-inline">
-              <label className="pbe-field pbe-color-field">
+              <div className="pbe-field pbe-color-field">
                 <span>Cor do piso</span>
-                <input
-                  type="color"
-                  className="pbe-input"
-                  value={scene.ground}
-                  onChange={(e) =>
-                    onChangeScene({ ...scene, ground: e.target.value })
-                  }
-                />
-              </label>
+                <ColorField label="Cor do piso" className="pbe-input" value={scene.ground} onChange={(ground) => onChangeScene({ ...scene, ground })} />
+              </div>
               <label className="pbe-check">
                 <input
                   type="checkbox"
@@ -1005,21 +993,11 @@ export default function ParkingInspectorPanel({
                   );
                   return (
                     <div key={s.id} className="pbe-sector-row">
-                      <input
-                        type="color"
+                      <ColorField
                         className="pbe-sector-color"
-                        aria-label={`Cor do setor ${s.name}`}
+                        label={`Cor do setor ${s.name}`}
                         value={s.color}
-                        onChange={(e) =>
-                          onChangeScene({
-                            ...scene,
-                            sectors: scene.sectors.map((t) =>
-                              t.id === s.id
-                                ? { ...t, color: e.target.value }
-                                : t,
-                            ),
-                          })
-                        }
+                        onChange={(color) => onChangeScene({ ...scene, sectors: scene.sectors.map((t) => t.id === s.id ? { ...t, color } : t) })}
                       />
                       <input
                         className="pbe-input pbe-sector-name"

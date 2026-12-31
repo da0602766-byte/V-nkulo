@@ -30,6 +30,7 @@ import { parkingOpen } from "../../lib/event-parking";
 import { EditProfileSheet, EventSheet, eventWhen, MeSheet, type Community } from "./Profile";
 import PublishSheet, { blankDraft, type Draft } from "./Publish";
 import ShareSheet from "./Share";
+import Start from "./Start";
 import { asSpace, groupKey, SpaceBanner, SpaceStrip, useGroups, type Space } from "./Spaces";
 
 type Team = { id: number; nome: string; categoria: string; lider: string; pessoas: { id: number; nome: string; foto?: string | null; titulo?: string | null; papel?: string | null }[] };
@@ -52,12 +53,12 @@ export default function Central({ communityId, communityName, communitySlug, per
   const canPublish = !readOnly && can("feed.publish"), moderator = can("feed.moderate"), canInvite = !readOnly && can("invites.manage");
   const managing = !readOnly && (sections.length > 0 || can("leadership.panel.view"));
   const space = asSpace(useParam("espaco")), choices = useGroups(!readOnly);
-  const { posts, loading, error, more, load, refresh, loadMore } = useFeed(initialFeed, space);
+  const { posts, start, history, loading, error, more, load, refresh, loadMore } = useFeed(initialFeed, space, { user: userId, community: communityId });
   const [viewing, setViewing] = useState(0);
   const [profile, setProfile] = useState<ProfileData | null>(null);
-  const [events, setEvents] = useState<EventItem[] | null>(null);
+  const [allEvents, setEvents] = useState<EventItem[] | null>(null), events = allEvents || start?.eventos || null;
   const [eventsError, setEventsError] = useState("");
-  const [schedules, setSchedules] = useState<TripSchedule[]>([]);
+  const [replied, setReplied] = useState<Record<number, TripSchedule>>({}), schedules = useMemo(() => (start?.escalas || []).map((item) => replied[item.id] || item), [replied, start]);
   const [now, setNow] = useState(0);
   const [sheet, setSheet] = useState<"" | "compartilhar" | "convidar" | "editar" | "eu" | "publicar" | "hierarquia">("");
   const [event, setEvent] = useState<EventItem | null>(null);
@@ -81,12 +82,9 @@ export default function Central({ communityId, communityName, communitySlug, per
     const start = window.setTimeout(() => setNow(Date.now()), 0), timer = window.setInterval(() => setNow(Date.now()), 60_000);
     if (!readOnly) {
       ask<ProfileData>("/api/pilot/comunidades", { signal }).then(setProfile).catch(() => undefined);
-      if (has("eventos")) ask<{ eventos?: EventItem[] }>("/api/pilot/eventos", { signal, fallback: "A agenda não abriu agora." }).then((data) => setEvents(data.eventos || [])).catch((cause) => { if (!signal.aborted) setEventsError((cause as Error).message); });
-      if (can("schedules.view")) ask<{ escalas?: TripSchedule[] }>("/api/pilot/escalas?filtro=minhas&limite=6", { signal }).then((data) => setSchedules(data.escalas || [])).catch(() => undefined);
     }
     return () => { controller.abort(); window.clearTimeout(start); window.clearInterval(timer); };
   // As permissões mudam junto com a comunidade, e a tela é remontada por comunidade.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [communityId, readOnly]);
 
   // "Nova publicação" pode ser pedida de qualquer tela pelo botão Criar.
@@ -99,11 +97,19 @@ export default function Central({ communityId, communityName, communitySlug, per
 
   useEffect(() => {
     const target = sentinel.current;
-    if (!target || !more.has || tab !== "mural") return;
+    if (!target || !more.has || !history || tab !== "mural") return;
     const observer = new IntersectionObserver((entries) => { if (entries[0]?.isIntersecting) void loadMore(); }, { rootMargin: "500px 0px" });
     observer.observe(target);
     return () => observer.disconnect();
-  }, [loadMore, more.has, tab]);
+  }, [history, loadMore, more.has, tab]);
+  // A agenda inteira só é buscada quando a pessoa abre uma parte que usa.
+  const needsAgenda = !readOnly && !allEvents && (tab === "agenda" || sheet === "publicar") && has("eventos");
+  useEffect(() => {
+    if (!needsAgenda) return;
+    const controller = new AbortController();
+    ask<{ eventos?: EventItem[] }>("/api/pilot/eventos", { signal: controller.signal, fallback: "A agenda não abriu agora." }).then((data) => setEvents(data.eventos || [])).catch((cause) => { if (!controller.signal.aborted) setEventsError((cause as Error).message); });
+    return () => controller.abort();
+  }, [needsAgenda]);
 
   const showPost = useCallback((id: number) => window.setTimeout(() => {
     const target = document.getElementById(`publicacao-${id}`);
@@ -126,7 +132,8 @@ export default function Central({ communityId, communityName, communitySlug, per
   const respond: Respond = async (id, status, substitute) => {
     await ask(`/api/pilot/escalas/${id}`, { method: "PATCH", body: answer(status, substitute), fallback: "Não foi possível registrar sua resposta." });
     setAnswered(id);
-    setSchedules((current) => current.map((item) => item.id !== id ? item : { ...item, designacoes: item.designacoes.map((mine) => mine.is_mine ? { ...mine, status } : mine) }));
+    const target = schedules.find((item) => item.id === id);
+    if (target) setReplied((current) => ({ ...current, [id]: { ...target, designacoes: target.designacoes.map((mine) => mine.is_mine ? { ...mine, status } : mine) } }));
   };
 
   const query = (term || "").trim().toLocaleLowerCase("pt-BR");
@@ -137,7 +144,11 @@ export default function Central({ communityId, communityName, communitySlug, per
   const group = groups.find((item) => groupKey(item) === space);
   const openSpace = (next: Space) => { setFilter("TODOS"); setTerm(null); visit({ espaco: next || null, publicacao: null }, "none", true); };
   const photos = useMemo(() => visible.filter((post) => post.imagem_url).map((post) => post.id), [visible]);
-  const viewAt = photos.indexOf(viewing), view = viewAt < 0 ? undefined : { at: viewAt + 1, total: photos.length, before: photos[viewAt - 1] || 0, after: photos[viewAt + 1] || 0 };
+  const viewAt = photos.indexOf(viewing), shot = (id?: number) => { const post = id ? posts.find((item) => item.id === id) : undefined; return post && (post.imagem_thumbnail_url || post.imagem_url); };
+  const view = viewAt < 0 ? undefined : { at: viewAt + 1, total: photos.length, before: photos[viewAt - 1] || 0, after: photos[viewAt + 1] || 0, previous: shot(photos[viewAt - 1]), next: shot(photos[viewAt + 1]) };
+  // Quem desliza as fotos chega ao fim do que já veio: as próximas são buscadas antes.
+  const nearEnd = viewAt >= 0 && viewAt >= photos.length - 2 && more.has && !more.busy && !more.error;
+  useEffect(() => { if (nearEnd) void loadMore(); }, [loadMore, nearEnd]);
   const write = () => { setEditing(null); if (group?.publica) setDraft((current) => current.text.trim() ? current : { ...current, audience: group.k === "m" ? 1 : 2, teams: group.k === "m" ? [group.id] : [], cells: group.k === "c" ? [group.id] : [] }); setSheet("publicar"); };
 
   const community = profile?.community, name = community?.nome || communityName;
@@ -169,6 +180,7 @@ export default function Central({ communityId, communityName, communitySlug, per
     <div className={k(tab === "mural" && !readOnly && "cols")}><div className={k("rise")} key={tab}>
       {tab === "mural" && <>
         {trip && now > 0 && <section style={{ paddingTop: 18 }}><Trip schedule={trip} now={now} respond={respond} open={() => openArea("ministerios")} />{pending.length > 1 && <button type="button" className={k("link")} style={{ marginTop: 6 }} onClick={() => openArea("ministerios")}>Mais {pending.length - 1} {pending.length > 2 ? "escalas esperam" : "escala espera"} sua resposta</button>}</section>}
+        {start?.primeira && !space && !readOnly && now > 0 && <Start seenKey={`vinkulo:comeco:${communityId}:${userId}`} name={name} start={start} pinned={posts.filter((post) => post.fixada)} onEvent={setEvent} onPost={showPost} onDuties={() => openArea("ministerios")} />}
         <Moments posts={posts} seenKey={`vinkulo:seen-moments:${communityId}:${userId}`} now={now} onOpen={(id) => { setFilter("TODOS"); setTerm(null); showPost(id); }} />
         <SpaceStrip groups={groups} at={space} go={openSpace} />
         {group && <SpaceBanner group={group} canOpen={has(group.k === "m" ? "ministerios" : "celulas")} onPublish={canPublish && group.publica ? write : undefined} />}
@@ -183,7 +195,7 @@ export default function Central({ communityId, communityName, communitySlug, per
         <div ref={sentinel} aria-hidden="true" />
         {more.busy && <Wait label="Carregando mais publicações" rows={1} />}
         {more.error && <Note i="alert">{more.error} <button type="button" className={k("link")} onClick={() => void loadMore()}>Tentar de novo</button></Note>}
-        {more.has && !more.busy && !more.error && (posts.length < FEED_LIMIT ? <div style={{ marginTop: 16 }}><Btn c="s w" onClick={() => void loadMore()}>Carregar mais</Btn></div> : <p className={k("mute sm")} style={{ marginTop: 16 }}>Você chegou às {FEED_LIMIT} publicações mais recentes. Use a busca para encontrar as mais antigas entre elas.</p>)}
+        {more.has && !more.busy && !more.error && (posts.length < FEED_LIMIT ? <div style={{ marginTop: 16 }}>{!history && posts.length > 0 && <p className={k("mute sm")} style={{ marginBottom: 10, textAlign: "center" }}>Você está em dia com a semana.</p>}<Btn c="s w" i={history ? undefined : "clock"} onClick={() => void loadMore()}>{history ? "Carregar mais" : "Ver publicações anteriores"}</Btn></div> : <p className={k("mute sm")} style={{ marginTop: 16 }}>Você chegou às {FEED_LIMIT} publicações mais recentes. Use a busca para encontrar as mais antigas entre elas.</p>)}
       </>}
       {tab === "agenda" && <div className={k("narrow")} style={{ paddingTop: 8 }}>{agenda(12)}<div style={{ marginTop: 14 }}><Btn c="s w" i="cal" onClick={() => openArea("eventos")}>Abrir o calendário</Btn></div></div>}
       {tab === "equipes" && <>

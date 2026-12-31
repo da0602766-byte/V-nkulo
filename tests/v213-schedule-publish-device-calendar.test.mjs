@@ -14,8 +14,10 @@ test("rascunho de escala possui publicação explícita, validada e auditada", a
 });
 
 test("no aplicativo Android o arquivo é baixado pelo próprio aparelho", async () => {
-  const bridge = await read("app/lib/androidNativeBridge.ts");
-  assert.match(bridge, /window\.location\.assign\(absoluteUrl\)/);
+  const files = await read("app/lib/device-files.ts");
+  // O app novo guarda pelo próprio aparelho; o antigo baixa de um endereço do Vínkulo.
+  assert.match(files, /nativeFilesReady\(\)\) return saveNatively\(file\)/);
+  assert.match(files, /window\.location\.assign\(target\.href\)/);
 });
 
 test("calendário da escala abre inclusão autorizada no calendário disponível no aparelho", async () => {

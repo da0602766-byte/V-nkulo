@@ -2,6 +2,7 @@ import { isVisitorDate } from "../../../lib/visitor-care";
 import { getD1 } from "../../../../db";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { overLimit } from "../../../lib/send-limits";
 
 const TYPES = new Set(["WHATSAPP", "TELEFONE", "PRESENCIAL", "VISITA", "EMAIL", "OUTRO"]);
 
@@ -80,6 +81,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "Dados do acompanhamento inválidos." }, { status: 400 });
   }
   const db = getD1();
+  const blocked = await overLimit(db, "cadastro", access.user.id);
+  if (blocked) return blocked;
   const visitor = await db
     .prepare(
       `SELECT id FROM visitantes

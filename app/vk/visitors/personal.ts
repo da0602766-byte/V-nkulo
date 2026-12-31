@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { saveMade } from "../../lib/device-files";
 import { authorizeGoogle } from "../../lib/google-authorization-client";
 import { addPersonalContact, changePersonalPeople, personalEvent, savePersonalPerson, validatePersonalVisitors, PERSONAL_MAX_BYTES, type PersonalVisitors } from "../../lib/personal-visitors";
 import { api, category, person, today } from "./data";
@@ -88,10 +89,10 @@ export function usePersonal(userId: number, communityId: number, author: string,
     const next = structuredClone(backup); personalEvent(next, "Backup restaurado.");
     setDoc(await savePersonalLocal(next, latest.current.doc?.revision ?? null));
   }), [alone, endpoint]);
-  const backup = useCallback(() => {
-    if (!doc) return;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" })), link = document.createElement("a");
-    link.href = url; link.download = `meus-visitantes-${today()}.json`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const backup = useCallback(async () => {
+    if (!doc) return null;
+    // A lista mora só neste aparelho: o backup também não passa pelo servidor.
+    return saveMade([JSON.stringify(doc, null, 2)], `meus-visitantes-${today()}.json`, "application/json", true);
   }, [doc]);
 
   const people = useMemo(() => doc?.people.map(person) || [], [doc]);

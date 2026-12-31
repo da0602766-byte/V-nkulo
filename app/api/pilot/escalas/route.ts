@@ -17,6 +17,7 @@ import { warnScheduleConflicts } from "../../../lib/calendar-notices";
 import { notifyUser } from "../../../lib/pilot-notifications";
 import { isSystemOwnerAccount } from "../../../lib/local-auth";
 import { listScheduleSubstitutionCandidatesBatch } from "../../../lib/schedule-substitution";
+import { overLimit } from "../../../lib/send-limits";
 
 type ScheduleRow = Record<string, unknown> & { id: number };
 type AssignmentRow = Record<string, unknown> & { escala_id: number };
@@ -444,6 +445,8 @@ async function createSchedule(request: Request) {
     return Response.json({ error: parsed.error }, { status: 400 });
   }
   const db = getD1();
+  const blocked = await overLimit(db, "escala", access.user.id);
+  if (blocked) return blocked;
   if (
     !(await canScheduleMinistry(
       db,

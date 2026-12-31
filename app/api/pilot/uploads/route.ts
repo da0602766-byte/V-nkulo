@@ -11,6 +11,7 @@ import {
   makeStorageReference,
   uploadDriveFile,
 } from "../../../lib/google-integration";
+import { overLimit } from "../../../lib/send-limits";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const IMAGE_TYPES = new Map([
@@ -110,6 +111,8 @@ export async function POST(request: Request) {
       { status: 415 },
     );
   }
+  const blocked = await overLimit(getD1(), "imagem", user.id);
+  if (blocked) return blocked;
   if (purpose === "post-image") {
     if (!context) {
       return Response.json(

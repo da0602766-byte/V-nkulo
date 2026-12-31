@@ -27,6 +27,7 @@ import MobileAppInstall from "./components/MobileAppInstall";
 import GlobalFeedbackLauncher from "./components/GlobalFeedbackLauncher";
 import SystemExperienceController from "./components/SystemExperienceController";
 import NativeNotificationSync from "./components/NativeNotificationSync";
+import NavigationCopyKeeper from "./components/NavigationCopyKeeper";
 import GoogleNativeAuth from "./components/GoogleNativeAuth";
 import { TransientFeedbackViewport } from "./components/TransientFeedback";
 import MediaConnectionFeedback from "./components/MediaConnectionFeedback";
@@ -121,6 +122,7 @@ export default function RootLayout({
         <PlatformLoadingTransition />
         <SystemExperienceController />
         <NativeNotificationSync />
+        <NavigationCopyKeeper />
         <GoogleNativeAuth />
         <TransientFeedbackViewport />
         <MediaConnectionFeedback />

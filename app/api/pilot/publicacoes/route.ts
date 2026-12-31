@@ -3,6 +3,7 @@ import {
   decodeFeedCursor,
   normalizeFeedLimit,
   pageFeedRows,
+  encodeFeedCursor,
 } from "../../../lib/feed-cursor";
 import { parseFeedPostPayload } from "../../../lib/feed-validation";
 import { parseSpace, postGroups, postReaderSql, spaceSql, withGroups } from "../../../lib/post-audience";
@@ -13,6 +14,9 @@ import { requireTenantPermission } from "../../../lib/tenant";
 import { accessHolderSql } from "../../../lib/community-hierarchy.mjs";
 import { getCommunityHierarchy } from "../../../lib/community-hierarchy-storage";
 import { notifyUser } from "../../../lib/pilot-notifications";
+import { overLimit } from "../../../lib/send-limits";
+import { WEEK_POSTS, weekOf } from "../../../lib/navigation-sync";
+import { readPinned } from "../../../lib/pinned-posts";
 
 export async function GET(request: Request) {
   const access = await requireTenantPermission("feed.view");
@@ -24,7 +28,8 @@ export async function GET(request: Request) {
   if (cursorValue && !cursor) {
     return Response.json({ error: "Cursor do feed inválido." }, { status: 400 });
   }
-  const limit = normalizeFeedLimit(url.searchParams.get("limit"));
+  // "semana=1" abre o mural com os últimos dias; o resto vem quando a pessoa pede.
+  const week = url.searchParams.get("semana") === "1" && !cursor, limit = week ? WEEK_POSTS : normalizeFeedLimit(url.searchParams.get("limit"));
   const placementSql = url.searchParams.get("placement") === "sidebar"
     ? "AND p.canal_lateral = 1"
     : "AND p.canal_feed = 1";
@@ -37,7 +42,8 @@ export async function GET(request: Request) {
   const cursorSql = cursor
     ? `AND (p.criado_em < ? OR (p.criado_em = ? AND p.id < ?))`
     : "";
-  const postStatement = db.prepare(
+  const pinned = await readPinned(db, access.context.comunidadeId);
+  const readPosts = (only: number[] | null) => db.prepare(
     `SELECT p.id, p.titulo, p.resumo, p.conteudo, p.categoria,
       p.visibilidade, p.status, p.origem, p.criado_em, p.atualizado_em,
       p.criado_por, p.comentarios_habilitados, p.imagem_url,
@@ -72,61 +78,33 @@ export async function GET(request: Request) {
       AND ${spaceSql("p", space)}
       AND (p.status = 'PUBLICADA' OR p.criado_por = ? OR ? = 1)
       AND p.status <> 'ARQUIVADA'
-      ${cursorSql}
+      ${only ? `AND p.status = 'PUBLICADA' AND p.id IN (${only.map(Number).join(",")})` : cursorSql}
     ORDER BY p.criado_em DESC, p.id DESC
     LIMIT ?`,
-  );
-  const postsPromise = cursor
-    ? postStatement
-        .bind(
-          access.user.id,
-          access.user.id,
-          access.user.id,
-          canModerate ? 1 : 0,
-          access.user.id,
-          canDelete ? 1 : 0,
-          access.context.comunidadeId,
-          access.user.id,
-          canModerate ? 1 : 0,
-          cursor.criadoEm,
-          cursor.criadoEm,
-          cursor.id,
-          limit + 1,
-        )
-        .all<Record<string, unknown>>()
-    : postStatement
-        .bind(
-          access.user.id,
-          access.user.id,
-          access.user.id,
-          canModerate ? 1 : 0,
-          access.user.id,
-          canDelete ? 1 : 0,
-          access.context.comunidadeId,
-          access.user.id,
-          canModerate ? 1 : 0,
-          limit + 1,
-        )
-        .all<Record<string, unknown>>();
-  const posts = await postsPromise;
-  const page = pageFeedRows(
-    posts.results.map((row) => {
+  ).bind(access.user.id, access.user.id, access.user.id, canModerate ? 1 : 0, access.user.id, canDelete ? 1 : 0, access.context.comunidadeId, access.user.id, canModerate ? 1 : 0,
+    ...(!only && cursor ? [cursor.criadoEm, cursor.criadoEm, cursor.id] : []), limit + 1).all<Record<string, unknown>>();
+  const posts = await readPosts(null);
+  const clean = (row: Record<string, unknown>) => {
       const { autor_email, autor_criado_em, ...post } = row;
       return {
         ...post,
         id: Number(post.id),
+        fixada: pinned.includes(Number(post.id)) ? 1 : 0,
         criado_em: String(post.criado_em),
         autor_verificado: isSystemOwnerAccount({
           email: String(autor_email || ""),
           criado_em: String(autor_criado_em || ""),
         }),
       };
-    }),
-    limit,
-  );
+  };
+  const rows = posts.results.map(clean), recent = week ? weekOf(rows) : null, last = recent?.items.at(-1);
+  const page = recent ? { items: recent.items, hasMore: recent.hasMore, nextCursor: recent.hasMore && last ? encodeFeedCursor({ criadoEm: last.criado_em, id: last.id }) : null } : pageFeedRows(rows, limit);
+  // Orientação fixada aparece mesmo sendo antiga, com a mesma regra de leitura.
+  const missing = week && !space ? pinned.filter((id) => !page.items.some((post) => post.id === id)) : [];
+  const fixed = missing.length ? (await readPosts(missing)).results.map(clean) : [];
   return Response.json(
     {
-      publicacoes: await withGroups(db, access.context.comunidadeId, page.items),
+      publicacoes: await withGroups(db, access.context.comunidadeId, week && !space ? [...fixed, ...page.items].sort((left, right) => right.fixada - left.fixada) : page.items),
       nextCursor: page.nextCursor,
       hasMore: page.hasMore,
       canPublish,
@@ -176,6 +154,8 @@ export async function POST(request: Request) {
   if (!canalFeed && !canalLateral) {
     return Response.json({ error: "Escolha Feed, Lateral ou os dois." }, { status: 400 });
   }
+  const blocked = await overLimit(db, "publicacao", access.user.id);
+  if (blocked) return blocked;
   const canModerate = access.context.permissions.includes("feed.moderate") || access.user.system_owner === true;
   const wantsPublish = parsed.status === "PUBLICADA";
   const status = wantsPublish && !canModerate ? "EM_ANALISE" : parsed.status;

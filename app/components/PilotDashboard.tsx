@@ -53,6 +53,7 @@ import { helloDue, markHello, markPrayed, prayedToday, setHello, useNewSignal } 
 import { snd } from "../vk/sound";
 import Toasts from "../vk/Toasts";
 import { Btn, Empty, Head, Ic } from "../vk/ui";
+import { dropCopies, keepOnlyCopy } from "../lib/navigation-copy";
 
 const moduleLoading = moduleWait("Carregando esta área…");
 const Account = dynamic(() => import("../vk/account/Account"), { loading: moduleLoading });
@@ -223,6 +224,7 @@ function PilotDashboardContent({
   const [switching, setSwitching] = useState(false);
   const [accessInvalidated, setAccessInvalidated] = useState(false);
   const permissionScope = active.permissions.join(",");
+  useEffect(() => { void keepOnlyCopy(active.userId, active.comunidadeId); }, [active.comunidadeId, active.userId]);
   useEffect(() => {
     if (switching || accessInvalidated) return;
     const controller = new AbortController();
@@ -250,6 +252,8 @@ function PilotDashboardContent({
         if (controller.signal.aborted) return;
         allowDeparture?.();
         setAccessInvalidated(true);
+        // O acesso mudou: o que estava guardado pode ter deixado de ser permitido.
+        await dropCopies();
         window.location.replace(destination);
       } catch {
         // A network failure leaves the last verified scope available.
@@ -688,6 +692,7 @@ function PilotDashboardContent({
       const result = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) throw new Error(result.error || "Não foi possível trocar de comunidade.");
       allowDeparture?.();
+      await dropCopies();
       navigateDocument(path);
       return;
     } catch (error) {

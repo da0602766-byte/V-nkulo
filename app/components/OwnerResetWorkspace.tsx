@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { saveMade } from '../lib/device-files';
 import type { ResetSummary } from '../lib/platform-reset';
 
 type History = { id: string; mode: string; created_at: string; downloadable: number; archive_bytes: number; pending_files: number };
@@ -34,9 +35,7 @@ export default function OwnerResetWorkspace({ onReset }: { onReset?: () => void 
     try {
       const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, password, ...values }) });
       if (action === 'DOWNLOAD' && response.ok) {
-        const url = URL.createObjectURL(await response.blob());
-        const link = document.createElement('a'); link.href = url; link.download = `vinkulo-arquivo-${values.id}.json`; link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        await saveMade([await response.blob()], `vinkulo-arquivo-${values.id}.json`, 'application/json');
         setMessage('Arquivo exportado. Ele contém dados pessoais; guarde-o em local privado.');
         return;
       }

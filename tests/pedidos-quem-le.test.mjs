@@ -60,9 +60,9 @@ test('pedidos: a lista de leitores não leva contato e respeita a comunidade',as
 test('pedidos: uma conta não consegue encher os celulares da equipe de avisos',async t=>{
   const f=await community(t,null),member=await f.account('MEMBRO'),other=await f.account('MEMBRO');
   const statuses=[];
-  for(let i=0;i<16;i++)statuses.push((await f.post(member,{tipo:'ORACAO',visibilidade:'PRIVADA'})).status);
-  assert.deepEqual(statuses.slice(0,15),Array(15).fill(201));assert.equal(statuses[15],429);
-  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM solicitacoes_comunidade WHERE solicitante_id=?').get(member.id).n,15);
+  for(let i=0;i<4;i++)statuses.push((await f.post(member,{tipo:'ORACAO',visibilidade:'PRIVADA'})).status);
+  assert.deepEqual(statuses.slice(0,3),Array(3).fill(201));assert.equal(statuses[3],429);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM solicitacoes_comunidade WHERE solicitante_id=?').get(member.id).n,3);
   assert.equal((await f.post(other,{tipo:'ORACAO',visibilidade:'PRIVADA'})).status,201,'o limite é por conta');
 });
 

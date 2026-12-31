@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useBrowserStorage } from "../../components/useBrowserStorage";
 import { safeCentralDestination, type CentralData, type CentralMinistry } from "../../lib/community-central";
+import { saveMade, savedText } from "../../lib/device-files";
 import { reportDestination, reportStatuses, rollingReportPeriod, type ReportArchiveResult, type ReportStatus } from "../../lib/management-reports";
 import { ask, isAbort } from "../api";
 import { k } from "../k";
@@ -96,10 +97,9 @@ function Archive({ days, filter, custom, setFilter, preferenceKey }: { days: num
     try {
       const response = await fetch(`/api/pilot/relatorios?${query(filter)}&format=${format}`, { cache: "no-store" });
       if (!response.ok) throw new Error(((await response.json().catch(() => null)) as { error?: string } | null)?.error || "Não foi possível baixar agora.");
-      const url = URL.createObjectURL(await response.blob()), link = document.createElement("a");
-      link.href = url; link.download = `historico-de-relatorios.${format}`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      say({ i: "dl", t: "Planilha pronta", s: "O arquivo foi para os seus downloads" });
-    } catch (cause) { sayError(cause); } finally { setBusy(""); }
+      const file = await response.blob();
+      say({ i: "dl", ...savedText(await saveMade([file], `historico-de-relatorios.${format}`, file.type)) });
+    } catch (cause) { if ((cause as Error).name !== "AbortError") sayError(cause); } finally { setBusy(""); }
   };
   const chosen = [filter.group, AREAS.find(([id]) => id && id === filter.area)?.[1], filter.status && reportStatuses[filter.status as ReportStatus]].filter(Boolean).join(" · ");
   return <Block id="historico-relatorios" t="Histórico de Células e Estacionamento" link={<button type="button" className={k("link")} aria-haspopup="dialog" onClick={() => setSheet(true)}><Ic n="filter" s={18} />Filtrar</button>}>

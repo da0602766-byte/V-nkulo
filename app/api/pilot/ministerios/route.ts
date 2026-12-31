@@ -4,6 +4,7 @@ import { parseMinistryPayload } from "../../../lib/ministry-validation";
 import { recordPromotionNotice } from "../../../lib/recepcao";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { overLimit } from "../../../lib/send-limits";
 
 type MinistryRow = Record<string, unknown> & { id: number };
 type VolunteerRow = Record<string, unknown> & { ministerio_id: number };
@@ -280,6 +281,8 @@ export async function POST(request: Request) {
     );
   }
   const db = getD1();
+  const blocked = await overLimit(db, "grupo", access.user.id);
+  if (blocked) return blocked;
   if (parsed.responsavelUsuarioId) {
     const responsible = await db
       .prepare(

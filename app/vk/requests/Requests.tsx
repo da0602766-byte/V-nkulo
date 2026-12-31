@@ -12,6 +12,7 @@ import { Block, Btn, Chips, Empty, Ic, Icn, Item, Note, Seg, Swipe, Tag, Tog, Wa
 import CareSheet, { take } from "./Care";
 import Compose, { newDraft, started, type Draft } from "./Compose";
 import { ALL_STATUSES, statusName, type Pastor, type Row } from "./model";
+import LimitsSheet from "./Limits";
 import OutsideSheet from "./Outside";
 import WhoSees from "./Readers";
 import { QUEUE_ALL, useRequests, type RequestStore } from "./store";
@@ -90,7 +91,7 @@ function Queue({ store, communityName }: { store: RequestStore; communityName: s
   const [kept, setKept] = useState<Row | null>(null);
   const [finding, setFinding] = useState(false);
   const [options, setOptions] = useState(false);
-  const [setup, setSetup] = useState(false), [outside, setOutside] = useState(false);
+  const [setup, setSetup] = useState(false), [outside, setOutside] = useState(false), [limits, setLimits] = useState(false);
   const pick = (category: string, unassigned = false) => setFilters({ ...filters, category, unassigned });
   const metrics: [string, number, boolean, () => void][] = [
     ["Urgente", counts.urgent, filters.category === "URGENTES", () => pick("URGENTES")],
@@ -120,10 +121,12 @@ function Queue({ store, communityName }: { store: RequestStore; communityName: s
         <span className={k("sm")} style={{ color: `var(${row.overdue ? "--bad" : row.owner || row.final ? "--ink2" : "--act-text"})`, fontWeight: 600 }}>{row.final ? statusName(row.status) : `${row.overdue ? "Retorno atrasado · " : ""}${row.owner ? `Com ${firstName(row.owner.nome)}` : "Sem responsável"}`}</span></span><Ic n="next" s={18} c="mute" /></button></Swipe>)
       : <Empty i="check" t="Nada por aqui" s={filtered ? "Nenhum pedido neste filtro." : "Ninguém esperando agora."}>{filtered && <Btn c="s" onClick={clear}>Ver toda a fila</Btn>}</Empty>}</div>
     {fresh && (store.moreCare || store.moreGeneral) && <div className={k("narrow stack")} style={{ marginTop: 14 }}>{store.moreCare && <Btn c="s" run={store.moreCare}>Ver mais orações e visitas</Btn>}{store.moreGeneral && <Btn c="s" run={store.moreGeneral}>Ver mais pedidos</Btn>}</div>}
-    {central.canManageRepositories && central.repositories.length > 0 && <div className={k("narrow list")} style={{ marginTop: 14 }}><Item i="flag" t="Quem recebe orações e visitas" s={central.repositories.map((item) => item.ministerio_nome).filter(Boolean).join(" e ") || "Sem ministério definido"} onClick={() => setSetup(true)} /></div>}
+    {central.canManageRepositories && <div className={k("narrow list")} style={{ marginTop: 14 }}>{central.repositories.length > 0 && <Item i="flag" t="Quem recebe orações e visitas" s={central.repositories.map((item) => item.ministerio_nome).filter(Boolean).join(" e ") || "Sem ministério definido"} onClick={() => setSetup(true)} />}
+      <Item i="clock" t="Limites de envio" s="Por hora, por dia e pausas" onClick={() => setLimits(true)} /></div>}
 
     {current && <CareSheet key={current.key} row={current} store={store} onClose={() => setOpenKey("")} />}
     {outside && <OutsideSheet communityName={communityName} onClose={() => setOutside(false)} />}
+    {limits && <LimitsSheet onClose={() => setLimits(false)} />}
     {setup && <SetupSheet store={store} onClose={() => setSetup(false)} />}
     {options && <Sheet t="Filtros" onClose={() => setOptions(false)} foot={<><Btn c="s" onClick={clear}>Limpar</Btn><Btn onClick={() => setOptions(false)}>Ver pedidos</Btn></>}><div className={k("stack")}>
       <label className={k("field")}><span>Situação</span><select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value, category: event.target.value ? "TODOS" : "PENDENTES" })}><option value="">Todas</option>{ALL_STATUSES.map((status) => <option key={status} value={status}>{status === "FINALIZADO" ? "Concluído" : statusName(status)}</option>)}</select></label>

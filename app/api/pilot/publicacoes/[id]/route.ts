@@ -3,6 +3,8 @@ import { parseFeedPostPayload } from "../../../../lib/feed-validation";
 import { recordTenantAudit } from "../../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../../lib/tenant";
 import { notifyUser } from "../../../../lib/pilot-notifications";
+import { overLimit } from "../../../../lib/send-limits";
+import { MAX_PINNED, pinPost } from "../../../../lib/pinned-posts";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -29,6 +31,8 @@ export async function PATCH(request: Request, context: Context) {
     );
   }
   const isOwner = existing.criado_por === access.user.id;
+  const blocked = await overLimit(db, "edicao", access.user.id);
+  if (blocked) return blocked;
   const canModerate = access.context.permissions.includes("feed.moderate");
   if (String(payload.acao || "").toUpperCase() === "APROVAR") {
     if (!canModerate && access.user.system_owner !== true) {
@@ -43,6 +47,14 @@ export async function PATCH(request: Request, context: Context) {
       await notifyUser(db, { userId: existing.criado_por, title: "Publicação aprovada", message: "Sua publicação foi aprovada pelo responsável da comunidade.", entityId: id, destination: `/painel?view=inicio#publicacao-${id}`, createdBy: "VÍNKULO" });
     }
     await recordTenantAudit(db, access.context, access.user.id, "PUBLICACAO_APROVADA", "SUCESSO", { publicacaoId: id });
+    return Response.json({ ok: true });
+  }
+  const pinning = String(payload.acao || "").toUpperCase();
+  if (pinning === "FIXAR" || pinning === "SOLTAR") {
+    if (!canModerate) return Response.json({ error: "Só quem modera o mural fixa publicações." }, { status: 403 });
+    if (existing.status !== "PUBLICADA") return Response.json({ error: "Publique antes de fixar." }, { status: 409 });
+    if (!await pinPost(db, access.context.comunidadeId, access.user.id, id, pinning === "FIXAR")) return Response.json({ error: `O alto do mural já tem ${MAX_PINNED} publicações. Solte uma antes de fixar outra.` }, { status: 409 });
+    await recordTenantAudit(db, access.context, access.user.id, pinning === "FIXAR" ? "PUBLICACAO_FIXADA" : "PUBLICACAO_SOLTA", "SUCESSO", { publicacaoId: id });
     return Response.json({ ok: true });
   }
   if (String(payload.acao || "").toUpperCase() === "ARQUIVAR") {

@@ -2,8 +2,9 @@ import {getRuntimeEnv} from '../../db/runtime-env';
 import {getDriveAccessToken,getGoogleConnection} from './google-integration';
 import {driveAccess,ownerToken,visitorDriveConfig,type VisitorDriveConfig} from './visitor-drive-store';
 import type {TenantContext} from './tenant';
+import {spaceOf} from './drive-space';
 
-export type FeedDriveCheck={id:'own'|'shared-visitors';own:boolean;status:'FULL'|'AVAILABLE'|'UNKNOWN'};
+export type FeedDriveCheck={id:'own'|'shared-visitors';own:boolean;status:'FULL'|'AVAILABLE'|'UNKNOWN';/** Só para a própria conta: parte ocupada, a partir de 90%. */almost?:number};
 type Source={id:FeedDriveCheck['id'];own:boolean;ownerId:number;config?:VisitorDriveConfig};
 const connected=(c:Awaited<ReturnType<typeof getGoogleConnection>>)=>Boolean(c?.drive_enabled&&!c.revoked_at&&c.refresh_token_ciphertext&&c.refresh_token_iv);
 
@@ -42,19 +43,19 @@ export function quotaStatus(value:unknown):FeedDriveCheck['status'] {
 export async function feedDriveChecks(context:TenantContext):Promise<FeedDriveCheck[]> {
   const allowed=await sources(context);
   const checks=await Promise.all(allowed.map(async source=>{
-    let status:FeedDriveCheck['status']='UNKNOWN';
+    let status:FeedDriveCheck['status']='UNKNOWN',almost:number|undefined;
     try {
       const token=source.config?await ownerToken(source.config):await getDriveAccessToken(source.ownerId);
       const response=await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota(limit,usage)',{
         headers:{Authorization:`Bearer ${token}`,Accept:'application/json'},signal:AbortSignal.timeout(8000),
       });
-      if(response.ok){const body=await response.json() as {storageQuota?:unknown};status=quotaStatus(body.storageQuota);}
+      if(response.ok){const body=await response.json() as {storageQuota?:unknown};status=quotaStatus(body.storageQuota);const space=spaceOf(body.storageQuota);if(source.own&&status==='AVAILABLE'&&space.status==='QUASE')almost=Math.floor(space.parte*100);}
     } catch {/* Unavailability is not proof of a full or recovered account. */}
-    return {source,status};
+    return {source,status,almost};
   }));
   // Recheck grants, active membership, ownership and connection after remote I/O.
   // A share revoked during the Google request must not return a private alert.
   const current=await sources(context);
   return checks.filter(({source})=>current.some(s=>s.id===source.id&&s.ownerId===source.ownerId))
-    .map(({source,status})=>({id:source.id,own:source.own,status}));
+    .map(({source,status,almost})=>({id:source.id,own:source.own,status,...(almost?{almost}:{})}));
 }

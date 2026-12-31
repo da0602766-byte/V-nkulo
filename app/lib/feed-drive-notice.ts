@@ -1,4 +1,4 @@
-export type DriveNoticeCheck={id:string;own:boolean;status:'FULL'|'AVAILABLE'|'UNKNOWN'};
+export type DriveNoticeCheck={id:string;own:boolean;status:'FULL'|'AVAILABLE'|'UNKNOWN';almost?:number};
 export type DriveNoticeMemory=Record<string,{full:boolean;collapsed:boolean}>;
 export function parseDriveNoticeMemory(raw:string|null):DriveNoticeMemory {
   try {

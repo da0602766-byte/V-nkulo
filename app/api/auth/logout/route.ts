@@ -10,5 +10,8 @@ export async function POST(request: Request) {
     return new Response(null, { status: 403 });
   }
   await destroySession();
-  return NextResponse.redirect(new URL("/login", request.url), 303);
+  const response = NextResponse.redirect(new URL("/login", request.url), 303);
+  // A cópia de navegação sai junto com a conta; a página de entrada apaga o conteúdo.
+  response.cookies.set("vk_copia", "", { path: "/", maxAge: 0 });
+  return response;
 }

@@ -1,5 +1,6 @@
 import { getD1 } from "../../../../../db";
 import { getSessionUser } from "../../../../lib/local-auth";
+import { overLimit } from "../../../../lib/send-limits";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -15,6 +16,8 @@ export async function POST(_request: Request, context: Context) {
   }
 
   const db = getD1();
+  const blocked = await overLimit(db, "inscricao", user.id);
+  if (blocked) return blocked;
   const event = await db.prepare(
     `SELECT e.id, e.comunidade_id, e.capacidade,
       SUM(CASE WHEN ce.status = 'CONFIRMADO' THEN 1 ELSE 0 END) AS confirmacoes,

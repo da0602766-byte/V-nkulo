@@ -15,6 +15,7 @@ async function load(path, dependencies = {}, globals = {}) {
   return exports;
 }
 const helpers = await load("app/lib/file-copy.ts");
+const driveErrors = await load("app/lib/google-drive-errors.ts");
 async function fixture() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(await readFile(new URL("../drizzle/0084_user_file_copies.sql", import.meta.url), "utf8"));
@@ -39,7 +40,7 @@ async function fixture() {
     if (url.searchParams.get("alt") === "media") return new Response(file.blob);
     return Response.json({ id, size: String(file.blob.size), sha256Checksum: file.hash, trashed: file.trashed || false });
   };
-  const { copyFileToDrive } = await load("app/lib/drive-file-copy.ts", { "../../db": { getD1: () => db }, "./file-copy": helpers }, { fetch: fakeFetch });
+  const { copyFileToDrive } = await load("app/lib/drive-file-copy.ts", { "../../db": { getD1: () => db }, "./file-copy": helpers, "./google-drive-errors": driveErrors }, { fetch: fakeFetch });
   return { copyFileToDrive, files, sqlite, db, get uploads() { return uploads; }, interrupt: () => { interrupt = true; } };
 }
 
@@ -84,7 +85,7 @@ test("a permanently deleted copy gets one replacement even with simultaneous ret
 });
 test("local and server file downloads do not consult Google, reject login pages, and keep file extensions", async () => {
   let googleCalls = 0;
-  const files = await load("app/lib/device-files.ts", { "./file-copy": helpers, "./local-media": { readLocalMedia: async () => ({ blob: new Blob(["offline"]), name: "foto.png", type: "image/png" }) } }, {
+  const files = await load("app/lib/device-files.ts", { "./file-copy": helpers, "./native-files": { nativeFilesReady: () => false }, "./local-media": { readLocalMedia: async () => ({ blob: new Blob(["offline"]), name: "foto.png", type: "image/png" }) } }, {
     window: { location: { origin: "https://app.test" } }, fetch: async url => {
       if (String(url).includes("google")) googleCalls++;
       return String(url).includes("login") ? new Response("login", { headers: { "Content-Type": "text/html" } }) : new Response("photo", { headers: { "Content-Type": "image/jpeg" } });
@@ -99,7 +100,7 @@ test("copy download endpoint denies anonymous users and another user's file", as
   const route = await load("app/api/storage/copies/route.ts", {
     "../../../../db": { getD1: () => f.db }, "../../../lib/local-auth": { getSessionUser: async () => user },
     "../../../lib/google-integration": { getGoogleConnection: async () => ({ drive_enabled: 1, google_email: "a" }), getDriveAccessToken: async () => "token", DriveReconnectRequired: class extends Error {}, readDriveFile: () => { throw new Error("must not read another user's file"); } },
-    "../../../lib/drive-file-copy": { copyFileToDrive: f.copyFileToDrive }, "../../../lib/file-copy": helpers,
+    "../../../lib/drive-file-copy": { copyFileToDrive: f.copyFileToDrive }, "../../../lib/file-copy": helpers, "../../../lib/google-drive-errors": driveErrors, "../../../lib/send-limits": { overLimit: async () => null },
   });
   const request = new Request("https://app.test/api/storage/copies?file=private");
   assert.equal((await route.GET(request)).status, 401); assert.equal((await route.POST(request)).status, 401);

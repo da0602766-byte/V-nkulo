@@ -7,7 +7,7 @@ import { Av, HqM, HqT, type Face } from "../face";
 import { accessLabel, AccessSheet } from "../Hier";
 import { k } from "../k";
 import { usePhoto } from "../manage/Photo";
-import { visit } from "../nav";
+import { useParam, visit } from "../nav";
 import { say, sayError } from "../say";
 import Sheet from "../Sheet";
 import { moment } from "../time";
@@ -47,6 +47,13 @@ export default function Account({ person, keys, onSaved }: { person?: Face; keys
     visit({ google: null, googleErro: null }, "none", true);
   }, []);
   const again = useCallback(async () => setStorage(await readStorage()), []);
+  // O aviso de Drive cheio abre direto a limpeza.
+  const [cleaning, setCleaning] = useState(false), called = useParam("espaco") === "1";
+  useEffect(() => {
+    if (!called || !storage) return;
+    const timer = window.setTimeout(() => { setCleaning(true); setOpen("arquivos"); visit({ espaco: null }, "none", true); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [called, storage]);
 
   const store = async (next: Form, photo: string) => {
     const { account } = data!;
@@ -88,7 +95,7 @@ export default function Account({ person, keys, onSaved }: { person?: Face; keys
       <div className={k("stack")} style={{ gap: 10 }}><Btn c="w" i="cam" onClick={() => { setOpen(""); photo.pick(); }}>Trocar foto</Btn><Btn c="bad w" i="trash" run={async () => { await savePhoto(""); return () => setOpen(""); }}>Remover</Btn></div></Sheet>}
     {open === "acessos" && person && <AccessSheet mine p={me} keys={keys || []} onClose={() => setOpen("")} />}
     {open === "dados" && <DataSheet data={data} form={form} setForm={setForm} dirty={dirty} onSave={async () => { const saved = await store(form, account.fotoPerfil); return () => { setForm(formOf(saved)); setOpen(""); say({ i: "check", t: "Seus dados foram salvos" }); }; }} onDrop={() => { setForm(formOf(data)); setOpen(""); }} onClose={() => setOpen("")} />}
-    {storage && open === "arquivos" && <FilesSheet data={storage} local={local} onClose={() => setOpen("")} />}
+    {storage && open === "arquivos" && <FilesSheet data={storage} local={local} cleaning={cleaning} onClose={() => { setOpen(""); setCleaning(false); }} />}
     {storage && open === "destino" && <Sheet t="Guardar arquivos novos em" onClose={() => setOpen("")}><div className={k("stack")} role="radiogroup" aria-label="Destino dos arquivos novos">
       {([["GOOGLE_DRIVE", "Google Drive", connected ? "Abre em qualquer aparelho seu." : "Conecte sua Conta Google primeiro."], ["LOCAL", "Neste aparelho", "Pode ser perdido ao limpar o navegador ou trocar de celular."]] as [Provider, string, string][]).map(([id, name, note]) => <Opt key={id} label={name} disabled={id === "GOOGLE_DRIVE" && !connected} on={storage.preference.provider === id} go={() => { void choose({ provider: id }).then(() => { setOpen(""); say({ i: "check", t: "Destino atualizado", s: name }); }).catch(sayError); }}><span className={k("g")}><b className={k("b")}>{name}</b><span className={k("mute sm")} style={{ display: "block" }}>{note}</span></span></Opt>)}</div>
       <p className={k("mute sm")} style={{ marginTop: 12 }}>Vale para o que você guardar daqui em diante. Para levar os anteriores, abra Meus arquivos.</p></Sheet>}

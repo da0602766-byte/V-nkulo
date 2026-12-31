@@ -2,6 +2,7 @@ import { normalizeReminder } from "../../../lib/care-note-reminders";
 import { getD1 } from "../../../../db";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { overLimit } from "../../../lib/send-limits";
 
 const COLORS = new Set(["amarelo", "rosa", "azul", "verde"]);
 const MAX_NOTES = 80;
@@ -158,6 +159,8 @@ export async function POST(request: Request) {
   if ("error" in access) return access.error;
   const note = normalizeNote(await request.json().catch(() => null));
   if (!note) return Response.json({ error: "Escreva uma anotação e, se desejar um lembrete, escolha uma data e hora futuras." }, { status: 400 });
+  const blocked = await overLimit(getD1(), "cadastro", access.user.id);
+  if (blocked) return blocked;
   const stored = await readNotes(access.context.comunidadeId, access.user.id);
   const notes = [note, ...stored.notes.filter((item) => item.id !== note.id)].slice(0, MAX_NOTES);
   if (!await saveNotes(access.context.comunidadeId, access.user.id, notes, stored.version)) return Response.json({ error: "As anotações mudaram. Atualize e tente novamente." }, { status: 409 });

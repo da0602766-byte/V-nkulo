@@ -1,17 +1,15 @@
 "use client";
 import { useEffect, useState } from "react";
 import { centralCsv, centralReportRows, type CentralData, type CentralMinistry } from "../../lib/community-central";
+import { saveMade, savedText } from "../../lib/device-files";
 import { k } from "../k";
-import { say } from "../say";
+import { say, sayError } from "../say";
 import { Empty } from "../ui";
 
 /** Baixa a planilha do período mostrado, inteira ou de um ministério só. */
 export function downloadCsv(data: CentralData, name: string, only?: CentralMinistry) {
-  const url = URL.createObjectURL(new Blob([centralCsv(only ? centralReportRows(data, [only], true) : centralReportRows(data))], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url; link.download = `${name}-${new Date().toLocaleDateString("en-CA")}.csv`; link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  say({ i: "dl", t: "Planilha pronta", s: "O arquivo foi para os seus downloads" });
+  void saveMade([centralCsv(only ? centralReportRows(data, [only], true) : centralReportRows(data))], `${name}-${new Date().toLocaleDateString("en-CA")}.csv`, "text/csv;charset=utf-8")
+    .then((how) => say({ i: "dl", ...savedText(how) })).catch((error) => { if ((error as Error).name !== "AbortError") sayError(error); });
 }
 
 export type Series = { color: string; name: string; unit: string };

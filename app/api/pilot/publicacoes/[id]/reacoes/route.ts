@@ -1,6 +1,7 @@
 import { getD1 } from "../../../../../../db";
 import { postReaderSql } from "../../../../../lib/post-audience";
 import { requireTenantPermission } from "../../../../../lib/tenant";
+import { overLimit } from "../../../../../lib/send-limits";
 
 type Context = { params: Promise<{ id: string }> };
 const TYPES = ["AMEM", "CORACAO", "ORACAO", "ALEGRIA"] as const;
@@ -51,6 +52,8 @@ async function toggle(request: Request, routeContext: Context, adding: boolean) 
   const context = await verifyPost(postId, access);
   if (!context) return Response.json({ error: "Publicação não encontrada." }, { status: 404 });
   const db = getD1();
+  const blocked = await overLimit(db, "reacao", context.user.id);
+  if (blocked) return blocked;
   if (adding) {
     // D1 executes the batch as one transaction: competing choices cannot
     // leave two reactions. Replace legacy multi-selection rows for this user.

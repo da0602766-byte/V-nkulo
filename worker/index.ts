@@ -252,7 +252,7 @@ function validateApiRequest(request: Request, url: URL) {
   }
   const contentLength = Number(request.headers.get("content-length") || 0);
   const maximumBodyBytes =
-    url.pathname === "/api/storage/copies" ? 20 * 1024 * 1024 + 65536 :
+    url.pathname === "/api/storage/copies" || url.pathname === "/api/storage/entrega" || /^\/api\/pilot\/ministerios\/\d+\/documentos$/.test(url.pathname) ? 20 * 1024 * 1024 + 65536 :
     url.pathname === '/api/pilot/visitantes/armazenamento' ? 5 * 1024 * 1024 :
     /^\/api\/proprietario\/modulos\/[a-f0-9-]{36}\/imagens$/.test(url.pathname)
       ? 8 * 1024 * 1024

@@ -13,6 +13,7 @@ import {
 import { recordPromotionNotice } from "../../../../lib/recepcao";
 import { recordTenantAudit } from "../../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../../lib/tenant";
+import { removeMinistryDocs } from "../../../../lib/ministry-docs";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -494,5 +495,6 @@ export async function DELETE(_request: Request, context: Context) {
     )
     .bind(id, access.context.comunidadeId)
     .run();
+  await removeMinistryDocs(db, access.context.comunidadeId, id);
   return Response.json({ ok: true });
 }

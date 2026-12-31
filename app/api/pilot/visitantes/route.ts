@@ -9,6 +9,7 @@ import {
   migrateVisitorAgeCategories,
   resolveAutomaticVisitorCategory,
 } from "../../../lib/visitor-category-rules";
+import { overLimit } from "../../../lib/send-limits";
 
 const BAPTISM = new Set(["SIM", "NAO", "NAO_INFORMADO"]);
 const STATUS = new Set([
@@ -295,6 +296,8 @@ export async function POST(request: Request) {
   const db = getD1();
   const custom = await validateVisitorCustomValues(db, access.context.comunidadeId, payload.camposPersonalizados);
   if (custom.error) return Response.json({ error:custom.error }, { status:400 });
+  const blocked = await overLimit(db, "cadastro", access.user.id);
+  if (blocked) return blocked;
   const duplicates = await findPotentialDuplicates(db, access.context.comunidadeId, {
     nome,
     telefone,

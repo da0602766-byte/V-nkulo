@@ -6,6 +6,7 @@ import ts from "typescript";
 import { createPilotD1, createPilotUser } from "./helpers/sqlite-d1.mjs";
 import * as audience from "../app/lib/post-audience.ts";
 import * as hierarchy from "../app/lib/community-hierarchy.mjs";
+import * as sync from "../app/lib/navigation-sync.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 function compile(path, dependencies = {}, globals = {}) {
@@ -35,11 +36,15 @@ async function fixture(t) {
     "../../../../../db": { getD1: () => d1 },
     "../../../../../../db": { getD1: () => d1 },
   };
+  const pinned = compile("app/lib/pinned-posts.ts");
   for (const prefix of ["../../../lib/", "../../../../lib/", "../../../../../lib/"]) {
     Object.assign(dependencies, {
       [`${prefix}tenant`]: { requireTenantPermission: async (permission) => { assert.equal(permission, "feed.view"); return access; } },
       [`${prefix}tenant-audit`]: { recordTenantAudit: async (...args) => audit.push(args) },
       [`${prefix}feed-validation`]: {},
+      [`${prefix}send-limits`]: { overLimit: async () => null },
+      [`${prefix}pinned-posts`]: pinned,
+      [`${prefix}navigation-sync`]: sync,
       [`${prefix}post-audience`]: audience,
       [`${prefix}community-hierarchy.mjs`]: hierarchy,
       [`${prefix}community-hierarchy-storage`]: { getCommunityHierarchy: async () => null },

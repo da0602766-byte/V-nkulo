@@ -2,7 +2,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import FeedIcon from "./feed/FeedIcon";
 import TransientFeedback from "./TransientFeedback";
-import { prepareDeviceFile, savePreparedFile, syncFileToDrive } from "../lib/device-files";
+import { needsFreshTap, prepareDeviceFile, savedText, savePreparedFile, syncFileToDrive } from "../lib/device-files";
 import { storeLocalMedia } from "../lib/local-media";
 import { MAX_COPY_BYTES } from "../lib/file-copy";
 import "../file-saving.css";
@@ -35,8 +35,8 @@ export default function FileSaveActions({ source, name = "arquivo", file, ownerI
       const prepared = file || await prepareDeviceFile(source!, name);
       if (!prepared.size || prepared.size > MAX_COPY_BYTES) throw new Error("Escolha um arquivo de até 20 MB.");
       if (action === "download") {
-        setReady(prepared);
-        setNotice({ text: "Arquivo pronto. Toque em Salvar arquivo e escolha onde guardar no celular." });
+        if (needsFreshTap()) { setReady(prepared); setNotice({ text: "Arquivo pronto. Toque em Salvar arquivo e escolha onde guardar no celular." }); }
+        else { const done = savedText(await savePreparedFile(prepared, source)); setNotice({ text: `${done.t}. ${done.s}.` }); }
       } else if (action === "drive") {
         const result = await syncFileToDrive(prepared);
         setNotice({ text: result.alreadySaved ? "Este arquivo já está salvo no seu Drive. Nenhuma cópia duplicada foi criada." : "Cópia conferida e salva no seu Google Drive." });
@@ -56,8 +56,8 @@ export default function FileSaveActions({ source, name = "arquivo", file, ownerI
     if (!ready || lock.current) return;
     lock.current = true;
     try {
-      const result = await savePreparedFile(ready, source);
-      setNotice({ text: result === "shared" ? "Arquivo enviado à opção escolhida no celular." : "Download solicitado. Confira a pasta Downloads do aparelho." });
+      const done = savedText(await savePreparedFile(ready, source));
+      setNotice({ text: `${done.t}. ${done.s}.` });
       setReady(null);
     } catch (error) {
       if ((error as Error).name !== "AbortError") setNotice({ text: "O celular não abriu a opção de salvar. Toque em Salvar arquivo para tentar novamente.", error: true });

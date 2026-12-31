@@ -10,6 +10,7 @@ import { hierarchyLevel, parseHierarchyLevels } from "../../../lib/community-hie
 import { hasGlobalMinistryManagement, hasGlobalScheduleManagement } from "../../../lib/ministry-access";
 import { getActiveTenantContext } from "../../../lib/tenant";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
+import { overLimit } from "../../../lib/send-limits";
 
 function clean(value: unknown, maximum: number) {
   return String(value ?? "").trim().slice(0, maximum);
@@ -170,6 +171,8 @@ export async function POST(request: Request) {
     );
   }
   const db = getD1();
+  const blocked = await overLimit(db, "comunidade", user.id);
+  if (blocked) return blocked;
   const configRow = await db
     .prepare(
       "SELECT valor FROM configuracoes WHERE chave = 'community_creation_form:v1' LIMIT 1",

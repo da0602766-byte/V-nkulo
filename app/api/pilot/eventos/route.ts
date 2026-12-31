@@ -3,6 +3,7 @@ import { parseEventPayload } from "../../../lib/event-validation";
 import { ensureEventVotingTables, parsePollJson } from "../../../lib/event-voting";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { overLimit } from "../../../lib/send-limits";
 
 const MAX_EVENTS = 100;
 
@@ -189,6 +190,8 @@ export async function POST(request: Request) {
   }
   const db = getD1();
   if (parsed.enquete) await ensureEventVotingTables(db);
+  const blocked = await overLimit(db, "evento", access.user.id);
+  if (blocked) return blocked;
   const result = await db
     .prepare(
       `INSERT INTO eventos_comunidade

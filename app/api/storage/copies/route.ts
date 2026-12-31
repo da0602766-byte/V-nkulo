@@ -2,6 +2,8 @@ import { getD1 } from "../../../../db";
 import { getSessionUser } from "../../../lib/local-auth";
 import { getGoogleConnection, getDriveAccessToken, DriveReconnectRequired, readDriveFile } from "../../../lib/google-integration";
 import { copyFileToDrive } from "../../../lib/drive-file-copy";
+import { GoogleDriveWriteError } from "../../../lib/google-drive-errors";
+import { overLimit } from "../../../lib/send-limits";
 import { MAX_COPY_BYTES, safeFileName } from "../../../lib/file-copy";
 
 const noStore = { "Cache-Control": "no-store" };
@@ -16,6 +18,8 @@ export async function POST(request: Request) {
   if (!user?.ativo) return Response.json({ error: "Entre na sua conta para salvar no Drive." }, { status: 401 });
   if (request.headers.get("origin") && request.headers.get("origin") !== new URL(request.url).origin) return new Response(null, { status: 403 });
   if (Number(request.headers.get("content-length")) > MAX_COPY_BYTES + 65536) return Response.json({ error: "Use arquivos de até 20 MB." }, { status: 413 });
+  const blocked = await overLimit(getD1(), "copia", user.id);
+  if (blocked) return blocked;
   try {
     const connection = await getGoogleConnection(user.id);
     const token = await getDriveAccessToken(user.id);
@@ -27,7 +31,7 @@ export async function POST(request: Request) {
     const copy = await copyFileToDrive(user.id, connection!.google_email, token, file);
     return Response.json(copy, { headers: noStore });
   } catch (error) {
-    return Response.json({ error: (error as Error).message || "Não foi possível salvar no Drive.", reconnect: error instanceof DriveReconnectRequired }, { status: 409, headers: noStore });
+    return Response.json({ error: (error as Error).message || "Não foi possível salvar no Drive.", reconnect: error instanceof DriveReconnectRequired, cheio: error instanceof GoogleDriveWriteError && error.status === 507 }, { status: error instanceof GoogleDriveWriteError ? error.status : 409, headers: noStore });
   }
 }
 

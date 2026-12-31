@@ -11,6 +11,7 @@ import { hour } from "../Trip";
 import { cap, moment } from "../time";
 import { Block, Btn, Count, Empty, Hold, Ic, Icn, Item, Opt, Seg, Tabs, Tag, Wait } from "../ui";
 import { Checks, DateBox, LinkItems, Songs } from "./parts";
+import TeamDocs from "./Docs";
 import Repertoire from "./Repertoire";
 import { ArchiveSheet, ChannelsSheet, IdentitySheet, LeadSheet } from "./Settings";
 import { StepsSheet } from "./Schedule";
@@ -60,7 +61,7 @@ export default function Team({ store, ministry, tab: asked, goTab, now, userId, 
         : !store.library.some((item) => item.ministerio_id === ministry.id) && ministry.categoria !== "LOUVOR" ? <Empty i="music" t="Sem repertório" s="Músicas e materiais das escalas aparecem aqui." /> : null}
         <Repertoire store={store} ministry={ministry} canManage={plan || manage} onOpen={(t, list) => setLinks({ t, list })} /></>}
       {tab === "disp" && mine && <Availability store={store} ministry={ministry} mine={mine} />}
-      {tab === "docs" && <Docs schedules={[...coming, ...past].slice(0, 20)} all={all} checks={(store.checks || []).filter((item) => all.some((schedule) => schedule.id === item.escala_id))} reports={permissions.includes("reports.view")} nothing={nothing} />}
+      {tab === "docs" && <><TeamDocs key={ministry.id} ministryId={ministry.id} now={now} /><Docs schedules={[...coming, ...past].slice(0, 20)} all={all} checks={(store.checks || []).filter((item) => all.some((schedule) => schedule.id === item.escala_id))} reports={permissions.includes("reports.view")} /></>}
       {tab === "hist" && <History schedules={all} onSchedule={onSchedule} />}
       {tab === "conf" && <Settings store={store} ministry={ministry} onBack={onBack} />}
     </div>
@@ -169,9 +170,9 @@ function Availability({ store, ministry, mine }: { store: Store; ministry: Minis
     <Btn c="w" run={async () => { await store.act(`/api/pilot/ministerios/${ministry.id}`, { acao: "ATUALIZAR_MINHA_DISPONIBILIDADE", diasDisponiveis: days, periodoPreferido: PERIODS[period][0] }, "PATCH", "Não foi possível salvar sua disponibilidade."); say({ t: "Disponibilidade salva", s: ministry.nome }); }}>Salvar disponibilidade</Btn></>;
 }
 
-function Docs({ schedules, all, checks, reports, nothing }: { schedules: Schedule[]; all: Schedule[]; checks: { status: string }[]; reports: boolean; nothing: React.ReactNode }) {
+function Docs({ schedules, all, checks, reports }: { schedules: Schedule[]; all: Schedule[]; checks: { status: string }[]; reports: boolean }) {
   const [at, setAt] = useState(0), picked = schedules.find((item) => item.id === at) || schedules[0], people = all.flatMap((item) => item.designacoes);
-  return <>{picked ? <>{schedules.length > 1 && <label className={k("field")} style={{ marginBottom: 12 }}><span>De qual escala</span><select value={picked.id} onChange={(event) => setAt(Number(event.target.value))}>{schedules.map((item) => <option key={item.id} value={item.id}>{item.titulo} · {moment(item.inicia_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</option>)}</select></label>}<Documents schedule={picked} /></> : <>{nothing}</>}
+  return <>{picked && <Block t="PDF e imagem das escalas">{schedules.length > 1 && <label className={k("field")} style={{ marginBottom: 12 }}><span>De qual escala</span><select value={picked.id} onChange={(event) => setAt(Number(event.target.value))}>{schedules.map((item) => <option key={item.id} value={item.id}>{item.titulo} · {moment(item.inicia_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</option>)}</select></label>}<Documents schedule={picked} /></Block>}
     {reports && all.length > 0 && <Block t="Números da equipe"><div className={k("stats")}>{([[all.filter((item) => item.status === "PUBLICADA").length, "publicadas"], [people.filter((item) => item.status === "CONFIRMADA").length, "confirmações"], [people.filter((item) => ["INDISPONIVEL", "AUSENTE"].includes(item.status)).length, "não puderam"], [checks.filter((item) => item.status === "FEITO").length, "tarefas feitas"]] as const).map(([total, name]) => <div key={name}><b className={k("num")}>{total}</b><span>{name}</span></div>)}</div></Block>}</>;
 }
 

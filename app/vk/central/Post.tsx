@@ -33,7 +33,7 @@ const host = (link: string) => { try { return new URL(link).hostname.replace(/^w
 type Props = {
   post: FeedItem; now: number; communityName: string; userId: number; moderator: boolean; canChat: boolean; fresh: boolean; readOnly: boolean;
   onEdit: (post: FeedItem) => void; onChanged: () => Promise<void>;
-  /** Foto ampliada: o mural diz qual está aberta e quais são as vizinhas. */ onView: (id: number) => void; view?: { at: number; total: number; before: number; after: number };
+  /** Foto ampliada: o mural diz qual está aberta e quais são as vizinhas. */ onView: (id: number) => void; view?: { at: number; total: number; before: number; after: number; previous?: string; next?: string };
 };
 export default memo(function Post({ post, now, communityName, userId, moderator, canChat, fresh, readOnly, onEdit, onChanged, onView, view }: Props) {
   // O que mudou aqui vale até o mural trazer a publicação de novo do servidor.
@@ -61,7 +61,7 @@ export default memo(function Post({ post, now, communityName, userId, moderator,
     } catch (cause) { update(before); sayError(cause); }
     finally { busy.current = false; }
   }
-  const change = async (action: "APROVAR" | "ARQUIVAR") => { await ask(`/api/pilot/publicacoes/${post.id}`, { method: "PATCH", body: { acao: action } }); await onChanged(); };
+  const change = async (action: "APROVAR" | "ARQUIVAR" | "FIXAR" | "SOLTAR") => { await ask(`/api/pilot/publicacoes/${post.id}`, { method: "PATCH", body: { acao: action } }); await onChanged(); };
   const onCount = useCallback((value: number) => update({ comments: value }), [update]);
   const close = () => setSheet("");
   const press = () => { held.current = false; hold.current = window.setTimeout(() => { held.current = true; buzz(14); setSheet("reagir"); }, 480); };
@@ -75,7 +75,7 @@ export default memo(function Post({ post, now, communityName, userId, moderator,
       <button type="button" onClick={() => setSheet("compartilhar")} aria-label="Compartilhar publicação"><Ic n="share" s={21} />{viewer && <span className={k("so")}>Compartilhar</span>}</button></div>;
 
   return <article id={`publicacao-${post.id}`} className={k("post", fresh && "nova", reserved && "res")} style={reserved ? groupStyle(reserved[0]) : undefined} tabIndex={-1} data-post-category={post.categoria}>
-    {reserved && <ReservedTag groups={reserved} />}
+    {(reserved || Boolean(post.fixada)) && <div className={k("row")} style={{ gap: 8, flexWrap: "wrap" }}>{Boolean(post.fixada) && <Tag c="v"><Ic n="fixo" s={14} />Fixada</Tag>}{reserved && <ReservedTag groups={reserved} />}</div>}
     <div className={k("row")}><Av p={person} z={44} /><div className={k("g")}><b className={k("b")}><VerifiedOwnerName name={author} verified={Boolean(post.autor_verificado)} /></b><HqL p={person} x={agoLong(post.criado_em, now)} /></div>
       {!readOnly && <button type="button" className={k("ib")} onClick={() => setSheet("mais")} aria-haspopup="dialog" aria-label={`Opções da publicação de ${author}`}><Ic n="more" /></button>}</div>
     {!published && <div className={k("row")} style={{ marginTop: 12, gap: 10 }}><Tag c={post.status === "RASCUNHO" ? "" : "warn"}><Ic n={post.status === "RASCUNHO" ? "edit" : "clock"} s={14} />{post.status === "RASCUNHO" ? "Rascunho" : "Aguardando aprovação"}</Tag>
@@ -87,7 +87,7 @@ export default memo(function Post({ post, now, communityName, userId, moderator,
     {published && acts()}
     {view && post.imagem_url && <Viewer key={post.id} postId={post.id} src={post.imagem_url} thumbnail={post.imagem_thumbnail_url} alt={post.imagem_alt || post.titulo} open={open} onCount={onCount} talk={published}
       head={<><Av p={person} z={42} /><div className={k("g")}><b className={k("b")}><VerifiedOwnerName name={author} verified={Boolean(post.autor_verificado)} /></b><HqL p={person} x={agoLong(post.criado_em, now)} /></div></>} tag={reserved && <ReservedTag groups={reserved} />}
-      title={title} text={post.conteudo || post.resumo} acts={published ? acts(true) : null} at={view.at} total={view.total} onSave={() => setSheet("imagem")} onClose={() => onView(0)}
+      title={title} text={post.conteudo || post.resumo} acts={published ? acts(true) : null} at={view.at} total={view.total} before={view.previous} after={view.next} onSave={() => setSheet("imagem")} onClose={() => onView(0)}
       onBefore={view.before ? () => onView(view.before) : undefined} onAfter={view.after ? () => onView(view.after) : undefined} />}
 
     {sheet === "comentar" && <CommentsSheet postId={post.id} open={open} onClose={close} onCount={onCount} />}
@@ -101,6 +101,7 @@ export default memo(function Post({ post, now, communityName, userId, moderator,
       {(Boolean(post.can_edit) || own) && <Item i="edit" t="Editar" end={null} onClick={() => { close(); onEdit(post); }} />}
       {published && <Item i="hands" t="Reagir de outro jeito" s="Amei, estou orando ou que alegria" end={null} onClick={() => setSheet("reagir")} />}
       {post.imagem_url && <Item i="img" t="Opções da imagem" s="Ampliar, baixar ou guardar" end={null} onClick={() => setSheet("imagem")} />}
+      {published && moderator && <Item i="fixo" t={post.fixada ? "Soltar do alto" : "Fixar no alto"} s={post.fixada ? "Volta para a ordem normal" : "Quem chega vê primeiro. Até 3 no mural"} end={null} onClick={() => { close(); void change(post.fixada ? "SOLTAR" : "FIXAR").then(() => say({ i: "fixo", t: post.fixada ? "Publicação solta" : "Publicação fixada" })).catch(sayError); }} />}
       {(Boolean(post.can_hide) || own || moderator) && <Item i="eye" t="Ocultar do mural" s="O histórico continua guardado" end={null} onClick={() => setSheet("ocultar")} />}
       {!own && <Item i="alert" t="Denunciar" s="A equipe responsável analisa" end={null} onClick={() => { close(); window.dispatchEvent(new CustomEvent("vinkulo:open-feedback", { detail: { type: "DENUNCIA", entityType: "PUBLICACAO", entityId: post.id } })); }} />}
       {Boolean(post.can_delete) && <Item i="trash" ic="bad" t={<span style={{ color: "var(--bad)" }}>Excluir</span>} s="Apaga também comentários e reações" end={null} onClick={() => setSheet("excluir")} />}

@@ -1,6 +1,7 @@
 import { getD1 } from "../../../../../../db";
 import { ensureEventVotingTables, parsePollJson } from "../../../../../lib/event-voting";
 import { requireTenantPermission } from "../../../../../lib/tenant";
+import { overLimit } from "../../../../../lib/send-limits";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -14,6 +15,8 @@ export async function POST(request: Request, context: Context) {
     return Response.json({ error: "Opção de votação inválida." }, { status: 400 });
   }
   const db = getD1();
+  const blocked = await overLimit(db, "inscricao", access.user.id);
+  if (blocked) return blocked;
   await ensureEventVotingTables(db);
   const event = await db.prepare(
     `SELECT e.id, e.status, q.opcoes_json

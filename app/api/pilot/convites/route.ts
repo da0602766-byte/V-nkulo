@@ -3,6 +3,7 @@ import { canInviteAtLevel, INVITE_LEVEL_PREFIX, readInviteLevel } from "../../..
 import { emailProblem } from "../../../lib/email-check";
 import { normalizeEmail, sha256 } from "../../../lib/local-auth";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { overLimit } from "../../../lib/send-limits";
 
 const MAX_ACTIVE_INVITES = 10;
 const INVITE_DURATION_HOURS = 48;
@@ -63,6 +64,8 @@ export async function POST(request: Request) {
   const db = getD1();
   const nivel = payload.nivel === undefined ? 0 : Number(payload.nivel);
   if (nivel !== 0 && readInviteLevel(nivel) !== nivel) return Response.json({ error: "Escolha um nível da hierarquia." }, { status: 400 });
+  const blocked = await overLimit(db, "convite", access.user.id);
+  if (blocked) return blocked;
   if (!await canInviteAtLevel(db, access.context, nivel)) {
     return Response.json({ error: "Você só pode convidar para níveis abaixo do seu." }, { status: 403 });
   }

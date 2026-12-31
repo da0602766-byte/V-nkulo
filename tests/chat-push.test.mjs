@@ -37,6 +37,7 @@ async function fixture(t) {
     "../../../lib/access-security": await moduleAt("app/lib/access-security.ts", {
       "../../db": { getD1: () => d1 }, "../../db/runtime-env": { getRuntimeEnv: () => ({ AUTH_SECRET: "segredo-ficticio-do-chat" }) }, "./local-auth": {},
     }),
+    "../../../lib/send-limits": { overLimit: async () => null },
     "../../../lib/chat-typing": await moduleAt("app/lib/chat-typing.ts", {}),
     "../../../lib/chat-retention": retention, "../../../lib/push-delivery-queue": { scheduleWebPushDelivery: db => wakeups.push(db) },
   });

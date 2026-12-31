@@ -13,6 +13,7 @@ async function fixture(t) {
   const dependencies = {
     '../../../db': {getD1: () => d1},
     '../../lib/local-auth': {getSessionUser: async () => ({id,nome:'Pessoa de teste',ativo:true})},
+    '../../lib/send-limits': {overLimit: async () => null},
     '../../lib/tenant': {getActiveTenantContext: async () => ({context:{comunidadeId:1}})},
     '../../lib/google-integration': {
       getDriveAccessToken: async () => {driveCalls.push('token');return 'fixture-token';},

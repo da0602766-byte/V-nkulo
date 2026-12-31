@@ -58,44 +58,6 @@ export function showDeviceNotification(notification: DeviceNotification) {
   }
 }
 
-export async function downloadFileForDevice(url: string, filename: string) {
-  if (typeof window === "undefined") return false;
-  const safeFilename = filename.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120) || "documento.pdf";
-  const absoluteUrl = new URL(url, window.location.origin).toString();
-  const isInstalledAndroidApp = /Android/i.test(window.navigator.userAgent) && Boolean(window.VinkuloAndroid);
-
-  // Em versões já distribuídas do APK, o bridge de download não devolve um
-  // resultado confiável: a tela ficava em "Preparando" sem salvar o arquivo.
-  // A navegação para uma resposta attachment é tratada pelo DownloadManager
-  // do Android e mantém os cookies da sessão atual.
-  if (isInstalledAndroidApp) {
-    window.location.assign(absoluteUrl);
-    return true;
-  }
-
-  const response = await fetch(absoluteUrl, { credentials: "include" });
-  if (!response.ok) throw new Error("Não foi possível preparar o PDF para download.");
-  const blob = await response.blob();
-  const file = typeof File === "function"
-    ? new File([blob], safeFilename, { type: blob.type || "application/pdf" })
-    : null;
-  if (file && /Android/i.test(window.navigator.userAgent) && navigator.share && navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title: safeFilename });
-    return true;
-  }
-
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = objectUrl;
-  anchor.download = safeFilename;
-  anchor.rel = "noopener";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
-  return true;
-}
-
 export function shareToWhatsAppApp(message: string) {
   if (typeof window === "undefined") return false;
   const share = window.VinkuloAndroid?.shareToWhatsApp;

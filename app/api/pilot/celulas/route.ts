@@ -1,6 +1,7 @@
 import { getD1 } from "../../../../db";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../lib/tenant";
+import { overLimit } from "../../../lib/send-limits";
 
 type CellRow = {
   id: number;
@@ -259,6 +260,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "Informe nome, líder e ao menos um dia de reunião." }, { status: 400 });
   }
   const db = getD1();
+  const blocked = await overLimit(db, "grupo", access.user.id);
+  if (blocked) return blocked;
   const leader = legacyRequest
     ? await db.prepare(`SELECT id, nome FROM usuarios WHERE id = ? AND ativo = 1`).bind(liderUsuarioId).first<{ id: number; nome: string }>()
     : await db.prepare(
