@@ -27,21 +27,29 @@ import CloseDetailsOnOutside from "./CloseDetailsOnOutside";
 import "../vk/vk.css";
 import Explore from "../vk/open/Explore";
 import { WELCOME } from "../vk/welcome";
+import Hello, { type HelloWay } from "../vk/Hello";
+import Nudge from "../vk/Nudge";
+import PraySheet from "../vk/Pray";
+import { communityColors } from "../vk/central/art";
+import { useMenuPrefs } from "../vk/menu-prefs";
+import type { NudgeOption } from "../lib/nudges";
+import { favoriteIds, toggleFavorite } from "../lib/menu-favorites";
 import Central from "../vk/central/Central";
 import { SideHighlight } from "../vk/central/Highlight";
 import type { FeedItem as FeedPost } from "../vk/central/feed";
 import { Av, face, ini, type Face } from "../vk/face";
 import { accessFrom } from "../vk/Hier";
-import { Dock, Rail, Top, View as Stage, type Area } from "../vk/Frame";
+import { Dock, Rail, Top, View as Stage, type Area, type MenuControl } from "../vk/Frame";
 import { k } from "../vk/k";
 import { fromOldAddress, isOldManagement, sectionsFor } from "../vk/manage/sections";
 import { pickShortcuts, USUAL_SHORTCUTS } from "../lib/mobile-shortcuts";
-import { AccountSheet, AppearanceSheet, CreateSheet, LeaveSheet, MenuSheet, ShortcutSheet, type CreateAction } from "../vk/Menus";
+import { AccountSheet, AppearanceSheet, CreateSheet, FavoritesSheet, LeaveSheet, MenuSheet, ShortcutSheet, type CreateAction } from "../vk/Menus";
 import { leave, onNavigate, visit } from "../vk/nav";
 import Page from "../vk/page";
 import { say, sayError } from "../vk/say";
 import { closeSheets } from "../vk/Sheet";
-import { useNewSignal } from "../vk/signals";
+import { canManageRequests } from "../lib/request-access";
+import { helloDue, markHello, markPrayed, prayedToday, setHello, useNewSignal } from "../vk/signals";
 import { snd } from "../vk/sound";
 import Toasts from "../vk/Toasts";
 import { Btn, Empty, Head, Ic } from "../vk/ui";
@@ -170,6 +178,8 @@ type PilotDashboardProps = {
   userName: string;
   userEmail: string;
   userPhotoUrl: string;
+  /** Já viu a apresentação e não tem promoção esperando. */
+  introduced?: boolean;
   systemOwner: boolean;
   initialView: string;
   visitors: VisitorArea;
@@ -199,13 +209,14 @@ function PilotDashboardContent({
   initialView,
   visitors,
   communityTheme: themeAtStart,
+  introduced = true,
 }: PilotDashboardProps) {
   const draftNavigation = useWorkspaceDraftNavigation();
   const allowDeparture = draftNavigation?.allowDeparture;
   const [view, setView] = useState<View>(entryView(initialView));
   // O que a Gestão muda aparece na hora, sem recarregar o painel.
   const [communityTheme, setCommunityTheme] = useState(themeAtStart), [communityName, setCommunityName] = useState(active.comunidadeNome), [parkingEnabled, setParkingEnabled] = useState(parkingAtStart);
-  const [sheet, setSheet] = useState<"menu" | "create" | "account" | "appearance" | "leave" | "shortcuts" | null>(null);
+  const [sheet, setSheet] = useState<"menu" | "create" | "account" | "appearance" | "leave" | "shortcuts" | "favorites" | null>(null);
   const [shortcutSlot, setShortcutSlot] = useState(0);
   const [mobileShortcuts, setMobileShortcuts] = useState<View[]>(DEFAULT_MOBILE_SHORTCUTS);
   const mobileShortcutsLoadedKey = useRef<string | null>(null);
@@ -369,6 +380,35 @@ function PilotDashboardContent({
     [mobileShortcuts, shortcutAreas],
   );
   const shortcutIds = shortcutAreas.map((area) => area.id).join(",");
+
+  // Favoritas e grupos do menu desta pessoa, nesta comunidade.
+  const [menuPrefs, saveMenuPrefs] = useMenuPrefs(`vinkulo:menu:${active.userId}:${active.comunidadeId}`);
+  const organize = useCallback(() => setSheet("favorites"), []);
+  const menuControl: MenuControl = {
+    prefs: menuPrefs, organize,
+    fold: (group, open) => { saveMenuPrefs({ open: { ...menuPrefs.open, [group]: open } }); snd("toque"); },
+    star: (id) => {
+      const before = favoriteIds(areas, menuPrefs), next = toggleFavorite(before, id), added = next.length > before.length, name = areas.find((area) => area.id === id)?.t || "Área";
+      saveMenuPrefs({ fav: next });
+      say({ i: "star", t: added ? `${name} nas favoritas` : `${name} saiu das favoritas`, l: "Desfazer", f: () => saveMenuPrefs({ fav: before }) });
+    },
+  };
+  useEffect(() => { window.addEventListener("vinkulo:organize-menu", organize); return () => window.removeEventListener("vinkulo:organize-menu", organize); }, [organize]);
+
+  // Recepção: só na primeira entrada do dia e nunca por cima de um link direto.
+  const [welcoming, setWelcoming] = useState(false), [praying, setPraying] = useState(false);
+  const helloKey = `${active.userId}:${active.comunidadeId}`;
+  useEffect(() => {
+    if (active.communityAccess === "FEED_ONLY" || active.temporaryAccess) return;
+    const { searchParams, hash } = new URL(window.location.href), direct = Boolean(hash) || [...searchParams.keys()].some((name) => name !== "view") || (searchParams.get("view") || "inicio") !== "inicio";
+    if (direct || !helloDue(helloKey)) return;
+    markHello(helloKey);
+    // No dia da apresentação ou de uma promoção, a pessoa já tem uma tela de boas-vindas.
+    if (!introduced) return;
+    try { sessionStorage.removeItem(WELCOME); } catch { /* A recepção já cumprimenta. */ }
+    const timer = window.setTimeout(() => setWelcoming(true), 0);
+    return () => window.clearTimeout(timer);
+  }, [active.communityAccess, active.temporaryAccess, helloKey, introduced]);
 
   useEffect(() => {
     mobileShortcutsLoadedKey.current = null;
@@ -605,6 +645,35 @@ function PilotDashboardContent({
     canChat && { i: "chat", t: "Nova conversa", s: "Membros e liderança", run: () => openView("mensagens", { event: "vinkulo:new-chat" }) },
   ].filter(Boolean)) as CreateAction[];
 
+  const attends = canManageRequests(active);
+  const helloWays = ([
+    hasArea("solicitacoes") && attends && { id: "solicitacoes", i: "hands", t: "Pedidos", s: "Cuidar de quem pediu", n: unreadNotifications.pedidos, run: () => openView("solicitacoes") },
+    { id: "orar", i: "sprout", t: "Orar um minuto", s: "Por alguém daqui", run: () => setPraying(true) },
+    hasArea("mensagens") && { id: "mensagens", i: "chat", t: "Mensagens", s: unreadMessages ? "Alguém te escreveu" : "Falar com alguém", n: unreadMessages, run: () => openView("mensagens") },
+    hasArea("solicitacoes") && !attends && { id: "solicitacoes", i: "hands", t: "Fazer um pedido", s: "Oração ou visita", n: unreadNotifications.pedidos, run: () => openView("solicitacoes", { event: "vinkulo:new-request" }) },
+    hasArea("eventos") && { id: "eventos", i: "cal", t: "Calendário", s: "Cultos e encontros", n: unreadNotifications.eventos, run: () => openView("eventos") },
+    hasArea("ministerios") && { id: "ministerios", i: "flag", t: "Escalas", s: "Onde você serve", n: unreadNotifications.escalas, run: () => openView("ministerios") },
+    hasArea("celulas") && { id: "celulas", i: "circle3", t: "Células", s: "Seu encontro", run: () => openView("celulas") },
+    hasArea("fio") && { id: "fio", i: "clock", t: "Fio do dia", s: "Registrar algo", run: () => openView("fio") },
+    hasArea("visitantes") && can("visitors.create") && { id: "visitantes", i: "door", t: "Visitantes", s: "Receber quem chega", run: () => openView("visitantes") },
+    hasArea("estacionamento") && { id: "estacionamento", i: "car", t: "Estacionamento", s: can("parking.view") ? "Abrir a portaria" : "Garantir a vaga", run: () => openView("estacionamento") },
+    hasArea("comunidade") && sections.length > 0 && { id: "comunidade", i: "gear", t: "Gestão", s: "Cuidar da comunidade", run: () => openView("comunidade") },
+  ].filter(Boolean)) as HelloWay[];
+
+  // Frases dos balõezinhos. O que tem aviso de verdade passa na frente.
+  const nudges = ([
+    unreadMessages > 0 && { id: "mensagens", at: "mensagens", text: "Alguém te escreveu. Quer ler agora?", live: true },
+    unreadNotifications.escalas > 0 && { id: "escalas", at: "ministerios", text: "Tem escala esperando a sua resposta", live: true },
+    unreadNotifications.total > 0 && { id: "avisos", at: "avisos", text: unreadNotifications.total === 1 ? "Chegou um aviso novo para você" : `Você tem ${unreadNotifications.total} avisos novos`, live: true },
+    { id: "orou", at: "solicitacoes", text: "Já orou hoje?" },
+    { id: "fio", at: "fio", text: "O que marcou o seu dia?" },
+    attends && { id: "oracoes", at: "solicitacoes", text: "Já deu uma olhada nas orações?" },
+    { id: "agenda", at: "eventos", text: "Viu o que vem por aí esta semana?" },
+    { id: "celula", at: "celulas", text: "Já falou com a sua célula esta semana?" },
+    { id: "organizar", at: "organizar", text: "Segure uma aba para ela virar favorita", once: true },
+  ].filter(Boolean) as NudgeOption[]).filter((item) => item.id !== "orou" || !prayedToday());
+  const openNudge = (item: NudgeOption) => { if (item.at === "avisos") openNotices(); else if (item.at === "organizar") organize(); else if (item.id === "orou") setPraying(true); else openView(item.at as View); };
+
   async function switchCommunity(comunidadeId: number, path = "/painel?view=inicio") {
     if (switching || comunidadeId === active.comunidadeId) return;
     if (draftNavigation?.hasDrafts && !window.confirm("Você tem alterações não salvas. Descartar o rascunho e trocar de comunidade?")) return;
@@ -653,7 +722,7 @@ function PilotDashboardContent({
       <CloseDetailsOnOutside />
       {switching && <VinkuloLoading label="Entrando na comunidade…" />}
       <div className={k("app")}>
-        <Rail areas={areas} at={visibleView} go={(id) => openView(id as View)} warm={(id) => preloadWorkspace(id)}
+        <Rail areas={areas} at={visibleView} go={(id) => openView(id as View)} warm={(id) => preloadWorkspace(id)} control={menuControl}
           foot={<><button type="button" className={k("railme")} onClick={() => setSheet("account")} aria-label={`${me.nome}: conta e aparência`}><Av p={me} z={36} /><span className={k("g")}><b className={k("b cut")}>{me.nome}</b><span className={k("mute sm cut")}>{roleText}</span></span></button>
             <button type="button" className={k("ib")} onClick={() => setSheet("leave")} aria-label="Sair da conta" title="Sair da conta"><Ic n="sair" s={20} /></button></>}>
           {systemOwner && <div className="vk-old pilot-dashboard" data-ui-version="v2" data-area="editorial"><EditorialSidebarSchedule onOpen={() => navigateDocument("/proprietario?tab=editorial")} /></div>}
@@ -718,13 +787,18 @@ function PilotDashboardContent({
           </Stage>
         </div>
       </div>
-      <Dock shortcuts={mobileShortcutItems} at={visibleView} go={(id) => openView(id as View)} onMenu={() => setSheet("menu")} menuSignal={newSignal && hasArea("fio")} menuCount={unreadNotifications.total}
+      <Dock shortcuts={mobileShortcutItems} at={visibleView} go={(id) => openView(id as View)} onMenu={() => setSheet("menu")} menuSignal={newSignal && hasArea("fio")} menuCount={unreadNotifications.total} hidden={shortcutAreas.filter((area) => !mobileShortcutItems.includes(area)).map((area) => area.id)}
         onCreate={createActions.length ? () => setSheet("create") : null} onHold={(slot) => { setShortcutSlot(slot); setSheet("shortcuts"); }} />
-      {sheet === "menu" && <MenuSheet areas={areas} at={visibleView} go={(id) => openView(id as View)} notices={unreadNotifications.total} onNotices={openNotices} close={() => setSheet(null)}
+      {sheet === "menu" && <MenuSheet areas={areas} at={visibleView} go={(id) => openView(id as View)} notices={unreadNotifications.total} onNotices={openNotices} control={menuControl} close={() => setSheet(null)}
         onShortcuts={() => { setShortcutSlot(0); setSheet("shortcuts"); }} onSounds={openSounds} onAppearance={() => setSheet("appearance")} onLeave={() => setSheet("leave")}
         onHelp={() => { setSheet(null); requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("vinkulo:open-help"))); }}
         canSearchPeople={hasArea("pessoas") && can("people.view")} onPerson={(id) => visit({ view: "pessoas", pessoa: id }, "push")} />}
       {sheet === "create" && <CreateSheet actions={createActions} close={() => setSheet(null)} />}
+      {sheet === "favorites" && <FavoritesSheet areas={areas} prefs={menuPrefs} save={(fav) => saveMenuPrefs({ fav })} close={() => setSheet(null)} />}
+      {welcoming && <Hello name={identity.nome} community={communityName} logo={logo} communityId={active.comunidadeId} userId={active.userId} colors={communityColors(communityTheme.paletteId)} ways={helloWays} manages={sections.includes("assinatura")}
+        onClose={() => setWelcoming(false)} onQuiet={() => { setHello(false); setWelcoming(false); say({ i: "check", t: "Recepção desligada", s: "Para voltar, abra Menu e Sons e avisos" }); }} />}
+      {praying && <PraySheet requests={0} onClose={() => setPraying(false)} onPray={markPrayed} />}
+      {active.communityAccess !== "FEED_ONLY" && <Nudge storageKey={`vinkulo:baloes:${helloKey}`} options={nudges} at={visibleView} go={openNudge} />}
       {sheet === "shortcuts" && <ShortcutSheet options={shortcutAreas} current={mobileShortcutItems.map((area) => area.id)} slot={shortcutSlot} save={saveShortcuts} close={() => setSheet(null)} />}
       {sheet === "appearance" && <AppearanceSheet storageId={userEmail} scale={fontScale} onScale={(value) => setFontScale(Math.min(MAX_FONT_SCALE, Math.max(MIN_FONT_SCALE, Math.round(value * 100) / 100)))} close={() => setSheet(null)} />}
       {sheet === "leave" && <LeaveSheet before={() => allowDeparture?.()} close={() => setSheet(null)} />}

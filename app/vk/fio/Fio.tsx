@@ -10,7 +10,7 @@ import PraySheet from "../Pray";
 import { say } from "../say";
 import Sheet, { sheetsOpen } from "../Sheet";
 import { snd } from "../sound";
-import { markSignalsSeen, useSignalsOn } from "../signals";
+import { markSignalsSeen, useSignalsOn, markPrayed } from "../signals";
 import { cap, clock, moment } from "../time";
 import { Block, Btn, Empty, Ic, Tag, Wait } from "../ui";
 import ComposeSheet, { blankThread, type ThreadDraft } from "./Compose";
@@ -139,7 +139,7 @@ export default function Fio({ permissions, hierarchyActive, areas }: { permissio
       <label className={k("field")}><span>Dia</span><input type="date" max={today} value={picking} onChange={(event) => setPicking(event.target.value || day)} /></label></Sheet>}
     {composing && canRegister && <ComposeSheet day={day} today={today} dayLabel={longDay(day)} audiences={audiences} draft={draft} setDraft={setDraft} onClose={() => setComposing(false)}
       onSaved={(id) => { refresh(); setNow(Date.now()); setComposing(false); setLayers([]); if (!id) return; setDraft(blankThread(audiences)); setFresh(`fio-${id}`); window.setTimeout(() => document.getElementById(`fio-${id}`)?.scrollIntoView({ behavior: motionAllowed() ? "smooth" : "auto", block: "center" }), 700); window.setTimeout(() => setFresh(""), 3400); }} />}
-    {praying && <PraySheet requests={prayers} onClose={() => setPraying(false)} onPray={() => setPrayed(true)} onAttend={attends && canRequest ? () => { setPraying(false); openArea("solicitacoes"); } : undefined}
+    {praying && <PraySheet requests={prayers} onClose={() => setPraying(false)} onPray={() => { setPrayed(true); markPrayed(); }} onAttend={attends && canRequest ? () => { setPraying(false); openArea("solicitacoes"); } : undefined}
       onRegister={canRegister ? () => { setPraying(false); snd("toque"); setDraft(blankThread(audiences, "Tirei um minuto para orar", "CUIDADO")); setDay(today); setComposing(true); } : undefined} />}
   </>;
 }

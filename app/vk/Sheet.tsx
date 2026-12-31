@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import AppIcon from "../components/AppIcon";
 import { motionAllowed } from "../lib/internal-motion";
@@ -13,25 +13,10 @@ let overflow = "";
 export const sheetsOpen = () => open.length;
 export const closeSheets = () => [...open].reverse().forEach((sheet) => sheet.close());
 
-/**
- * Folha que sobe da base ao alcance do polegar e vira painel lateral no
- * computador. `foot` fica fixo; `step` anima a troca de etapa na direção certa.
- */
-export default function Sheet({ t, children, foot, onClose, onBack, step, steps, stepKey, x, full = false, pop = false, mid = false, busy = false, label }: {
-  t: ReactNode; children: ReactNode; foot?: ReactNode; onClose: () => void; onBack?: () => void;
-  step?: number; steps?: number; stepKey?: string | number; x?: ReactNode; full?: boolean; pop?: boolean; /** Pergunta curta: no computador abre no meio da tela. */ mid?: boolean; busy?: boolean; label?: string;
-}) {
-  const root = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const body = useRef<HTMLDivElement>(null);
-  const latest = useRef({ onClose, onBack, busy });
-  useEffect(() => { latest.current = { onClose, onBack, busy }; });
-
-  const order = step ?? 0;
-  const [seen, setSeen] = useState({ order, key: stepKey ?? step, direction: "" });
-  if (seen.key !== (stepKey ?? step)) setSeen({ order, key: stepKey ?? step, direction: order < seen.order ? "sb" : "sf" });
-  useEffect(() => { body.current?.scrollTo({ top: 0 }); }, [stepKey, step]);
-
+/** O que toda camada aberta faz: prende o foco, fecha com Esc e devolve a página como estava. */
+export function useOverlay(root: RefObject<HTMLDivElement | null>, panel: RefObject<HTMLDivElement | null>, options: { onClose: () => void; busy?: boolean; /** Sai sem animar. */ quiet?: () => boolean; /** Para onde o foco volta. */ back?: () => HTMLElement | null }) {
+  const latest = useRef(options);
+  useEffect(() => { latest.current = options; });
   // Abre: trava a página, leva o foco e devolve tudo ao fechar. A saída anima
   // uma cópia, então quem usa a folha só precisa parar de desenhá-la.
   useLayoutEffect(() => {
@@ -58,17 +43,41 @@ export default function Sheet({ t, children, foot, onClose, onBack, step, steps,
       document.removeEventListener("keydown", onKey, true);
       open.splice(open.indexOf(me), 1);
       if (!open.length) document.body.style.overflow = overflow;
-      if (motionAllowed()) {
+      if (motionAllowed() && !latest.current.quiet?.()) {
         const ghost = node.cloneNode(true) as HTMLElement;
         ghost.setAttribute("aria-hidden", "true"); ghost.inert = true;
         ghost.querySelectorAll("video,iframe").forEach((media) => media.remove());
-        ghost.querySelectorAll(".vk-scrim,.vk-sheet").forEach((part) => part.classList.add("vk-bye"));
+        ghost.querySelectorAll(".vk-scrim,.vk-sheet,.vk-vw,.vk-ola").forEach((part) => part.classList.add("vk-bye"));
         vkLayer()?.append(ghost);
         window.setTimeout(() => ghost.remove(), 250);
       }
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
+      const back = latest.current.back?.();
+      if (back) { back.focus({ preventScroll: true }); back.scrollIntoView({ block: "nearest" }); }
+      else if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
-  }, []);
+  }, [root, panel]);
+}
+
+/**
+ * Folha que sobe da base ao alcance do polegar e vira painel lateral no
+ * computador. `foot` fica fixo; `step` anima a troca de etapa na direção certa.
+ */
+export default function Sheet({ t, children, foot, onClose, onBack, step, steps, stepKey, x, full = false, pop = false, mid = false, busy = false, label }: {
+  t: ReactNode; children: ReactNode; foot?: ReactNode; onClose: () => void; onBack?: () => void;
+  step?: number; steps?: number; stepKey?: string | number; x?: ReactNode; full?: boolean; pop?: boolean; /** Pergunta curta: no computador abre no meio da tela. */ mid?: boolean; busy?: boolean; label?: string;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const latest = useRef({ onClose, onBack, busy });
+  useEffect(() => { latest.current = { onClose, onBack, busy }; });
+
+  const order = step ?? 0;
+  const [seen, setSeen] = useState({ order, key: stepKey ?? step, direction: "" });
+  if (seen.key !== (stepKey ?? step)) setSeen({ order, key: stepKey ?? step, direction: order < seen.order ? "sb" : "sf" });
+  useEffect(() => { body.current?.scrollTo({ top: 0 }); }, [stepKey, step]);
+
+  useOverlay(root, panel, { onClose, busy });
 
   // Puxar a alça para baixo fecha a folha.
   function drag(event: ReactPointerEvent<HTMLDivElement>) {

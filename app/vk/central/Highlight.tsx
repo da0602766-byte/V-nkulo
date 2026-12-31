@@ -1,13 +1,11 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import SafeImage from "../../components/SafeImage";
-import { DEFAULT_COMMUNITY_HIGHLIGHT, topIsLive, type CommunityHighlight } from "../../lib/community-highlight";
-import type { CommunityTheme } from "../../lib/community-theme";
+import { DEFAULT_COMMUNITY_HIGHLIGHT, type CommunityHighlight } from "../../lib/community-highlight";
 import { ask } from "../api";
 import { k } from "../k";
 import { visit } from "../nav";
 import { Ic } from "../ui";
-import { Art, communityColors } from "./art";
 
 type Data = { communityId: number; highlight: CommunityHighlight; canEdit: boolean };
 /** O destaque da lateral e a frase do mural saem do mesmo cadastro da comunidade. */
@@ -35,14 +33,6 @@ export function SideHighlight({ communityId }: { communityId: number }) {
   return <section className={k("dst", value.imageUrl && "foto")} aria-label="Destaque da comunidade">
     <HighlightCard value={value}>{data.canEdit && <button type="button" onClick={() => edit("menu")}>Editar destaque</button>}</HighlightCard>
   </section>;
-}
-
-/** A mensagem que a liderança deixou no ar, no topo do mural, até o prazo dela. */
-export function TopMessage({ communityId, theme, now }: { communityId: number; theme: CommunityTheme; now: number }) {
-  const data = useHighlight(communityId), value = data?.highlight, colors = communityColors(theme.paletteId);
-  if (!data || !value || !now || !topIsLive(value, now)) return null;
-  return <section className={k("dsq topo")} style={{ background: colors[0] }} aria-label="Mensagem da comunidade"><Art c={colors} k={1} /><b className={k("d")}>{value.topText}</b>
-    {data.canEdit && <button type="button" aria-label="Editar a mensagem" onClick={() => edit("")}><Ic n="edit" s={18} /></button>}</section>;
 }
 
 export function Phrase({ communityId, communityName, slug }: { communityId: number; communityName: string; slug: string }) {

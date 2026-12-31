@@ -84,6 +84,7 @@ export default async function PilotPanelPage({
     <>
       <PilotDashboard
         active={tenant.context}
+        introduced={!promocao && introducao.plataforma && introducao.comunidade}
         memberships={tenant.memberships}
         feed={feed}
         features={features}

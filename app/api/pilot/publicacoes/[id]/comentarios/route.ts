@@ -1,6 +1,7 @@
 import { getD1 } from "../../../../../../db";
 import { parsePublicCommentPayload } from "../../../../../lib/feed-validation";
 import { isSystemOwnerAccount } from "../../../../../lib/local-auth";
+import { postReaderSql } from "../../../../../lib/post-audience";
 import { requireTenantPermission } from "../../../../../lib/tenant";
 
 type Context = { params: Promise<{ id: string }> };
@@ -13,7 +14,7 @@ export async function GET(_request: Request, context: Context) {
     return Response.json({ error: "Publicação inválida." }, { status: 400 });
   }
   const db = getD1();
-  const post = await findTenantPost(db, id, access.context.comunidadeId);
+  const post = await findTenantPost(db, id, access.context);
   if (!post) {
     return Response.json({ error: "Publicação não encontrada nesta comunidade." }, { status: 404 });
   }
@@ -64,7 +65,7 @@ export async function POST(request: Request, context: Context) {
   const parsed = parsePublicCommentPayload(await request.json().catch(() => null));
   if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
   const db = getD1();
-  const post = await findTenantPost(db, id, access.context.comunidadeId);
+  const post = await findTenantPost(db, id, access.context);
   if (!post) return Response.json({ error: "Publicação não encontrada nesta comunidade." }, { status: 404 });
   if (!post.comentarios_habilitados) {
     return Response.json({ error: "Os comentários estão desativados nesta publicação." }, { status: 409 });
@@ -80,14 +81,14 @@ export async function POST(request: Request, context: Context) {
   return Response.json({ id: Number(result.meta.last_row_id) }, { status: 201 });
 }
 
-function findTenantPost(db: ReturnType<typeof getD1>, id: number, communityId: number) {
+function findTenantPost(db: ReturnType<typeof getD1>, id: number, context: { comunidadeId: number; userId: number; permissions: string[] }) {
   return db
     .prepare(
-      `SELECT id, comentarios_habilitados FROM publicacoes_piloto
-       WHERE id = ? AND comunidade_id = ? AND status = 'PUBLICADA'
-         AND visibilidade = 'COMUNIDADE' LIMIT 1`,
+      `SELECT p.id, p.comentarios_habilitados FROM publicacoes_piloto p
+       WHERE p.id = ? AND p.comunidade_id = ? AND p.status = 'PUBLICADA'
+         AND p.visibilidade = 'COMUNIDADE' AND ${postReaderSql("p", context.userId, context.permissions.includes("feed.moderate"))} LIMIT 1`,
     )
-    .bind(id, communityId)
+    .bind(id, context.comunidadeId)
     .first<{ id: number; comentarios_habilitados: number }>();
 }
 

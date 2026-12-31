@@ -2,7 +2,7 @@ import type { getD1 } from "../../db";
 import { getSubscription } from "./commerce";
 import { getCommunityHierarchy } from "./community-hierarchy-storage";
 import { normalizeCommunityModules, type CommunityModuleKey } from "./community-modules";
-import type { CommunityPaletteId } from "./community-theme";
+import type { CommunityCover, CommunityPaletteId } from "./community-theme";
 import { getCommunityTheme } from "./community-theme-storage";
 import { readInviteLevel } from "./invite-level";
 import { publicPageKey, readPublicPage } from "./public-page";
@@ -91,7 +91,7 @@ export function chooseModules(value: unknown, plan: readonly CommunityModuleKey[
 }
 
 export type SetupData = SetupState & {
-  nome: string; cidade: string; dono: string; nivel: number; paleta: CommunityPaletteId; capa: 0 | 1 | 2; escolheuCor: boolean;
+  nome: string; cidade: string; dono: string; nivel: number; paleta: CommunityPaletteId; capa: CommunityCover; escolheuCor: boolean;
   plano: { nome: string; modulos: CommunityModuleKey[]; ministerios: number | null }; modulos: CommunityModuleKey[]; niveis: Record<string, number> | null;
   ministerios: string[]; convites: { id: number; email: string; nivel: number; admin: boolean }[]; userId: number;
 };

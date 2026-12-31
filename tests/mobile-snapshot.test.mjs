@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
+import * as audience from '../app/lib/post-audience.ts';
 import { createPilotD1, createPilotUser } from './helpers/sqlite-d1.mjs';
 import { cpfLoginRequest } from './helpers/cpf-login.mjs';
 
@@ -24,6 +25,7 @@ async function fixture(t) {
   runInNewContext(ts.transpileModule(themeSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:themeExports});
   const deps={
     "../../../lib/android-offline-policy": { rejectDisabledOffline: async () => null },
+    '../../../lib/post-audience':audience,
     '../../../lib/community-theme':themeExports,
     '../../../../db':{getD1:()=>d1},
     '../../../lib/local-auth':{getCurrentSessionTokenHash:async()=>hash},
@@ -108,7 +110,9 @@ test('mobile requests: independent snapshots observe changes/deletion, retention
 test('mobile read: published text only; community, audience and personal boundaries',async t=>{
   const f=await fixture(t);
   f.post('Visible');f.post('Other tenant',2);f.post('Draft',1,'PUBLICO','[]','RASCUNHO');f.post('Sidebar',1,'PUBLICO','[]','PUBLICADA',0);
-  f.post('Own ministry',1,'MINISTERIOS',JSON.stringify([f.ministry]));f.post('Private ministry',1,'MINISTERIOS','[]');
+  f.post('Own ministry',1,'MINISTERIOS',JSON.stringify([f.ministry]));f.db.prepare('UPDATE publicacoes_piloto SET criado_por=? WHERE id=?').run(f.other,f.post('Private ministry',1,'MINISTERIOS','[]'));const cell=(name,people)=>'["c'+f.db.prepare("INSERT INTO celulas(comunidade_id,nome,responsavel,criado_por,ativo,escopo_confirmado,membros) VALUES(1,?,'Liderança','TESTE',1,1,?)").run(name,JSON.stringify(people)).lastInsertRowid+'"]';
+  for(const [title,people] of [['Own cell',[{userId:f.id}]],['Private cell',[{userId:f.other}]]])f.db.prepare('UPDATE publicacoes_piloto SET criado_por=? WHERE id=?').run(f.other,f.post(title,1,'MINISTERIOS',cell(title,people)));
+  f.post('Written by me',1,'MINISTERIOS','[]');
   f.event('Event');f.event('Draft event',1,'RASCUNHO');f.event('Other event',2);f.event('Distant',1,'PUBLICADO',90);f.event('Cancelled',1,'CANCELADO');
   f.appointment('Mine');f.appointment('Private other',f.other);f.appointment('Other diary tenant',f.id,2);
   f.schedule('My assignment');f.schedule('Other assignment','PUBLICADA',f.other);f.schedule('Unpublished','RASCUNHO');f.schedule('Wrong tenant','PUBLICADA',f.id,2);
@@ -116,11 +120,11 @@ test('mobile read: published text only; community, audience and personal boundar
   assert.equal(body.protocol,2);assert.equal(body.accountId,f.id);assert.equal(body.communityId,1);
   assert.equal(body.expiresAt-body.issuedAt,8*3600000);assert.deepEqual(body.capabilities,['shell.open','snapshot.read']);
   const titles=name=>s[name].items.map(x=>x.titulo);
-  for(const title of ['Visible','Own ministry']) assert.ok(titles('mural').includes(title));
+  for(const title of ['Visible','Own ministry','Own cell','Written by me']) assert.ok(titles('mural').includes(title));
   // SQLite's CURRENT_TIMESTAMP is UTC without a suffix. Send an unambiguous
   // ISO value so Android does not interpret it as the phone's local timezone.
   for(const item of s.mural.items) assert.match(item.data,/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
-  for(const title of ['Other tenant','Draft','Sidebar','Private ministry']) assert.ok(!titles('mural').includes(title),title);
+  for(const title of ['Other tenant','Draft','Sidebar','Private ministry','Private cell']) assert.ok(!titles('mural').includes(title),title);
   assert.deepEqual(titles('eventos'),['Event']);assert.deepEqual(titles('compromissos'),['Mine']);assert.deepEqual(titles('escalas'),['My assignment']);
   const raw=JSON.stringify(body);assert.doesNotMatch(raw,/share_token|inscritos|email|imagem_url|senha|token_hash|foto_perfil/);
   assert.equal((await f.route.GET(request())).headers.get('cache-control'),'no-store, private');

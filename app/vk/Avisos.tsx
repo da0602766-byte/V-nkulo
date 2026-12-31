@@ -27,7 +27,7 @@ function look(item: Aviso): { ar: string; i: AppIconName; c: string } {
 const needs = (item: Aviso) => !item.read && /escala|convite|aprova|confirm|pedido|solicita|reserva|quer entrar|querem entrar|substitu/.test(`${item.category} ${item.area || ""} ${item.title}`.toLocaleLowerCase("pt-BR"));
 
 export function BellButton({ unread, onClick }: { unread: number; onClick: () => void }) {
-  return <button type="button" className={k("ib")} onClick={onClick} aria-label={unread ? `Avisos: ${unread} não lidos` : "Avisos"}><Ic n="bell" s={23} />{unread > 0 && <span key={unread} className={k("badge")}>{unread > 9 ? "9+" : unread}</span>}</button>;
+  return <button type="button" className={k("ib")} data-chama="avisos" onClick={onClick} aria-label={unread ? `Avisos: ${unread} não lidos` : "Avisos"}><Ic n="bell" s={23} />{unread > 0 && <span key={unread} className={k("badge")}>{unread > 9 ? "9+" : unread}</span>}</button>;
 }
 
 export default function AvisosSheet({ items, loading, message, now, onClose, onOpen, onDone, onReadAll, onClear, settings }: {

@@ -35,3 +35,11 @@ export function agoLong(value: string | null | undefined, now: number) {
 }
 export const clock = (value: string | null | undefined) => { const date = moment(value); return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
 export const cap = (text: string) => text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1);
+/** Para o que vem pela frente: "Hoje, 19:30", "Amanhã, 9:00", "Sábado, 19:30", "12 de janeiro" */
+export function relativeDay(value: string, now: Date) {
+  const date = moment(value), left = daysBetween(now, date);
+  if (Number.isNaN(date.getTime())) return "";
+  const time = date.toLocaleTimeString("pt-BR", { hour: "numeric", minute: "2-digit" });
+  if (left < 0) return "Acontecendo";
+  return left === 0 ? date.getTime() <= now.getTime() ? "Acontecendo agora" : `Hoje, ${time}` : left === 1 ? `Amanhã, ${time}` : left < 7 ? `${cap(date.toLocaleDateString("pt-BR", { weekday: "long" }).split("-")[0])}, ${time}` : date.toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
+}

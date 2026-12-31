@@ -44,9 +44,11 @@ export default function Welcome({ promocao, introducao, communityName, userName,
     let later = false;
     try { later = sessionStorage.getItem(LATER) === "1"; } catch { /* sem armazenamento, pergunta de novo */ }
     const start = performance.now();
+    // Uma tela de cada vez: se a recepção do dia está aberta, espera a pessoa sair dela.
+    const show = () => { if (controller.signal.aborted) return; if (document.querySelector(".vk-ola")) window.setTimeout(show, 600); else setReady(true); };
     // Deixa a tela entrar antes de subir a folha por cima dela.
     void readStorage(controller.signal).then((data) => { if (!later && data.needsOnboarding) setStorage(data); }).catch(() => undefined)
-      .finally(() => { if (!controller.signal.aborted) window.setTimeout(() => { if (!controller.signal.aborted) setReady(true); }, Math.max(0, 900 - (performance.now() - start))); });
+      .finally(() => { if (!controller.signal.aborted) window.setTimeout(show, Math.max(0, 900 - (performance.now() - start))); });
     const reopen = () => { setAt(0); setAgain(true); };
     window.addEventListener(OPEN_INTRO, reopen);
     return () => { controller.abort(); window.removeEventListener(OPEN_INTRO, reopen); };

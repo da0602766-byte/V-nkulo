@@ -48,7 +48,8 @@ export type CommunityTheme = {
   /** Desenho da capa quando não há imagem: uma das três composições. */
   cover: CommunityCover;
 };
-export type CommunityCover = 0 | 1 | 2;
+export const COMMUNITY_COVERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+export type CommunityCover = (typeof COMMUNITY_COVERS)[number];
 
 export const COMMUNITY_PALETTES: CommunityPalette[] = [
   {
@@ -590,6 +591,6 @@ export function parseCommunityTheme(
     logoUrl: assetUrl(source?.logoUrl),
     bannerUrl: assetUrl(source?.bannerUrl),
     wallpaperUrl: assetUrl(source?.wallpaperUrl),
-    cover: source?.cover === 1 || source?.cover === 2 ? source.cover : 0,
+    cover: COMMUNITY_COVERS.includes(source?.cover as CommunityCover) ? source!.cover! : 0,
   };
 }

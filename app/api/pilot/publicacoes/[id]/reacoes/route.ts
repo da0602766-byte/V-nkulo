@@ -1,4 +1,5 @@
 import { getD1 } from "../../../../../../db";
+import { postReaderSql } from "../../../../../lib/post-audience";
 import { requireTenantPermission } from "../../../../../lib/tenant";
 
 type Context = { params: Promise<{ id: string }> };
@@ -13,9 +14,9 @@ function parseInput(value: unknown): ReactionType | null {
 async function verifyPost(postId: number, context: Awaited<ReturnType<typeof requireTenantPermission>>) {
   if ("error" in context) return null;
   const post = await getD1().prepare(
-    `SELECT id FROM publicacoes_piloto
-     WHERE id = ? AND comunidade_id = ? AND status = 'PUBLICADA' AND canal_feed = 1
-     LIMIT 1`,
+    `SELECT p.id FROM publicacoes_piloto p
+     WHERE p.id = ? AND p.comunidade_id = ? AND p.status = 'PUBLICADA' AND p.canal_feed = 1
+       AND ${postReaderSql("p", context.user.id, context.context.permissions.includes("feed.moderate"))} LIMIT 1`,
   ).bind(postId, context.context.comunidadeId).first<{ id: number }>();
   return post ? context : null;
 }

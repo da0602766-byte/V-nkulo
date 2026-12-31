@@ -37,7 +37,7 @@ function panel(user = {id: 7, ativo: true, system_owner: false}, setup = null) {
     '../lib/community-setup': {loadSetup: async () => setup},
     '../lib/visitor-area': {visitorArea: async () => ({shared: false, personal: false, manager: false, listName: ''})},
     '../lib/community-theme-storage': {getCommunityTheme: async () => ({})},
-    '../lib/recepcao': {getPendingPromotionNotice: async () => null, getIntroductionState: async () => null},
+    '../lib/recepcao': {getPendingPromotionNotice: async () => null, getIntroductionState: async () => ({plataforma: true, comunidade: true})},
   });
   return {calls, feed, run: async view => nodes(await run({searchParams: Promise.resolve({view})})).find(n => n.type === '../components/PilotDashboard')};
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState, type ChangeEvent } from "react";
 import type { AppIconName } from "../../components/AppIcon";
-import type { CommunityPaletteId } from "../../lib/community-theme";
+import type { CommunityCover, CommunityPaletteId } from "../../lib/community-theme";
 import { navigateDocument } from "../../lib/document-navigation";
 import { PRAYERS, VISITS, type OutsideKind, type Suggestion } from "../../lib/prayer-suggestions";
 import { ask } from "../api";
@@ -24,7 +24,7 @@ function Pray({ item, open }: { item: Suggestion; open?: boolean }) {
 }
 
 /** Pedir oração ou visita sem ter conta, pelo link ou QR Code da comunidade. */
-export default function AskCare({ token, community, start }: { token: string; community: { nome: string; cidade: string; paleta: CommunityPaletteId; capa?: 0 | 1 | 2 }; start: OutsideKind | null }) {
+export default function AskCare({ token, community, start }: { token: string; community: { nome: string; cidade: string; paleta: CommunityPaletteId; capa?: CommunityCover }; start: OutsideKind | null }) {
   const { stage, turn, go, back } = useStages<Stage>(start ? "texto" : "ini");
   const [kind, setKind] = useState<OutsideKind>(start || "ORACAO"), [data, setData] = useState({ tema: "", texto: "", pastores: false, nome: "", anonimo: false, tel: "", contato: "WHATSAPP", cep: "", rua: "", numero: "", complemento: "", dia: "", periodo: "QUALQUER", ok: false, site: "" });
   const [errors, setErrors] = useState<Record<string, string>>({}), sending = useRef(false), cep = useCep(data.cep), visit = kind === "VISITA";

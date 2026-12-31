@@ -21,7 +21,7 @@ import { Block, Btn, Chips, Empty, Ic, Note, Tabs, Wait } from "../ui";
 import { Art, communityColors, ministryLook } from "./art";
 import { FEED_LIMIT, useFeed, useReturnToReading, type EventItem, type FeedItem } from "./feed";
 import { openSection, type SectionId } from "../manage/sections";
-import { Phrase, TopMessage } from "./Highlight";
+import { Phrase } from "./Highlight";
 import Manage from "./Manage";
 import Peek from "./Peek";
 import { OnlineBlock, PrayerBlock, usePresence } from "./People";
@@ -30,12 +30,13 @@ import { parkingOpen } from "../../lib/event-parking";
 import { EditProfileSheet, EventSheet, eventWhen, MeSheet, type Community } from "./Profile";
 import PublishSheet, { blankDraft, type Draft } from "./Publish";
 import ShareSheet from "./Share";
+import { asSpace, groupKey, SpaceBanner, SpaceStrip, useGroups, type Space } from "./Spaces";
 
 type Team = { id: number; nome: string; categoria: string; lider: string; pessoas: { id: number; nome: string; foto?: string | null; titulo?: string | null; papel?: string | null }[] };
 type Leader = { id: number; nome: string; foto: string; titulo: string; papel: string; nivel: number; vinculo?: number };
 type ProfileData = { community: Community; canEdit: boolean; numeros?: { pessoas: number; ministerios: number | null; celulas: number | null; eventos: number | null }; equipes?: Team[]; lideres?: Leader[] };
 type Tab = "mural" | "agenda" | "equipes" | "gestao";
-const FILTERS = [["TODOS", "Para você"], ["COMUNICADOS", "Comunicados"], ["EVENTOS", "Eventos"], ["MINISTERIOS", "Ministérios"]] as const;
+const FILTERS = [["TODOS", "Para você"], ["COMUNICADOS", "Comunicados"], ["EVENTOS", "Eventos"], ["MINISTERIOS", "Dos grupos"]] as const;
 type Filter = (typeof FILTERS)[number][0];
 const fits = (post: FeedItem, filter: Filter) => filter === "TODOS" ? true : filter === "EVENTOS" ? post.categoria === "EVENTO"
   : filter === "MINISTERIOS" ? post.audiencia_tipo === "MINISTERIOS" || ["JUVENTUDE", "ACAO_SOCIAL"].includes(post.categoria) : post.categoria !== "EVENTO" && post.audiencia_tipo !== "MINISTERIOS";
@@ -50,7 +51,9 @@ export default function Central({ communityId, communityName, communitySlug, per
   const can = (permission: string) => permissions.includes(permission), has = (area: string) => areas.includes(area);
   const canPublish = !readOnly && can("feed.publish"), moderator = can("feed.moderate"), canInvite = !readOnly && can("invites.manage");
   const managing = !readOnly && (sections.length > 0 || can("leadership.panel.view"));
-  const { posts, loading, error, more, load, refresh, loadMore } = useFeed(initialFeed);
+  const space = asSpace(useParam("espaco")), choices = useGroups(!readOnly);
+  const { posts, loading, error, more, load, refresh, loadMore } = useFeed(initialFeed, space);
+  const [viewing, setViewing] = useState(0);
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [events, setEvents] = useState<EventItem[] | null>(null);
   const [eventsError, setEventsError] = useState("");
@@ -129,6 +132,14 @@ export default function Central({ communityId, communityName, communitySlug, per
   const query = (term || "").trim().toLocaleLowerCase("pt-BR");
   const visible = useMemo(() => posts.filter((post) => fits(post, filter) && (!query || `${post.titulo} ${post.conteudo || post.resumo} ${post.autor_nome || communityName}`.toLocaleLowerCase("pt-BR").includes(query))), [communityName, filter, posts, query]);
 
+  // Quem modera lê tudo, mas a faixa mostra os grupos dela e os que têm publicação à vista.
+  const groups = useMemo(() => { const seen = new Set(posts.flatMap((post) => post.destinos || []).map(groupKey)); return choices.filter((group) => group.meu || seen.has(groupKey(group)) || groupKey(group) === space); }, [choices, posts, space]);
+  const group = groups.find((item) => groupKey(item) === space);
+  const openSpace = (next: Space) => { setFilter("TODOS"); setTerm(null); visit({ espaco: next || null, publicacao: null }, "none", true); };
+  const photos = useMemo(() => visible.filter((post) => post.imagem_url).map((post) => post.id), [visible]);
+  const viewAt = photos.indexOf(viewing), view = viewAt < 0 ? undefined : { at: viewAt + 1, total: photos.length, before: photos[viewAt - 1] || 0, after: photos[viewAt + 1] || 0 };
+  const write = () => { setEditing(null); if (group?.publica) setDraft((current) => current.text.trim() ? current : { ...current, audience: group.k === "m" ? 1 : 2, teams: group.k === "m" ? [group.id] : [], cells: group.k === "c" ? [group.id] : [] }); setSheet("publicar"); };
+
   const community = profile?.community, name = community?.nome || communityName;
   const numbers = profile?.numeros;
   const stats = numbers ? ([[numbers.pessoas, "pessoas", "pessoa", () => has("pessoas") ? openArea("pessoas") : openTab("equipes", true)], [numbers.ministerios, "ministérios", "ministério", () => has("ministerios") ? openArea("ministerios") : openTab("equipes", true)],
@@ -140,8 +151,8 @@ export default function Central({ communityId, communityName, communitySlug, per
 
   return <>
     {tab === "mural" && <Live now={now} />}
-    {tab === "mural" && !readOnly && has("fio") && <Peek canRegister={can("fio.register")} canAttend={can("requests.manage")} requestsEnabled={has("solicitacoes")} />}
-    <div className={k("cover")}>{theme.bannerUrl ? <SafeImage className={k("cimg")} src={theme.bannerUrl} alt="" fetchPriority="high" /> : <Art c={colors} k={theme.cover} />}</div>
+    {tab === "mural" && !readOnly && <Peek communityId={communityId} userId={userId} colors={colors} permissions={permissions} areas={areas} sections={sections} payer={isOwner} />}
+    <div className={k("cover")} style={{ background: colors[0] }}>{theme.bannerUrl ? <SafeImage className={k("cimg")} src={theme.bannerUrl} alt="" fetchPriority="high" /> : <Art c={colors} k={theme.cover} />}</div>
     <div className={k("prof")}>
       <div className={k("row between")} style={{ alignItems: "flex-end" }}><div className={k("logo")}><div style={{ background: colors[0] }}>{theme.logoUrl ? <SafeImage src={theme.logoUrl} alt="" /> : ini(name)}</div></div>
         <div className={k("row")} style={{ gap: 8 }}><Btn c="s sml" i="share" onClick={() => setSheet("compartilhar")}>Compartilhar</Btn></div></div>
@@ -157,17 +168,18 @@ export default function Central({ communityId, communityName, communitySlug, per
     <div id="central-partes" style={{ display: "contents" }}>{tabs.length > 1 && <Tabs label="Partes da Central" items={tabs} at={tab} go={(next) => openTab(next)} />}</div>
     <div className={k(tab === "mural" && !readOnly && "cols")}><div className={k("rise")} key={tab}>
       {tab === "mural" && <>
-        {!readOnly && <TopMessage communityId={communityId} theme={theme} now={now} />}
         {trip && now > 0 && <section style={{ paddingTop: 18 }}><Trip schedule={trip} now={now} respond={respond} open={() => openArea("ministerios")} />{pending.length > 1 && <button type="button" className={k("link")} style={{ marginTop: 6 }} onClick={() => openArea("ministerios")}>Mais {pending.length - 1} {pending.length > 2 ? "escalas esperam" : "escala espera"} sua resposta</button>}</section>}
         <Moments posts={posts} seenKey={`vinkulo:seen-moments:${communityId}:${userId}`} now={now} onOpen={(id) => { setFilter("TODOS"); setTerm(null); showPost(id); }} />
-        {canPublish && <button type="button" className={k("fala")} onClick={() => { setEditing(null); setSheet("publicar"); }}><Av p={me} z={38} /><span className={k("g mute")}>{draft.text.trim() ? "Continuar o que você estava escrevendo" : "O que você quer contar?"}</span><Ic n="img" s={21} /></button>}
-        {(posts.length > 4 || filter !== "TODOS" || term !== null) && <div className={k("filt")}>{term === null ? <><Chips label="Filtrar o mural" at={filter} go={setFilter} items={FILTERS.map(([id, t]) => ({ id, t }))} /><button type="button" className={k("ib")} onClick={() => setTerm("")} aria-label="Buscar no mural"><Ic n="search" /></button></>
+        <SpaceStrip groups={groups} at={space} go={openSpace} />
+        {group && <SpaceBanner group={group} canOpen={has(group.k === "m" ? "ministerios" : "celulas")} onPublish={canPublish && group.publica ? write : undefined} />}
+        {canPublish && !group && <button type="button" className={k("fala")} onClick={write}><Av p={me} z={38} /><span className={k("g mute")}>{draft.text.trim() ? "Continuar o que você estava escrevendo" : "O que você quer contar?"}</span><Ic n="img" s={21} /></button>}
+        {!group && (posts.length > 4 || filter !== "TODOS" || term !== null) && <div className={k("filt")}>{term === null ? <><Chips label="Filtrar o mural" at={filter} go={setFilter} items={FILTERS.map(([id, t]) => ({ id, t }))} /><button type="button" className={k("ib")} onClick={() => setTerm("")} aria-label="Buscar no mural"><Ic n="search" /></button></>
           : <label className={k("search")}><Ic n="search" /><input type="search" autoFocus value={term} onChange={(input) => setTerm(input.target.value)} placeholder="Buscar no mural" aria-label="Buscar nas publicações carregadas" /><button type="button" className={k("ib")} onClick={() => setTerm(null)} aria-label="Fechar a busca"><Ic n="x" s={19} /></button></label>}</div>}
         {loading && !posts.length ? <div style={{ paddingTop: 18 }}><Wait label="Carregando publicações" rows={3} /></div>
           : error && !posts.length ? <Empty i="alert" t="O mural não abriu agora" s={error}><Btn c="s sml" onClick={() => void load()}>Tentar de novo</Btn></Empty>
-            : visible.length ? visible.map((post) => <Post key={post.id} post={post} now={now} communityName={name} userId={userId} moderator={moderator} canChat={canChat} fresh={fresh === post.id} readOnly={readOnly} onChanged={refresh} onEdit={(target) => { setEditing(target); setSheet("publicar"); }} />)
+            : visible.length ? visible.map((post) => <Post key={post.id} post={post} now={now} communityName={name} userId={userId} moderator={moderator} canChat={canChat} fresh={fresh === post.id} readOnly={readOnly} onView={setViewing} view={post.id === viewing ? view : undefined} onChanged={refresh} onEdit={(target) => { setEditing(target); setSheet("publicar"); }} />)
               : posts.length ? <Empty i="search" t="Nada por aqui com esse filtro" s="Tente outra palavra ou veja tudo."><Btn c="s sml" onClick={() => { setFilter("TODOS"); setTerm(null); }}>Ver tudo</Btn></Empty>
-                : <Empty i="mega" t="Nenhuma publicação ainda" s="As novidades da sua comunidade aparecem aqui.">{canPublish && <Btn c="s sml" i="plus" onClick={() => setSheet("publicar")}>Criar a primeira</Btn>}</Empty>}
+                : <Empty i="mega" t="Nenhuma publicação ainda" s={group ? `O que for só de ${group.nome} aparece aqui.` : "As novidades da sua comunidade aparecem aqui."}>{canPublish && (!group || group.publica) && <Btn c="s sml" i="plus" onClick={write}>Criar a primeira</Btn>}</Empty>}
         <div ref={sentinel} aria-hidden="true" />
         {more.busy && <Wait label="Carregando mais publicações" rows={1} />}
         {more.error && <Note i="alert">{more.error} <button type="button" className={k("link")} onClick={() => void loadMore()}>Tentar de novo</button></Note>}
@@ -198,8 +210,8 @@ export default function Central({ communityId, communityName, communitySlug, per
     {sheet === "editar" && community && <EditProfileSheet community={community} onClose={() => setSheet("")} onSaved={(next) => setProfile((current) => current && { ...current, community: next })} onAppearance={sections.includes("aparencia") ? () => { setSheet(""); openSection("aparencia"); } : undefined} />}
     {sheet === "eu" && <MeSheet me={me} permissions={permissions} access={access} onClose={() => setSheet("")} />}
     {sheet === "hierarquia" && <HierarchySheet onClose={() => setSheet("")} onAdjust={sections.includes("hierarquia") ? () => { setSheet(""); openSection("hierarquia"); } : undefined} />}
-    {sheet === "publicar" && <PublishSheet key={editing?.id || "nova"} me={me} communityName={name} edit={editing || undefined} draft={draft} setDraft={setDraft} events={mineEvents} onClose={() => { setSheet(""); setEditing(null); }}
-      onDone={async (result) => { if (tab !== "mural") openTab("mural"); setFilter("TODOS"); setTerm(null); await refresh().catch(() => undefined); if (result) { setFresh(result.id); showPost(result.id); window.setTimeout(() => setFresh(0), 3000); } }} />}
+    {sheet === "publicar" && <PublishSheet key={editing?.id || "nova"} me={me} communityName={name} groups={choices} edit={editing || undefined} draft={draft} setDraft={setDraft} events={mineEvents} onClose={() => { setSheet(""); setEditing(null); }}
+      onDone={async (result) => { if (tab !== "mural") openTab("mural"); setFilter("TODOS"); setTerm(null); if (result && space && space !== result.space) openSpace(""); else await refresh().catch(() => undefined); if (result) { setFresh(result.id); showPost(result.id); window.setTimeout(() => setFresh(0), 3000); } }} />}
     {event && <EventSheet event={event} colors={colors} canPark={canPark(event)} onClose={() => setEvent(null)} />}
   </>;
 }

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
+import * as audience from '../app/lib/post-audience.ts';
 import { createPilotD1, createPilotUser } from './helpers/sqlite-d1.mjs';
 
 async function moduleAt(file, dependencies) {
@@ -66,7 +67,7 @@ test('disabled policy blocks every new offline grant before issuing data', async
   for (const [file, verb] of [['bootstrap','GET'], ['snapshot','GET'], ['write-bootstrap','POST'], ['modules/prepare','POST']]) {
     const prefix = file.includes('/') ? '../../../../' : '../../../';
     const policy = { rejectDisabledOffline: async () => Response.json({ code: 'OFFLINE_DISABLED' }, { status: 403 }) };
-    const deps = { '../../../../db': {}, [prefix+'lib/android-offline-policy']: policy,
+    const deps = { '../../../../db': {}, '../../../lib/post-audience': audience, [prefix+'lib/android-offline-policy']: policy,
       '../../../lib/local-auth': {}, '../../../lib/tenant': {}, '../../../lib/community-theme': {},
       '../../../lib/mobile-write': { prepareMobileWrite() { throw Error('must not prepare'); } },
       '../../../../lib/mobile-modules': { prepareModule() { throw Error('must not prepare'); } } };

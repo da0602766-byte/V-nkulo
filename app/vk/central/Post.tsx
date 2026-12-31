@@ -5,7 +5,7 @@ import VerifiedOwnerName from "../../components/VerifiedOwnerName";
 import { ask } from "../api";
 import { Av, face, HqL } from "../face";
 import { k } from "../k";
-import { buzz } from "../nav";
+import { buzz, useWide } from "../nav";
 import { say, sayError } from "../say";
 import Sheet from "../Sheet";
 import { snd } from "../sound";
@@ -15,6 +15,8 @@ import CommentsSheet from "./Comments";
 import { postLinks, type FeedItem } from "./feed";
 import Photo from "./Photo";
 import ShareSheet from "./Share";
+import { groupStyle, ReservedTag } from "./Spaces";
+import Viewer from "./Viewer";
 
 export const REACTIONS = [
   { type: "AMEM", label: "Amém", i: "hands" }, { type: "CORACAO", label: "Amei", i: "star" },
@@ -31,8 +33,9 @@ const host = (link: string) => { try { return new URL(link).hostname.replace(/^w
 type Props = {
   post: FeedItem; now: number; communityName: string; userId: number; moderator: boolean; canChat: boolean; fresh: boolean; readOnly: boolean;
   onEdit: (post: FeedItem) => void; onChanged: () => Promise<void>;
+  /** Foto ampliada: o mural diz qual está aberta e quais são as vizinhas. */ onView: (id: number) => void; view?: { at: number; total: number; before: number; after: number };
 };
-export default memo(function Post({ post, now, communityName, userId, moderator, canChat, fresh, readOnly, onEdit, onChanged }: Props) {
+export default memo(function Post({ post, now, communityName, userId, moderator, canChat, fresh, readOnly, onEdit, onChanged, onView, view }: Props) {
   // O que mudou aqui vale até o mural trazer a publicação de novo do servidor.
   const [local, setLocal] = useState<{ of: FeedItem; mine?: Reaction | null; total?: number; comments?: number }>({ of: post });
   const recent = local.of === post ? local : { of: post };
@@ -44,7 +47,7 @@ export default memo(function Post({ post, now, communityName, userId, moderator,
   const person = face({ nome: author, foto: post.autor_foto, titulo: post.autor_titulo_oficial, papel: post.autor_papel, id: post.criado_por });
   const published = post.status === "PUBLICADA", open = published && post.visibilidade === "PLATAFORMA" && post.audiencia_tipo === "PUBLICO";
   const own = post.criado_por === userId, links = postLinks(post.links_json), title = extraTitle(post);
-  const current = REACTIONS.find((item) => item.type === mine);
+  const current = REACTIONS.find((item) => item.type === mine), reserved = post.destinos?.length ? post.destinos : null, wide = useWide();
 
   async function react(type: Reaction) {
     if (busy.current) return;
@@ -64,21 +67,28 @@ export default memo(function Post({ post, now, communityName, userId, moderator,
   const press = () => { held.current = false; hold.current = window.setTimeout(() => { held.current = true; buzz(14); setSheet("reagir"); }, 480); };
   const release = () => window.clearTimeout(hold.current);
 
-  return <article id={`publicacao-${post.id}`} className={k("post", fresh && "nova")} tabIndex={-1} data-post-category={post.categoria}>
+  const acts = (viewer = false) => <div className={k("acts")}>
+      <button type="button" className={k(mine && "on")} aria-pressed={Boolean(mine)} disabled={readOnly} aria-label={`${current?.label || "Amém"}, ${total}. Segure para outras reações`}
+        onPointerDown={press} onPointerUp={release} onPointerLeave={release} onPointerCancel={release} onContextMenu={(event) => event.preventDefault()}
+        onClick={() => { if (!held.current) void react(mine || "AMEM"); held.current = false; }}><Ic n={current?.i || "hands"} s={21} />{current?.label || "Amém"} <span className={k("num")}>{total}</span></button>
+      <button type="button" onClick={(event) => { const field = viewer && wide ? event.currentTarget.closest('[role="dialog"]')?.querySelector("textarea") : null; if (field) field.focus(); else setSheet("comentar"); }} aria-label={`Comentários, ${comments}`}><Ic n="chat" s={21} /><span className={k("num")}>{comments}</span></button>
+      <button type="button" onClick={() => setSheet("compartilhar")} aria-label="Compartilhar publicação"><Ic n="share" s={21} />{viewer && <span className={k("so")}>Compartilhar</span>}</button></div>;
+
+  return <article id={`publicacao-${post.id}`} className={k("post", fresh && "nova", reserved && "res")} style={reserved ? groupStyle(reserved[0]) : undefined} tabIndex={-1} data-post-category={post.categoria}>
+    {reserved && <ReservedTag groups={reserved} />}
     <div className={k("row")}><Av p={person} z={44} /><div className={k("g")}><b className={k("b")}><VerifiedOwnerName name={author} verified={Boolean(post.autor_verificado)} /></b><HqL p={person} x={agoLong(post.criado_em, now)} /></div>
       {!readOnly && <button type="button" className={k("ib")} onClick={() => setSheet("mais")} aria-haspopup="dialog" aria-label={`Opções da publicação de ${author}`}><Ic n="more" /></button>}</div>
     {!published && <div className={k("row")} style={{ marginTop: 12, gap: 10 }}><Tag c={post.status === "RASCUNHO" ? "" : "warn"}><Ic n={post.status === "RASCUNHO" ? "edit" : "clock"} s={14} />{post.status === "RASCUNHO" ? "Rascunho" : "Aguardando aprovação"}</Tag>
       {post.status === "EM_ANALISE" && moderator && <Btn c="sml" i="check" run={async () => { await change("APROVAR"); say({ i: "mega", t: "Publicação aprovada", snd: "pub" }); }}>Aprovar</Btn>}</div>}
     {title && <h3 style={{ marginTop: 12 }}>{title}</h3>}
     <p className={k("ptx")} style={{ marginTop: title ? 4 : 12, maxWidth: "60ch" }}>{post.conteudo || post.resumo}</p>
-    {post.imagem_url && <Photo key={post.imagem_url} src={post.imagem_url} thumbnail={post.imagem_thumbnail_url} alt={post.imagem_alt || post.titulo} width={post.imagem_width} height={post.imagem_height} optionsOpen={sheet === "imagem"} onCloseOptions={close} />}
+    {post.imagem_url && <Photo key={post.imagem_url} src={post.imagem_url} thumbnail={post.imagem_thumbnail_url} alt={post.imagem_alt || post.titulo} width={post.imagem_width} height={post.imagem_height} optionsOpen={sheet === "imagem"} onCloseOptions={close} onOpen={() => onView(post.id)} />}
     {links.length > 0 && <nav className={k("plk")} aria-label={`Links de ${post.titulo}`}>{links.map((link) => <a key={link} className={k("btn s sml")} href={link} target="_blank" rel="noopener noreferrer" title={link}><span className={k("lbl")}><Ic n="link" s={18} />{host(link)}</span></a>)}</nav>}
-    {published && <div className={k("acts")}>
-      <button type="button" className={k(mine && "on")} aria-pressed={Boolean(mine)} disabled={readOnly} aria-label={`${current?.label || "Amém"}, ${total}. Segure para outras reações`}
-        onPointerDown={press} onPointerUp={release} onPointerLeave={release} onPointerCancel={release} onContextMenu={(event) => event.preventDefault()}
-        onClick={() => { if (!held.current) void react(mine || "AMEM"); held.current = false; }}><Ic n={current?.i || "hands"} s={21} />{current?.label || "Amém"} <span className={k("num")}>{total}</span></button>
-      <button type="button" onClick={() => setSheet("comentar")} aria-label={`Comentários, ${comments}`}><Ic n="chat" s={21} /><span className={k("num")}>{comments}</span></button>
-      <button type="button" onClick={() => setSheet("compartilhar")} aria-label="Compartilhar publicação"><Ic n="share" s={21} /></button></div>}
+    {published && acts()}
+    {view && post.imagem_url && <Viewer key={post.id} postId={post.id} src={post.imagem_url} thumbnail={post.imagem_thumbnail_url} alt={post.imagem_alt || post.titulo} open={open} onCount={onCount} talk={published}
+      head={<><Av p={person} z={42} /><div className={k("g")}><b className={k("b")}><VerifiedOwnerName name={author} verified={Boolean(post.autor_verificado)} /></b><HqL p={person} x={agoLong(post.criado_em, now)} /></div></>} tag={reserved && <ReservedTag groups={reserved} />}
+      title={title} text={post.conteudo || post.resumo} acts={published ? acts(true) : null} at={view.at} total={view.total} onSave={() => setSheet("imagem")} onClose={() => onView(0)}
+      onBefore={view.before ? () => onView(view.before) : undefined} onAfter={view.after ? () => onView(view.after) : undefined} />}
 
     {sheet === "comentar" && <CommentsSheet postId={post.id} open={open} onClose={close} onCount={onCount} />}
     {sheet === "compartilhar" && <ShareSheet canChat={canChat} onClose={close} url={`${window.location.origin}${open ? `/compartilhar/publicacao/${post.id}` : `/painel?view=inicio&publicacao=${post.id}`}`}

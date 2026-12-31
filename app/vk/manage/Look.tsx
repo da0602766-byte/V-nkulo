@@ -5,6 +5,7 @@ import { useWorkspaceDraft } from "../../components/WorkspaceDrafts";
 import { COMMUNITY_PALETTES, type CommunityPaletteId, type CommunityTheme } from "../../lib/community-theme";
 import { ask, isAbort } from "../api";
 import { Art, communityColors } from "../central/art";
+import CoverPicker from "../central/CoverPicker";
 import { EditProfileSheet, type Community } from "../central/Profile";
 import { ini } from "../face";
 import { k } from "../k";
@@ -55,8 +56,8 @@ export default function Look({ members, onTheme, onName }: { members: number | n
     <div className={k("pals")}>{palettes.slice(0, more ? undefined : FIRST.length).map((palette) => { const [a, b, d] = communityColors(palette.id), on = draft.paletteId === palette.id; return <button key={palette.id} type="button" className={k(on && "on") || undefined} aria-pressed={on} title={palette.description} onClick={() => change({ paletteId: palette.id })}><i style={{ background: `linear-gradient(135deg,${a} 50%,${b} 50% 78%,${d} 78%)` }} />{palette.name}</button>; })}</div>
     {!more && <button type="button" className={k("link")} style={{ marginTop: 4 }} onClick={() => setMore(true)}>Mais cores</button>}
     <div className={k("lab")} style={{ margin: "20px 0 10px" }}>Capa</div>
-    <div className={k("caps")}>{([0, 1, 2] as const).map((kind) => { const on = !draft.bannerUrl && draft.cover === kind; return <button key={kind} type="button" className={k(on && "on") || undefined} aria-pressed={on} aria-label={`Capa ${kind + 1}`} onClick={() => change({ cover: kind, bannerUrl: "" })}><Art c={colors} k={kind} /></button>; })}
-      {cover.slot}<button type="button" className={k(draft.bannerUrl && "on") || undefined} aria-label={draft.bannerUrl ? "Trocar a imagem da capa" : "Enviar imagem"} aria-busy={cover.busy || undefined} disabled={cover.busy} onClick={cover.pick}>{draft.bannerUrl ? <SafeImage className={k("cimg")} src={draft.bannerUrl} alt="" /> : <Ic n="img" s={24} />}</button></div>
+    <CoverPicker colors={colors} at={draft.bannerUrl ? null : draft.cover} onPick={(kind) => change({ cover: kind, bannerUrl: "" })}>
+      {cover.slot}<button type="button" className={k(draft.bannerUrl && "on") || undefined} aria-busy={cover.busy || undefined} disabled={cover.busy} onClick={cover.pick}><span>{draft.bannerUrl ? <SafeImage className={k("cimg")} src={draft.bannerUrl} alt="" /> : <Ic n="img" s={26} />}</span>{draft.bannerUrl ? "Trocar a foto" : "Sua foto"}</button></CoverPicker>
     <Inline>{save}</Inline>
     <p className={k("mute sm")} style={{ marginTop: 16 }}>A paleta colore a capa e o perfil. Botões e avisos continuam iguais para todos.</p>
     <Block t="Identidade"><div className={k("list")}>

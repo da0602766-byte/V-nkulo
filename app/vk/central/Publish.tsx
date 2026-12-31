@@ -12,18 +12,20 @@ import { Btn, Chips, Ic, Note, Seg, Tog } from "../ui";
 import CropSheet, { type Cropped } from "./Crop";
 import { shape } from "./Photo";
 import { extraTitle, REACTIONS } from "./Post";
+import type { GroupChoice } from "../../lib/post-audience";
 import { postLinks, type EventItem, type FeedItem } from "./feed";
+import { groupLook, groupStyle, type Space } from "./Spaces";
 
 const CATEGORIES = [["COMUNIDADE", "Comunidade"], ["CULTO", "Culto"], ["EVENTO", "Evento"], ["TESTEMUNHO", "Testemunho"], ["ACAO_SOCIAL", "Ação social"], ["JUVENTUDE", "Juventude"], ["AVISO", "Aviso"]] as const;
 const CHANNELS = [["feed", "Só no mural"], ["both", "Mural e lateral"], ["sidebar", "Só na lateral"]] as const;
 const MAX = 3000;
 type Channel = (typeof CHANNELS)[number][0];
 export type Draft = {
-  text: string; title: string; image: string; /** Largura e altura, para o mural mostrar a foto inteira. */ size: { w: number; h: number }; alt: string; audience: 0 | 1; teams: number[]; category: string; links: string; event: number;
+  text: string; title: string; image: string; /** Largura e altura, para o mural mostrar a foto inteira. */ size: { w: number; h: number }; alt: string; /** 0 é a comunidade toda, 1 são ministérios e 2 são células. */ audience: 0 | 1 | 2; teams: number[]; cells: number[]; category: string; links: string; event: number;
   comments: boolean; moment: boolean; channel: Channel;
 };
 const NO_SIZE = { w: 0, h: 0 };
-export const blankDraft = (): Draft => ({ text: "", title: "", image: "", size: NO_SIZE, alt: "", audience: 0, teams: [], category: "COMUNIDADE", links: "", event: 0, comments: true, moment: false, channel: "feed" });
+export const blankDraft = (): Draft => ({ text: "", title: "", image: "", size: NO_SIZE, alt: "", audience: 0, teams: [], cells: [], category: "COMUNIDADE", links: "", event: 0, comments: true, moment: false, channel: "feed" });
 const draftOf = (post: FeedItem): Draft => ({ ...blankDraft(), text: post.conteudo || post.resumo, title: extraTitle(post), image: post.imagem_url || "", size: { w: Number(post.imagem_width) || 0, h: Number(post.imagem_height) || 0 }, alt: post.imagem_alt || "", category: post.categoria, links: postLinks(post.links_json).join("\n"), comments: post.comentarios_habilitados !== 0 });
 /** Sem título escrito, a primeira frase vira o título usado nos avisos e no link. */
 export const titleFrom = (text: string) => { const line = text.trim().split(/\n/)[0].trim(), end = line.search(/[.!?](\s|$)/), phrase = end > 7 ? line.slice(0, end) : line; return phrase.length > 90 ? `${phrase.slice(0, 88).replace(/\s+\S*$/, "")}…` : phrase; };
@@ -33,8 +35,8 @@ type Result = { id?: number; status?: string; message?: string };
  * Escrever para a comunidade. O texto fica guardado se a folha fechar sem
  * querer. `edit` troca a criação pela edição da mesma publicação.
  */
-export default function PublishSheet({ me, communityName, edit, draft, setDraft, events, onClose, onDone }: {
-  me: Face; communityName: string; edit?: FeedItem; draft: Draft; setDraft: (draft: Draft) => void; events: EventItem[]; onClose: () => void; onDone: (result: { id: number; status: string } | null) => Promise<void>;
+export default function PublishSheet({ me, communityName, edit, draft, setDraft, events, groups, onClose, onDone }: {
+  me: Face; communityName: string; edit?: FeedItem; draft: Draft; setDraft: (draft: Draft) => void; events: EventItem[]; groups: GroupChoice[]; onClose: () => void; onDone: (result: { id: number; status: string; space: Space } | null) => Promise<void>;
 }) {
   const [local, setLocal] = useState<Draft>(() => edit ? draftOf(edit) : draft);
   const value = edit ? local : draft;
@@ -43,19 +45,14 @@ export default function PublishSheet({ me, communityName, edit, draft, setDraft,
   const [preview, setPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [teams, setTeams] = useState<{ id: number; nome: string }[] | null>(null);
+  const kind = value.audience === 2 ? "c" : "m", options = groups.filter((group) => group.k === kind && group.publica);
+  const chosen = value.audience === 2 ? value.cells : value.teams, names = options.filter((group) => chosen.includes(group.id)).map((group) => group.nome).join(", ");
+  const choose = (id: number) => { const next = chosen.includes(id) ? chosen.filter((item) => item !== id) : [...chosen, id]; set(value.audience === 2 ? { cells: next } : { teams: next }); };
   const [framing, setFraming] = useState<File | null>(null), original = useRef<File | null>(null);
   const field = useRef<HTMLTextAreaElement>(null), file = useRef<HTMLInputElement>(null);
   const latest = useRef(value);
   useEffect(() => { latest.current = value; });
   useEffect(() => { const timer = window.setTimeout(() => field.current?.focus({ preventScroll: true }), 260); return () => window.clearTimeout(timer); }, []);
-  useEffect(() => {
-    if (value.audience !== 1 || teams) return;
-    const controller = new AbortController();
-    ask<{ ministerios?: Record<string, unknown>[] }>("/api/pilot/ministerios", { signal: controller.signal })
-      .then((data) => setTeams((data.ministerios || []).filter((team) => team.status === "ATIVO").map((team) => ({ id: Number(team.id), nome: String(team.nome || "Ministério") })))).catch(() => { if (!controller.signal.aborted) setTeams([]); });
-    return () => controller.abort();
-  }, [teams, value.audience]);
 
   /** Toda imagem passa pelo enquadramento antes de ir para o mural. */
   function pick(picked?: File | null) {
@@ -84,7 +81,7 @@ export default function PublishSheet({ me, communityName, edit, draft, setDraft,
     const when = moment(event.inicia_em);
     set({ event: id, category: "EVENTO", title: event.titulo, text: value.text.trim() || `${event.descricao || event.titulo}\n\n${cap(when.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }))}, ${when.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${event.local ? ` · ${event.local}` : ""}` });
   }
-  const text = value.text.trim(), ready = text.length > 2 && !sending && (value.audience === 0 || value.teams.length > 0);
+  const text = value.text.trim(), ready = text.length > 2 && !sending && (value.audience === 0 || chosen.length > 0);
 
   const save = (status: "PUBLICADA" | "RASCUNHO") => async () => {
     const body = { titulo: value.title.trim() || titleFrom(text), conteudo: text, categoria: value.category, status, comentariosHabilitados: value.comments, imagemUrl: value.image, imagemWidth: value.size.w, imagemHeight: value.size.h, imagemAlt: value.alt.trim(), links: value.links.split(/\r?\n/).map((link) => link.trim()).filter(Boolean) };
@@ -93,13 +90,13 @@ export default function PublishSheet({ me, communityName, edit, draft, setDraft,
       return () => { onClose(); void onDone(null); say({ i: "check", t: status === "RASCUNHO" ? "Voltou para rascunho" : "Publicação atualizada" }); };
     }
     const result = await ask<Result>("/api/pilot/publicacoes", { body: {
-      ...body, eventId: value.event || undefined, audienciaTipo: value.audience ? "MINISTERIOS" : "PUBLICO", ministerioIds: value.audience ? value.teams : [],
+      ...body, eventId: value.event || undefined, audienciaTipo: value.audience ? "MINISTERIOS" : "PUBLICO", ministerioIds: value.audience === 1 ? value.teams : [], celulaIds: value.audience === 2 ? value.cells : [],
       mostrarMomento: value.moment && value.channel !== "sidebar", canalFeed: value.channel !== "sidebar", canalLateral: value.channel !== "feed",
     }, fallback: "Não foi possível publicar." });
-    const id = Number(result.id), state = String(result.status || status);
+    const id = Number(result.id), state = String(result.status || status), space: Space = value.audience ? `${kind}${chosen[0]}` : "comunidade";
     return () => {
-      setDraft(blankDraft()); onClose(); void onDone({ id, status: state });
-      if (state === "PUBLICADA") say({ snd: "pub", i: "mega", t: "Publicado no mural", s: value.audience ? "Só os ministérios escolhidos veem" : "Só a comunidade vê", l: "Desfazer", f: () => { void ask(`/api/pilot/publicacoes/${id}`, { method: "PATCH", body: { acao: "ARQUIVAR" } }).then(() => onDone(null)).catch(sayError); } });
+      setDraft(blankDraft()); onClose(); void onDone({ id, status: state, space });
+      if (state === "PUBLICADA") say({ snd: "pub", i: "mega", t: "Publicado no mural", s: value.audience ? `Só quem é de ${names} vê` : "Só a comunidade vê", l: "Desfazer", f: () => { void ask(`/api/pilot/publicacoes/${id}`, { method: "PATCH", body: { acao: "ARQUIVAR" } }).then(() => onDone(null)).catch(sayError); } });
       else say({ i: state === "RASCUNHO" ? "edit" : "clock", t: state === "RASCUNHO" ? "Rascunho salvo" : "Enviado para aprovação", s: state === "RASCUNHO" ? "Só você vê" : "Você recebe um aviso quando for ao ar" });
     };
   };
@@ -111,7 +108,7 @@ export default function PublishSheet({ me, communityName, edit, draft, setDraft,
       {value.title.trim() && <h3 style={{ marginTop: 12 }}>{value.title}</h3>}<p className={k("ptx")} style={{ marginTop: 12 }}>{text}</p>
       {value.image && <div className={k("pic")} style={shape(value.size)}><span className={k("fot")}><SafeImage src={value.image} alt={value.alt} /></span></div>}
       <div className={k("acts")} aria-hidden="true"><button type="button" tabIndex={-1}><Ic n={REACTIONS[0].i} s={21} />Amém <span className={k("num")}>0</span></button><button type="button" tabIndex={-1}><Ic n="chat" s={21} /><span className={k("num")}>0</span></button></div></article>
-    <div style={{ marginTop: 16 }}><Note i={value.audience ? "flag" : "people"}>{value.audience ? `Vai para ${(teams || []).filter((team) => value.teams.includes(team.id)).map((team) => team.nome).join(", ")}.` : `Vai para toda a comunidade ${communityName}.`}</Note></div>
+    <div style={{ marginTop: 16 }}><Note i={value.audience ? "flag" : "people"}>{value.audience ? `Vai só para ${names}. Quem modera o mural também consegue ler.` : `Vai para toda a comunidade ${communityName}.`}</Note></div>
   </Sheet>;
 
   return <Sheet full t={edit ? "Editar publicação" : "Nova publicação"} stepKey="escrever" onClose={onClose} onBack={undefined} busy={sending}
@@ -132,10 +129,10 @@ export default function PublishSheet({ me, communityName, edit, draft, setDraft,
       </div>
       {value.image && <label className={k("field")} style={{ marginTop: 14 }}><span>O que aparece na imagem</span><input maxLength={180} value={value.alt} onChange={(event) => set({ alt: event.target.value })} placeholder="Para quem usa leitor de tela" /></label>}
       {!edit && <><div className={k("lab")} style={{ margin: "18px 0 8px" }}>Quem pode ver</div>
-        <Seg label="Quem pode ver" items={["Toda a comunidade", "Só ministérios"]} at={value.audience} go={(index) => set({ audience: index as 0 | 1 })} />
-        <p className={k("mute sm")} style={{ marginTop: 9 }}>{value.audience ? "Só quem está nos ministérios escolhidos." : "Só pessoas aprovadas na comunidade."}</p>
-        {value.audience === 1 && <div className={k("chips wrapc")} role="group" aria-label="Ministérios que vão ver">{teams?.map((team) => { const on = value.teams.includes(team.id); return <button key={team.id} type="button" className={k("chip", on && "on")} aria-pressed={on} onClick={() => set({ teams: on ? value.teams.filter((id) => id !== team.id) : [...value.teams, team.id] })}>{team.nome}</button>; })}
-          {teams && !teams.length && <p className={k("mute sm")}>Nenhum ministério ativo disponível para você.</p>}</div>}</>}
+        <Seg label="Quem pode ver" items={["Comunidade", "Ministérios", "Células"]} at={value.audience} go={(index) => set({ audience: index as Draft["audience"] })} />
+        <p className={k("mute sm")} style={{ marginTop: 9 }}>{value.audience ? `Só quem é d${value.audience === 2 ? "as células escolhidas" : "os ministérios escolhidos"}, e quem modera o mural.` : "Todas as pessoas aprovadas na comunidade."}</p>
+        {value.audience > 0 && <div className={k("alvs")} role="group" aria-label={value.audience === 2 ? "Células que vão ver" : "Ministérios que vão ver"}>{options.map((group) => { const on = chosen.includes(group.id); return <button key={group.id} type="button" className={k(on && "on") || undefined} style={groupStyle(group)} aria-pressed={on} onClick={() => choose(group.id)}><span><Ic n={on ? "check" : groupLook(group).i} s={18} /></span><b>{group.nome}</b></button>; })}
+          {!options.length && <p className={k("mute sm")}>{value.audience === 2 ? "Nenhuma célula disponível para você." : "Nenhum ministério ativo disponível para você."}</p>}</div>}</>}
       <button type="button" className={k("mais")} aria-expanded={more} onClick={() => setMore(!more)}><b className={k("b g")}>Mais opções</b><span className={k("mute sm")}>{CATEGORIES.find(([id]) => id === value.category)?.[1]}{value.moment ? ", momento de 24 h" : ""}</span><Ic n="down" s={19} /></button>
       {more && <div className={k("stack rise")} style={{ marginTop: 6 }}>
         <label className={k("field")}><span>Título <span className={k("mute")}>(se quiser)</span></span><input maxLength={140} value={value.title} onChange={(event) => set({ title: event.target.value })} placeholder={text ? titleFrom(text) : "Aparece em destaque"} /></label>

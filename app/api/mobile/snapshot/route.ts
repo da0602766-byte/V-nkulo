@@ -1,3 +1,4 @@
+import { postReaderSql } from "../../../lib/post-audience";
 import { getD1 } from "../../../../db";
 import { rejectDisabledOffline } from "../../../lib/android-offline-policy";
 import { getCurrentSessionTokenHash } from "../../../lib/local-auth";
@@ -72,14 +73,9 @@ export async function GET(request: Request) {
       substr(COALESCE(u.nome,''),1,160) AS autor
       FROM publicacoes_piloto p LEFT JOIN usuarios u ON u.id = p.criado_por
       WHERE p.comunidade_id = ? AND p.canal_feed = 1 AND p.status = 'PUBLICADA'
-        AND (p.audiencia_tipo <> 'MINISTERIOS' OR ? = 1 OR EXISTS (
-          SELECT 1 FROM json_each(p.ministerios_json) audiencia
-          JOIN ministerio_voluntarios mv ON mv.ministerio_id = CAST(audiencia.value AS INTEGER)
-          JOIN ministerios_comunidade m ON m.id = mv.ministerio_id AND m.comunidade_id = p.comunidade_id
-          WHERE mv.usuario_id = ? AND mv.ativo = 1 AND mv.comunidade_id = p.comunidade_id
-        )) AND ? = 1
+        AND ${postReaderSql("p", userId, permissions.includes("feed.moderate"))} AND ? = 1
       ORDER BY p.criado_em DESC, p.id DESC LIMIT 51`)
-      .bind(comunidadeId, permissions.includes("feed.moderate") ? 1 : 0, userId, enabled[0] ? 1 : 0),
+      .bind(comunidadeId, enabled[0] ? 1 : 0),
     db.prepare(`SELECT id, substr(titulo,1,200) AS titulo, substr(descricao,1,3000) AS texto,
       inicia_em AS data, termina_em AS fim, substr(local,1,300) AS local
       FROM eventos_comunidade WHERE comunidade_id = ? AND status = 'PUBLICADO'

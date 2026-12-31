@@ -14,7 +14,8 @@ type Comment = { id: number; texto: string; criadoEm: string; autor: string; fot
 // O servidor guarda até 600 caracteres; o campo para antes para nada se perder.
 const MAX = 600, COUNTER_FROM = 520;
 
-export default function CommentsSheet({ postId, open, onClose, onCount }: { postId: number; open: boolean; onClose: () => void; onCount: (total: number) => void }) {
+/** Lista e campo de escrever, usados na folha e ao lado da foto ampliada. */
+export function useComments({ postId, open, onCount }: { postId: number; open: boolean; onCount: (total: number) => void }) {
   const [list, setList] = useState<Comment[] | null>(null);
   const [enabled, setEnabled] = useState(true);
   const [error, setError] = useState("");
@@ -54,12 +55,13 @@ export default function CommentsSheet({ postId, open, onClose, onCount }: { post
     } finally { sending.current = false; }
   }
 
-  return <Sheet t="Comentários" onClose={onClose} foot={enabled && list ? <form className={k("cmf")} onSubmit={(event) => { event.preventDefault(); void send(); }}>
+  const foot = enabled && list ? <form className={k("cmf")} onSubmit={(event) => { event.preventDefault(); void send(); }}>
     <textarea ref={field} name="texto" rows={1} maxLength={MAX} aria-label="Comentário" placeholder="Escreva um comentário" value={text}
       onChange={(event) => { setText(event.target.value); event.target.style.height = "auto"; event.target.style.height = `${Math.min(event.target.scrollHeight, 130)}px`; }}
       onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} />
     <button type="submit" className={k("send")} disabled={text.trim().length < 2} aria-label="Enviar comentário"><Ic n="send" s={21} /></button>
-    {text.length >= COUNTER_FROM && <small className={k("mute sm")} aria-live="polite">{MAX - text.length} restantes</small>}</form> : undefined}>
+    {text.length >= COUNTER_FROM && <small className={k("mute sm")} aria-live="polite">{MAX - text.length} restantes</small>}</form> : undefined;
+  const body = <>
     {open && <div style={{ marginBottom: 12 }}><Note i="share">Esta publicação tem página pública. Os comentários também aparecem para quem recebe o link.</Note></div>}
     {error ? <Empty i="alert" t="Não abriu agora" s={error}><Btn c="s sml" onClick={() => { setError(""); void load().catch((cause) => setError((cause as Error).message)); }}>Tentar de novo</Btn></Empty>
       : !list ? <Wait label="Carregando comentários" rows={3} />
@@ -70,5 +72,11 @@ export default function CommentsSheet({ postId, open, onClose, onCount }: { post
         })}<div ref={end} /></div>
           : <Empty i="chat" t="Nenhum comentário ainda" s={enabled ? "Seja a primeira pessoa a comentar." : "Quem publicou desligou os comentários."} />}
     {!enabled && Boolean(list?.length) && <p className={k("mute sm")} style={{ marginTop: 14 }}>Quem publicou desligou novos comentários.</p>}
-  </Sheet>;
+  </>;
+  return { body, foot };
+}
+
+export default function CommentsSheet({ postId, open, onClose, onCount }: { postId: number; open: boolean; onClose: () => void; onCount: (total: number) => void }) {
+  const { body, foot } = useComments({ postId, open, onCount });
+  return <Sheet t="Comentários" onClose={onClose} foot={foot}>{body}</Sheet>;
 }

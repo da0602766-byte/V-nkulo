@@ -1,3 +1,4 @@
+import { postReaderSql } from "../../../lib/post-audience";
 import { getD1 } from "../../../../db";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { requireTenantPermission, type TenantContext } from "../../../lib/tenant";
@@ -281,16 +282,12 @@ export async function GET(request: Request) {
          FROM publicacoes_piloto p
          WHERE p.comunidade_id = ?
            AND p.status = 'PUBLICADA'
-           AND (p.audiencia_tipo <> 'MINISTERIOS' OR p.criado_por = ? OR ? = 1 OR EXISTS (
-             SELECT 1 FROM json_each(p.ministerios_json) audiencia
-             JOIN ministerio_voluntarios mv ON mv.ministerio_id = CAST(audiencia.value AS INTEGER)
-             JOIN ministerios_comunidade m ON m.id = mv.ministerio_id AND m.comunidade_id = p.comunidade_id
-             WHERE mv.usuario_id = ? AND mv.ativo = 1))
+           AND ${postReaderSql("p", userId, permissions.includes("feed.moderate"))}
            AND datetime(p.criado_em) BETWEEN datetime(?) AND datetime(?)
          ORDER BY datetime(p.criado_em) ASC
          LIMIT 20`,
       )
-      .bind(comunidadeId, userId, permissions.includes("feed.moderate") ? 1 : 0, userId, inicio, fim)
+      .bind(comunidadeId, inicio, fim)
       .all<{ id: number; titulo: string; criado_em: string }>(),
     db
       .prepare(

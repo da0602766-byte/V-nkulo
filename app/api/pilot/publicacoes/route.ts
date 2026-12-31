@@ -5,6 +5,7 @@ import {
   pageFeedRows,
 } from "../../../lib/feed-cursor";
 import { parseFeedPostPayload } from "../../../lib/feed-validation";
+import { parseSpace, postGroups, postReaderSql, spaceSql, withGroups } from "../../../lib/post-audience";
 import { publishDueEditorialEntries } from "../../../lib/editorial-scheduler";
 import { isSystemOwnerAccount } from "../../../lib/local-auth";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
@@ -27,6 +28,8 @@ export async function GET(request: Request) {
   const placementSql = url.searchParams.get("placement") === "sidebar"
     ? "AND p.canal_lateral = 1"
     : "AND p.canal_feed = 1";
+  const spaceValue = url.searchParams.get("espaco"), space = parseSpace(spaceValue);
+  if (spaceValue && !space) return Response.json({ error: "Espaço do mural inválido." }, { status: 400 });
   const canPublish = access.context.permissions.includes("feed.publish");
   const canModerate = access.context.permissions.includes("feed.moderate");
   const canDelete = access.user.system_owner === true;
@@ -65,12 +68,8 @@ export async function GET(request: Request) {
     LEFT JOIN usuarios u ON u.id = p.criado_por
     WHERE p.comunidade_id = ?
       ${placementSql}
-      AND (p.audiencia_tipo <> 'MINISTERIOS' OR ? = 1 OR EXISTS (
-        SELECT 1 FROM json_each(p.ministerios_json) audiencia
-        JOIN ministerio_voluntarios mv ON mv.ministerio_id = CAST(audiencia.value AS INTEGER)
-        JOIN ministerios_comunidade m ON m.id = mv.ministerio_id AND m.comunidade_id = p.comunidade_id
-        WHERE mv.usuario_id = ? AND mv.ativo = 1
-      ))
+      AND ${postReaderSql("p", access.user.id, canModerate)}
+      AND ${spaceSql("p", space)}
       AND (p.status = 'PUBLICADA' OR p.criado_por = ? OR ? = 1)
       AND p.status <> 'ARQUIVADA'
       ${cursorSql}
@@ -87,8 +86,6 @@ export async function GET(request: Request) {
           access.user.id,
           canDelete ? 1 : 0,
           access.context.comunidadeId,
-          canModerate ? 1 : 0,
-          access.user.id,
           access.user.id,
           canModerate ? 1 : 0,
           cursor.criadoEm,
@@ -106,8 +103,6 @@ export async function GET(request: Request) {
           access.user.id,
           canDelete ? 1 : 0,
           access.context.comunidadeId,
-          canModerate ? 1 : 0,
-          access.user.id,
           access.user.id,
           canModerate ? 1 : 0,
           limit + 1,
@@ -131,7 +126,7 @@ export async function GET(request: Request) {
   );
   return Response.json(
     {
-      publicacoes: page.items,
+      publicacoes: await withGroups(db, access.context.comunidadeId, page.items),
       nextCursor: page.nextCursor,
       hasMore: page.hasMore,
       canPublish,
@@ -154,8 +149,15 @@ export async function POST(request: Request) {
   const requestedMinistryIds = Array.isArray(payload.ministerioIds)
     ? [...new Set(payload.ministerioIds.map(Number).filter((id) => Number.isInteger(id) && id > 0))].slice(0, 50)
     : [];
-  if (audienciaTipo === "MINISTERIOS" && !requestedMinistryIds.length) {
-    return Response.json({ error: "Escolha pelo menos um ministério." }, { status: 400 });
+  const requestedCellIds = Array.isArray(payload.celulaIds)
+    ? [...new Set(payload.celulaIds.map(Number).filter((id) => Number.isInteger(id) && id > 0))].slice(0, 50)
+    : [];
+  if (audienciaTipo === "MINISTERIOS" && !requestedMinistryIds.length && !requestedCellIds.length) {
+    return Response.json({ error: "Escolha pelo menos um ministério ou uma célula." }, { status: 400 });
+  }
+  if (audienciaTipo === "MINISTERIOS" && requestedCellIds.length) {
+    const allowed = new Set((await postGroups(db, access.context)).filter((group) => group.k === "c" && group.publica).map((group) => group.id));
+    if (requestedCellIds.some((id) => !allowed.has(id))) return Response.json({ error: "Você não pode publicar para uma das células escolhidas." }, { status: 403 });
   }
   if (requestedMinistryIds.length) {
     const placeholders = requestedMinistryIds.map(() => "?").join(",");
@@ -232,7 +234,7 @@ export async function POST(request: Request) {
       parsed.imagemHeight,
       linksJson,
       audienciaTipo,
-      JSON.stringify(requestedMinistryIds),
+      JSON.stringify(audienciaTipo === "MINISTERIOS" ? [...requestedMinistryIds, ...requestedCellIds.map((id) => `c${id}`)] : []),
       canalFeed ? 1 : 0,
       canalLateral ? 1 : 0,
       approvalStatus,
@@ -257,6 +259,7 @@ export async function POST(request: Request) {
       visibilidade: "COMUNIDADE",
       audienciaTipo,
       ministerioIds: requestedMinistryIds,
+      celulaIds: requestedCellIds,
       canais: { feed: canalFeed, lateral: canalLateral },
     },
   );

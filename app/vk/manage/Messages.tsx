@@ -1,9 +1,10 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_COMMUNITY_HIGHLIGHT, topIsLive, type CommunityHighlight } from "../../lib/community-highlight";
+import { DEFAULT_COMMUNITY_HIGHLIGHT, topIsLive, TOP_TONES, type CommunityHighlight, type TopTone } from "../../lib/community-highlight";
 import type { CommunityTheme } from "../../lib/community-theme";
 import { ask, isAbort } from "../api";
-import { Art, communityColors } from "../central/art";
+import { communityColors } from "../central/art";
+import { toneStyle, TONES } from "../central/tones";
 import { HighlightCard } from "../central/Highlight";
 import { k } from "../k";
 import { useParam, visit } from "../nav";
@@ -11,6 +12,7 @@ import { say, sayError } from "../say";
 import Sheet from "../Sheet";
 import { snd } from "../sound";
 import { moment } from "../time";
+import { forgetToday } from "../today";
 import { Block, Btn, Chips, Ic, Item, Note, Tag, Tog } from "../ui";
 import { Failed, Inline, Loading, Section } from "./parts";
 import { PhotoRow } from "./Photo";
@@ -25,36 +27,41 @@ const isPart = (value: string | null): value is Part => value === "mural" || val
 /** O que a comunidade diz para todo mundo: topo da Central, mural, lateral e Pedidos. */
 export default function Messages({ now, theme, onChanged }: { now: number; theme: CommunityTheme; onChanged: () => void }) {
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState(""), [turn, setTurn] = useState(0);
-  const [text, setText] = useState(""), [days, setDays] = useState<(typeof DAYS)[number][0]>("7"), [saved, setSaved] = useState(0);
+  const [text, setText] = useState(""), [days, setDays] = useState<(typeof DAYS)[number][0]>("7"), [saved, setSaved] = useState(0), [tone, setTone] = useState<TopTone>("COMUNIDADE");
   const field = useRef<HTMLInputElement>(null), part = useParam("parte"), colors = communityColors(theme.paletteId);
   useEffect(() => {
     const controller = new AbortController();
-    ask<Data>("/api/pilot/community-highlight", { signal: controller.signal, fallback: "As mensagens não abriram agora." }).then((next) => { setData({ ...next, highlight: { ...DEFAULT_COMMUNITY_HIGHLIGHT, ...next.highlight } }); setText(next.highlight.topText || ""); setError(""); }).catch((cause) => { if (!isAbort(cause)) setError((cause as Error).message); });
+    ask<Data>("/api/pilot/community-highlight", { signal: controller.signal, fallback: "As mensagens não abriram agora." }).then((next) => { setData({ ...next, highlight: { ...DEFAULT_COMMUNITY_HIGHLIGHT, ...next.highlight } }); setText(next.highlight.topText || ""); setTone(next.highlight.topTone || "COMUNIDADE"); setError(""); }).catch((cause) => { if (!isAbort(cause)) setError((cause as Error).message); });
     return () => controller.abort();
   }, [turn]);
   const store = useCallback(async (highlight: Patch, topDays?: number) => {
     const next = await ask<{ highlight: CommunityHighlight }>("/api/pilot/community-highlight", { method: "PATCH", body: { communityId: data?.communityId, highlight, ...(topDays ? { topDays } : {}) }, fallback: "Não foi possível salvar. O que você escreveu continua aqui." });
-    setData((current) => current && { ...current, highlight: { ...DEFAULT_COMMUNITY_HIGHLIGHT, ...next.highlight } }); setSaved(Date.now()); onChanged();
+    setData((current) => current && { ...current, highlight: { ...DEFAULT_COMMUNITY_HIGHLIGHT, ...next.highlight } }); setSaved(Date.now()); forgetToday(); onChanged();
   }, [data?.communityId, onChanged]);
   if (!data) return <Section t="Mensagens e imagens">{error ? <Failed error={error} retry={() => setTurn(turn + 1)} /> : <Loading label="Carregando as mensagens" />}</Section>;
 
   const value = data.highlight, live = topIsLive(value, Math.max(now, saved)), until = moment(value.topUntil);
   const empty = () => { if (text.trim()) return false; field.current?.focus(); say({ snd: "erro", i: "info", t: "Escreva a mensagem primeiro" }); return true; };
-  const publish = <Btn i="mega" run={async () => { if (empty()) return false; await store({ topText: text, topOn: true }, Number(days)); return () => say({ snd: "pub", i: "mega", t: "Destaque publicado", s: "Aparece no topo da Central" }); }}>Publicar destaque</Btn>;
+  const publish = <Btn i="mega" run={async () => { if (empty()) return false; await store({ topText: text, topOn: true, topTone: tone }, Number(days)); return () => say({ snd: "pub", i: "mega", t: "Aviso publicado", s: "É o primeiro do cartão do mural" }); }}>Publicar aviso</Btn>;
   const toggle = async (on: boolean) => {
     if (on && empty()) return;
     snd("toque");
     // Ligar de novo depois do prazo conta os dias a partir de agora.
-    try { await store(on ? { topText: text, topOn: true } : { topOn: false }, on && !(Date.parse(value.topUntil) > Date.now()) ? Number(days) : undefined); } catch (cause) { sayError(cause); }
+    try { await store(on ? { topText: text, topOn: true, topTone: tone } : { topOn: false }, on && !(Date.parse(value.topUntil) > Date.now()) ? Number(days) : undefined); } catch (cause) { sayError(cause); }
   };
   const open = (next: Part) => visit({ parte: next }, "none", true), close = () => visit({ parte: null }, "none", true);
   return <Section t="Mensagens e imagens" actions={{ main: publish }} placed>
-    <div className={k("dsq")} style={{ background: colors[0] }}><Art c={colors} k={1} /><b className={k("d")}>{text.trim() || "Sua mensagem"}</b></div>
-    <label className={k("field")} style={{ marginTop: 16 }}><span>Mensagem</span><input ref={field} maxLength={90} value={text} onChange={(event) => setText(event.target.value)} /></label>
+    <div className={k("avp")} style={toneStyle(tone, colors)}><i aria-hidden="true" /><span><Ic n="mega" s={16} />Aviso da comunidade</span><b className={k("d")}>{text.trim() || "Seu aviso aparece assim"}</b></div>
+    <label className={k("field")} style={{ marginTop: 16 }}><span>Aviso</span><input ref={field} maxLength={90} value={text} onChange={(event) => setText(event.target.value)} /></label>
+    <div className={k("lab")} style={{ marginTop: 16 }}>Cor</div>
+    <div className={k("tons")} role="radiogroup" aria-label="Cor do aviso">{TOP_TONES.map((id) => <button key={id} type="button" role="radio" aria-checked={tone === id} className={k(tone === id && "on") || undefined} style={toneStyle(id, colors)} onClick={() => { setTone(id); snd("toque"); }}><i />{TONES[id]}</button>)}</div>
     <div className={k("lab")} style={{ marginTop: 16 }}>Fica no ar por</div>
     <Chips label="Fica no ar por" at={days} go={setDays} items={DAYS.map(([id, t]) => ({ id, t }))} />
     <Inline>{publish}</Inline>
     <div className={k("card")} style={{ padding: "4px 16px", marginTop: 18 }}><Tog t="Mostrar na Central" s={live ? `No ar agora, até ${until.toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}` : value.topOn && value.topText ? "O prazo terminou" : "Guardado, sem aparecer"} on={live} go={(on) => void toggle(on)} /></div>
+    <Block t="O que mais o cartão mostra"><div className={k("card")} style={{ padding: "4px 16px" }}>
+      <Tog t="Palavra do dia" s="Um versículo da Bíblia Livre, novo a cada dia" on={value.cardVerse} go={(cardVerse) => void store({ cardVerse }).catch(sayError)} />
+      <Tog t="Próximo evento" s="Junto do versículo, com um toque para abrir" on={value.cardEvent} go={(cardEvent) => void store({ cardEvent }).catch(sayError)} /></div></Block>
     <Block t="Outros espaços"><div className={k("list")}>
       <Item i={value.signatureIcon === "sparkle" ? "star" : "hands"} t="Frase do mural" s={value.signatureText.replace(/\s+/g, " ")} onClick={() => open("mural")} />
       <Item i="mega" t="Destaque da lateral" s={value.title.replace(/\s+/g, " ") || "Imagem, chamada e versículo"} end={<Tag c={value.enabled ? "ok" : ""}>{value.enabled ? "No ar" : "Oculto"}</Tag>} onClick={() => open("menu")} />

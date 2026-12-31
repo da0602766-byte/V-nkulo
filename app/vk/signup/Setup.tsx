@@ -2,11 +2,12 @@
 import { useEffect, useState } from "react";
 import type { AppIconName } from "../../components/AppIcon";
 import type { Meeting, SetupData, SetupStep } from "../../lib/community-setup";
-import { COMMUNITY_PALETTES, type CommunityPaletteId } from "../../lib/community-theme";
+import { COMMUNITY_PALETTES, type CommunityCover, type CommunityPaletteId } from "../../lib/community-theme";
 import { navigateDocument } from "../../lib/document-navigation";
 import { motionAllowed } from "../../lib/internal-motion";
 import { ask } from "../api";
-import { Art, communityColors } from "../central/art";
+import { communityColors } from "../central/art";
+import CoverPicker from "../central/CoverPicker";
 import { copyText } from "../central/Share";
 import { HqM, HqPk, LEVELS } from "../face";
 import { countAccess } from "../Hier";
@@ -74,7 +75,7 @@ export default function Setup({ data: start }: { data: SetupData }) {
   </SignupFrame>;
 }
 
-function Colors({ data, done, onClose, card, onDraft }: StepProps & { card: (palette: CommunityPaletteId, cover: 0 | 1 | 2) => React.ReactNode; onDraft: (next: Partial<SetupData>) => void }) {
+function Colors({ data, done, onClose, card, onDraft }: StepProps & { card: (palette: CommunityPaletteId, cover: CommunityCover) => React.ReactNode; onDraft: (next: Partial<SetupData>) => void }) {
   const [look, setLook] = useState({ paleta: data.feito.includes("cor") ? data.paleta : FIRST[0], capa: data.capa });
   const pick = (next: Partial<typeof look>) => { const value = { ...look, ...next }; setLook(value); onDraft(value); snd("toque"); buzz(6); };
   const save = async () => { await ask("/api/pilot/community-theme", { method: "PATCH", body: { paletteId: look.paleta, cover: look.capa }, fallback: "Não foi possível salvar as cores." }); await mark("cor"); return () => done("cor", look); };
@@ -82,7 +83,7 @@ function Colors({ data, done, onClose, card, onDraft }: StepProps & { card: (pal
     <div className={k("mtp")}>{card(look.paleta, look.capa)}</div><div className={k("lab")} style={{ margin: "18px 0 10px" }}>Paleta</div>
     <div className={k("pals")}>{FIRST.map((id) => { const [a, b, d] = communityColors(id), on = look.paleta === id; return <button key={id} type="button" className={on ? k("on") : undefined} aria-pressed={on} onClick={() => pick({ paleta: id })}><i style={{ background: `linear-gradient(120deg,${a} 45%,${b} 45% 75%,${d} 75%)` }} />{COMMUNITY_PALETTES.find((item) => item.id === id)?.name}</button>; })}</div>
     <div className={k("lab")} style={{ margin: "18px 0 10px" }}>Desenho da capa</div>
-    <div className={k("caps")}>{([0, 1, 2] as const).map((kind) => <button key={kind} type="button" className={look.capa === kind ? k("on") : undefined} aria-pressed={look.capa === kind} aria-label={`Desenho ${kind + 1}`} onClick={() => pick({ capa: kind })}><Art c={communityColors(look.paleta)} k={kind} /></button>)}</div></Sheet>;
+    <CoverPicker colors={communityColors(look.paleta)} at={look.capa} onPick={(capa) => pick({ capa })} /></Sheet>;
 }
 
 function Meetings({ data, done, onClose }: StepProps) {

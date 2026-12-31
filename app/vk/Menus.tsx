@@ -6,19 +6,41 @@ import { useThemePreference } from "../lib/use-theme-preference";
 import { chatSoundsEnabled, setChatSoundsEnabled } from "../lib/chat-sounds";
 import type { ThemePreference } from "../lib/theme-preference";
 import { Av, face, HqL, type Face } from "./face";
-import type { Area } from "./Frame";
+import { arrangeMenu, favoriteIds, moveFavorite, toggleFavorite, type MenuPrefs } from "../lib/menu-favorites";
+import { GroupHead, type Area, type MenuControl } from "./Frame";
+import { useHold } from "./hold";
 import { k } from "./k";
 import Sheet from "./Sheet";
-import { setSignals, useSignalsOn } from "./signals";
+import { setHello, setSignals, useHelloOn, useSignalsOn } from "./signals";
 import { setSoundPreference, snd, soundPreference, subscribeSound, type SoundName, type SoundPreference } from "./sound";
 import { Btn, Ic, Icn, Item, Seg, Tog } from "./ui";
 
 const plain = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+function Tile({ area, at, open, star }: { area: Area; at: string; open: (id: string) => void; star: (id: string) => void }) {
+  const hold = useHold(() => star(area.id));
+  const inner = <><span className={k("icn", at === area.id && "v")}><Ic n={area.i} s={25} />{area.sig && <i className={k("sig")} />}{area.n ? <span className={k("badge")}>{Math.min(area.n, 99)}</span> : null}</span>{area.t}</>;
+  return area.href ? <a className={k("gb")} href={area.href} draggable={false} {...hold}>{inner}</a> : <button type="button" className={k("gb")} onClick={() => open(area.id)} {...hold}>{inner}</button>;
+}
+
+/** Escolher e ordenar as favoritas sem precisar segurar nada. */
+export function FavoritesSheet({ areas, prefs, save, close }: { areas: Area[]; prefs: MenuPrefs; save: (ids: string[]) => void; close: () => void }) {
+  const ids = favoriteIds(areas, prefs), fav = ids.map((id) => areas.find((area) => area.id === id)!), rest = areas.filter((area) => !ids.includes(area.id));
+  const star = (area: Area, on: boolean) => <button type="button" className={k("ib star", on && "on")} aria-pressed={on} aria-label={`${on ? "Tirar" : "Pôr"} ${area.t} ${on ? "das" : "nas"} favoritas`} onClick={() => { save(toggleFavorite(ids, area.id)); snd("toque"); }}><Ic n="star" s={21} /></button>;
+  const move = (area: Area, step: -1 | 1, disabled: boolean) => <button type="button" className={k("ib", step < 0 && "vira")} disabled={disabled} aria-label={`${step < 0 ? "Subir" : "Descer"} ${area.t}`} onClick={() => { save(moveFavorite(ids, area.id, step)); snd("toque"); }}><Ic n="down" s={19} /></button>;
+  return <Sheet t="Organizar menu" onClose={close} foot={<Btn onClick={close}>Pronto</Btn>}>
+    <p className={k("mute")}>As favoritas ficam sempre à vista. Você também pode segurar qualquer aba do menu para pôr ou tirar.</p>
+    <div className={k("gl2")}>Favoritas</div>
+    <div className={k("fav")}>{fav.map((area, index) => <div key={area.id}><Ic n={area.i} s={21} /><b className={k("cut")}>{area.t}</b>{move(area, -1, !index)}{move(area, 1, index === fav.length - 1)}{star(area, true)}</div>)}
+      {!fav.length && <p className={k("mute sm")}>Nenhuma por enquanto. Toque na estrela de uma área abaixo.</p>}</div>
+    {rest.length > 0 && <><div className={k("gl2")}>Outras áreas</div><div className={k("fav")}>{rest.map((area) => <div key={area.id}><Ic n={area.i} s={21} /><b className={k("cut")}>{area.t}</b>{star(area, false)}</div>)}</div></>}
+  </Sheet>;
+}
+
 /** "Tudo do Vínkulo": todas as áreas, busca e os ajustes deste aparelho. */
-export function MenuSheet({ areas, at, go, notices, onNotices, onShortcuts, onSounds, onAppearance, onHelp, onLeave, canSearchPeople, onPerson, close, extra }: {
+export function MenuSheet({ areas, at, go, notices, onNotices, onShortcuts, onSounds, onAppearance, onHelp, onLeave, canSearchPeople, onPerson, control, close, extra }: {
   areas: Area[]; at: string; go: (id: string) => void; notices: number; onNotices: () => void; onShortcuts: () => void; onSounds: () => void; onAppearance: () => void; onHelp: () => void; onLeave: () => void;
-  canSearchPeople: boolean; onPerson: (id: number) => void; close: () => void; extra?: ReactNode;
+  canSearchPeople: boolean; onPerson: (id: number) => void; control: MenuControl; close: () => void; extra?: ReactNode;
 }) {
   const [term, setTerm] = useState("");
   const [people, setPeople] = useState<{ term: string; list: { id: number; p: Face }[] }>({ term: "", list: [] });
@@ -39,17 +61,15 @@ export function MenuSheet({ areas, at, go, notices, onNotices, onShortcuts, onSo
   }, [canSearchPeople, query, term]);
   const found = query ? areas.filter((area) => plain(`${area.t} ${ALIASES[area.id] || ""}`).includes(query)) : areas;
   const matches = query && people.term === query ? people.list : [];
-  const tile = (area: Area) => {
-    const inner = <><span className={k("icn", at === area.id && "v")}><Ic n={area.i} s={25} />{area.sig && <i className={k("sig")} />}{area.n ? <span className={k("badge")}>{Math.min(area.n, 99)}</span> : null}</span>{area.t}</>;
-    return area.href ? <a key={area.id} className={k("gb")} href={area.href}>{inner}</a>
-      : <button key={area.id} type="button" className={k("gb")} onClick={() => { close(); go(area.id); }}>{inner}</button>;
-  };
+  const tile = (area: Area) => <Tile key={area.id} area={area} at={at} open={(id) => { close(); go(id); }} star={control.star} />, { fav, groups } = arrangeMenu(areas, control.prefs, at);
   return <Sheet t="Tudo do Vínkulo" onClose={close}>
     <label className={k("search")} style={{ marginBottom: 22 }}><Ic n="search" /><input type="search" value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Buscar pessoa, área ou escala" aria-label="Buscar pessoa, área ou escala" autoComplete="off" /></label>
     {matches.length > 0 && <div style={{ marginBottom: 20 }}>{matches.map((match) => <button key={match.id} type="button" className={k("item")} onClick={() => { close(); onPerson(match.id); }}>
       <Av p={match.p} /><span className={k("g")}><b className={k("b")}>{match.p.nome}</b><HqL p={match.p} /></span><Ic n="next" s={18} c="mute" /></button>)}</div>}
-    <div className={k("grid4 rise")}>{found.map(tile)}
+    {!query && <div className={k("gl2 gla")}>Favoritas<button type="button" className={k("link")} onClick={control.organize}>Organizar</button></div>}
+    <div className={k("grid4 rise")}>{(query ? found : fav).map(tile)}
       {(!query || "avisos notificacoes".includes(query)) && <button type="button" className={k("gb")} onClick={() => { close(); onNotices(); }}><span className={k("icn")}><Ic n="bell" s={25} />{notices > 0 && <span className={k("badge")}>{Math.min(notices, 99)}</span>}</span>Avisos</button>}</div>
+    {!query && groups.map((group) => <section key={group.g} aria-label={group.g}><GroupHead group={{ ...group, open: group.fixed ? control.prefs.open?.[group.g] ?? true : group.open }} fold={control.fold} />{(group.fixed ? control.prefs.open?.[group.g] ?? true : group.open) && <div className={k("grid4 rise")}>{group.list.map(tile)}</div>}</section>)}
     {query && !found.length && !matches.length && <p className={k("mute")} role="status" style={{ padding: "4px 2px 10px" }}>Nada encontrado com esse nome.</p>}
     {!query && <div className={k("stack")} style={{ marginTop: 26 }}>
       <Item i="sun" t="Tema claro ou escuro" s="Vale só para este aparelho" onClick={onAppearance} end={null} />
@@ -101,7 +121,7 @@ const SILENT: SoundPreference = { on: true, vol: .7, aviso: true, msg: true, pub
 
 export function SoundSheet({ close, children }: { close: () => void; children?: ReactNode }) {
   const pref = useSyncExternalStore(subscribeSound, readSound, () => SILENT);
-  const signals = useSignalsOn();
+  const signals = useSignalsOn(), hello = useHelloOn();
   const card: CSSProperties = { padding: "4px 16px" };
   // O chat guarda a própria chave por conta; as duas andam juntas.
   useEffect(() => { if (pref.msg !== chatSoundsEnabled()) setSoundPreference({ msg: chatSoundsEnabled() }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -118,7 +138,8 @@ export function SoundSheet({ close, children }: { close: () => void; children?: 
         <button type="button" className={k("tog so")} role="switch" aria-checked={pref[row.id]} aria-label={row.t} onClick={() => set(row.id, !pref[row.id], row.sample)}><i /></button></div>)}</div>
       <div className={k("card")} style={{ ...card, marginTop: 10 }}><Tog t="Silêncio à noite" s="Das 22h às 7h" on={pref.noite} go={(noite) => setSoundPreference({ noite })} /></div>
     </div>}
-    <div className={k("card")} style={{ ...card, marginTop: 10 }}><Tog t="Sinais de cuidado" s="Convites para orar ou pedir visita, um por dia" on={signals} go={setSignals} /></div>
+    <div className={k("card")} style={{ ...card, marginTop: 10 }}><Tog t="Sinais de cuidado" s="Balõezinhos com convites e lembretes, até três por dia" on={signals} go={setSignals} />
+      <Tog t="Recepção do dia" s="Boas-vindas com atalhos na primeira entrada do dia" on={hello} go={setHello} /></div>
     {children}
   </Sheet>;
 }

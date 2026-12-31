@@ -4,7 +4,7 @@ import StableLink from "../../components/StableLink";
 import VinkuloMark from "../../components/VinkuloMark";
 import type { AppIconName } from "../../components/AppIcon";
 import type { CommunityModuleKey } from "../../lib/community-modules";
-import type { CommunityPaletteId } from "../../lib/community-theme";
+import type { CommunityCover, CommunityPaletteId } from "../../lib/community-theme";
 import { normalizeCpf, validBirthDate } from "../../lib/cpf";
 import { emailFormatProblem, emailSuggestion } from "../../lib/email-check";
 import { motionAllowed } from "../../lib/internal-motion";
@@ -84,7 +84,7 @@ export function refuse(keys: string[], root: HTMLElement | null) {
   requestAnimationFrame(() => document.getElementById(`c-${keys[0]}`)?.focus());
 }
 
-export type Project = { nome: string; cidade: string | null; dono: string; nivel: number; titulo?: string; papel?: string; modulos: readonly CommunityModuleKey[] | null; paleta?: CommunityPaletteId; capa?: 0 | 1 | 2 };
+export type Project = { nome: string; cidade: string | null; dono: string; nivel: number; titulo?: string; papel?: string; modulos: readonly CommunityModuleKey[] | null; paleta?: CommunityPaletteId; capa?: CommunityCover };
 const acronym = (name: string) => { const words = name.trim().split(/\s+/).filter((word) => word && !/^(d[aeo]s?|e|&)$/i.test(word)); return words.length ? ((words[0][0] || "") + (words[1]?.[0] || words[0][1] || "")).toUpperCase() : ""; };
 /** Pedaço do cartão que dá um pulinho quando o que ele mostra muda. */
 function Part({ c, sign, children }: { c?: string; sign: string; children: ReactNode }) {

@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import { createPilotD1, createPilotUser } from "./helpers/sqlite-d1.mjs";
+import * as audience from "../app/lib/post-audience.ts";
 import * as hierarchy from "../app/lib/community-hierarchy.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -39,6 +40,7 @@ async function fixture(t) {
       [`${prefix}tenant`]: { requireTenantPermission: async (permission) => { assert.equal(permission, "feed.view"); return access; } },
       [`${prefix}tenant-audit`]: { recordTenantAudit: async (...args) => audit.push(args) },
       [`${prefix}feed-validation`]: {},
+      [`${prefix}post-audience`]: audience,
       [`${prefix}community-hierarchy.mjs`]: hierarchy,
       [`${prefix}community-hierarchy-storage`]: { getCommunityHierarchy: async () => null },
       [`${prefix}pilot-notifications`]: {},
@@ -50,7 +52,7 @@ async function fixture(t) {
   const list = compile("app/api/pilot/publicacoes/route.ts", dependencies);
   const item = compile("app/api/pilot/publicacoes/[id]/route.ts", dependencies);
   const reactions = compile("app/api/pilot/publicacoes/[id]/reacoes/route.ts", dependencies);
-  const initial = compile("app/lib/pilot-data.ts", { "../../db": { getD1: () => d1 }, "./community-theme": {}, "./public-page": { readPublicPage: () => ({}) } });
+  const initial = compile("app/lib/pilot-data.ts", { "../../db": { getD1: () => d1 }, "./post-audience": audience, "./community-theme": {}, "./public-page": { readPublicPage: () => ({}) } });
   function as(userId, { tenant = 1, moderate = false, owner = false, publish = false } = {}) {
     access = { user: { id: userId, system_owner: owner }, context: { comunidadeId: tenant, permissions: ["feed.view", ...(moderate ? ["feed.moderate"] : []), ...(publish ? ["feed.publish"] : [])] } };
   }
