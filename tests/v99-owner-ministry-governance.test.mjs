@@ -5,8 +5,7 @@ import test from "node:test";
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("catálogo mantém capa, identificação, liderança e acesso ao ministério", async () => {
-  const [css] = await Promise.all([ read("app/secretary.css"),
-  ]);
+  const css = await read("app/secretary.css");
   assert.match(css, /\.secretary-hero\.has-banner\{grid-template-columns:1fr;padding:0\}/);
   assert.doesNotMatch(css, /\.secretary-hero\.has-banner\{min-height:520px/);
 });
@@ -32,9 +31,8 @@ test("líder do próprio ministério pode nomear co-líder sem ampliar o escopo"
   assert.match(route, /Somente o proprietário da comunidade pode remover líderes/);
 });
 
-test("gestão recebe líderes promovidos mesmo antes do primeiro ministério", async () => {
-  const [route] = await Promise.all([ read("app/api/pilot/ministerios/route.ts"),
-  ]);
+test("a lista de pessoas para escolher só vai para quem gerencia ministérios", async () => {
+  const route = await read("app/api/pilot/ministerios/route.ts");
   assert.match(route, /if \(globalManager \|\| canManageAny\)/);
 });
 

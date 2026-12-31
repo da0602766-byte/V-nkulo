@@ -15,13 +15,14 @@ test('Calendar tasks: authentication, tenant isolation, private backlog and real
     const forbidden=await f.as(f.outside,path,'PATCH',{...draft,id:row.id,versao:1});assert.equal(forbidden.status,404);
   }finally{f.db.close();}
 });
-test('Calendar tasks: only managers assign and share; unrelated members can read but cannot edit',async()=>{
+test('Calendar tasks: only managers assign and share; unrelated members neither read nor edit',async()=>{
   const f=await fixture();try{
     for(const change of [{responsavelId:f.other.id},{visibilidade:'COMUNIDADE'}])assert.equal((await f.as(f.member,path,'POST',{...draft,...change})).status,403);
     assert.equal((await f.as(f.admin,path,'POST',{...draft,responsavelId:f.member.id})).status,400,'private tasks stay with their creator');
     const response=await f.as(f.admin,path,'POST',{...draft,responsavelId:f.member.id,visibilidade:'COMUNIDADE'});assert.equal(response.status,201);const row=await response.json();
-    const read=await (await f.as(f.other,path+range)).json();assert.equal(read.itens[0].podeEditar,false);
-    assert.equal((await f.as(f.other,path,'PATCH',{...draft,id:row.id,versao:1,responsavelId:f.member.id,visibilidade:'COMUNIDADE'})).status,403);
+    assert.deepEqual((await (await f.as(f.other,path+range)).json()).itens,[]);
+    const mine=(await (await f.as(f.member,path+range)).json()).itens;assert.equal(mine.length,1);assert.equal(mine[0].podeEditar,true);
+    assert.equal((await f.as(f.other,path,'PATCH',{...draft,id:row.id,versao:1,responsavelId:f.member.id,visibilidade:'COMUNIDADE'})).status,404);
     assert.equal((await f.as(f.member,path,'PATCH',{...draft,id:row.id,versao:1,responsavelId:f.member.id,visibilidade:'COMUNIDADE',status:'EM_ANDAMENTO'})).status,200);
     assert.equal((await f.as(f.admin,path,'POST',{...draft,responsavelId:f.outside.id,visibilidade:'COMUNIDADE'})).status,400);
   }finally{f.db.close();}

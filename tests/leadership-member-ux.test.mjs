@@ -65,6 +65,3 @@ test('Gráficos respeitam acesso restrito e apresentam zeros e tabela com valore
 test('Indicadores malformados viram erro recuperável sem derrubar a equipe',async()=>{
  const f=leader('pastoral');await reply(request(f,'leadership'),lead('Disponível',false));await reply(request(f,'pastoral-dashboard'),{canViewCharts:true});assert.match(text(f.render()),/indicadores chegaram incompletos/);assert.match(text(f.render()),/Disponível/);
 });
-const profile={id:1,nome:'Pessoa',email:'pessoa@example.invalid',papel:'MEMBRO',oficial:0,telefone:'',endereco:'',ministerio:'Acolhimento',celula_vinculada:'Célula'};
-const profileData={me:profile,people:[],canManage:false,canViewPeople:false};
-const profileEvent=()=>({preventDefault(){},currentTarget:{telefone:'11999990000',dataNascimento:'1990-01-01',endereco:'Endereço fictício',ministerio:'Acolhimento'}});

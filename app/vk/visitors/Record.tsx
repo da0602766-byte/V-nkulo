@@ -68,7 +68,7 @@ export default function VisitorSheet({ store, person: p, onClose, onEdit, onCont
   </Sheet>;
 }
 
-function History({ store, person, onContact }: { store: Store; person: Pessoa; onContact: () => void }) {
+export function History({ store, person, onContact }: { store: Store; person: Pessoa; onContact: () => void }) {
   const [list, setList] = useState<Contact[] | null>(null), [next, setNext] = useState<number | null>(null), [error, setError] = useState(""), [turn, setTurn] = useState(0);
   const { history, can } = store, { id } = person;
   useEffect(() => {

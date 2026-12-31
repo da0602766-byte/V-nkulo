@@ -34,6 +34,7 @@ import { accessFrom } from "../vk/Hier";
 import { Dock, Rail, Top, View as Stage, type Area } from "../vk/Frame";
 import { k } from "../vk/k";
 import { fromOldAddress, isOldManagement, sectionsFor } from "../vk/manage/sections";
+import { pickShortcuts, USUAL_SHORTCUTS } from "../lib/mobile-shortcuts";
 import { AccountSheet, AppearanceSheet, CreateSheet, LeaveSheet, MenuSheet, ShortcutSheet, type CreateAction } from "../vk/Menus";
 import { leave, onNavigate, visit } from "../vk/nav";
 import Page from "../vk/page";
@@ -152,31 +153,12 @@ const ROLE_LABELS: Record<string, string> = {
 };
 const MIN_FONT_SCALE = 0.85;
 const MAX_FONT_SCALE = 1.25;
-const DEFAULT_MOBILE_SHORTCUTS: View[] = ["inicio", "solicitacoes", "mensagens"];
+const DEFAULT_MOBILE_SHORTCUTS = USUAL_SHORTCUTS as View[];
 // Até dezembro de 2026 estes eram os atalhos de fábrica, gravados sem a pessoa pedir.
 const FORMER_MOBILE_SHORTCUTS = "inicio,eventos,solicitacoes";
 
 // A tela pedida pode ter outro nome hoje; o endereço é acertado logo depois.
 const entryView = (view: string) => (isOldManagement(view) ? "comunidade" : view === "avisos" ? "inicio" : view) as View;
-
-function normalizeMobileShortcuts(value: unknown, allowedViews: View[]) {
-  const allowed = new Set(allowedViews);
-  const saved = Array.isArray(value)
-    ? value.filter((item): item is View => typeof item === "string" && allowed.has(item as View))
-    : [];
-  const normalized: View[] = [];
-  for (const item of [...saved, ...DEFAULT_MOBILE_SHORTCUTS, ...allowedViews]) {
-    if (!allowed.has(item) || normalized.includes(item)) continue;
-    normalized.push(item);
-    if (normalized.length === 3) break;
-  }
-  for (const item of DEFAULT_MOBILE_SHORTCUTS) {
-    if (normalized.length === 3) break;
-    if (!normalized.includes(item)) normalized.push(item);
-  }
-  return normalized;
-}
-
 
 type PilotDashboardProps = {
   active: TenantContext;
@@ -401,13 +383,13 @@ function PilotDashboardContent({
         // Usa os atalhos padrão quando a preferência local não pode ser lida.
       }
       mobileShortcutsLoadedKey.current = mobileShortcutStorageKey;
-      setMobileShortcuts(normalizeMobileShortcuts(saved, shortcutIds.split(",") as View[]));
+      setMobileShortcuts(pickShortcuts(saved, shortcutIds.split(",") as View[]));
     }, 0);
     return () => window.clearTimeout(timer);
   }, [mobileShortcutStorageKey, shortcutIds]);
 
   function saveShortcuts(ids: string[]) {
-    const next = normalizeMobileShortcuts(ids, shortcutIds.split(",") as View[]);
+    const next = pickShortcuts(ids, shortcutIds.split(",") as View[]);
     setMobileShortcuts(next);
     if (mobileShortcutsLoadedKey.current !== mobileShortcutStorageKey) return;
     try {

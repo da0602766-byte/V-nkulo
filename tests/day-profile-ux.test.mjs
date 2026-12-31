@@ -19,16 +19,10 @@ function nodes(node){if(Array.isArray(node))return node.flatMap(nodes);if(!node|
 function text(node){if(Array.isArray(node))return node.map(text).join('');return typeof node==='object'&&node?text(node.props?.children):node==null||typeof node==='boolean'?'':String(node)}
 const find=(tree,type,filter=()=>true)=>nodes(tree).find(n=>n.type===type&&filter(n));
 const button=(tree,label)=>find(tree,'button',n=>text(n)===label);
-const change=(node,value)=>node.props.onChange({target:{value}});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 async function reply(request,data,status=200){request.resolve(Response.json(data,{status}));await settle()}
-const resumo={registros:1,visitantes:0,pedidos:0,escalas:{total:0,confirmadas:0},visitantesPorCategoria:[]};
-const item=(id,titulo)=>({id,titulo,camada:'PESSOAS',ocorreEm:'2026-01-01T12:00:00',origem:'Manual',detalhe:'',manual:true});
 const accountData={account:{nome:'Pessoa de teste',email:'teste@example.invalid',fotoPerfil:'',dataNascimento:'',biografia:'Rascunho'},fields:[{id:'telefone',label:'Telefone',type:'tel',value:'',private:true},{id:'cidade',label:'Cidade',type:'text',value:'',private:false}]};
 const account=()=>{const f=harness('AccountProfileWorkspace.tsx');f.render();f.flush();return f};
-test('Fio bloqueia registro duplicado e preserva rascunho após erro',async()=>{
- const saved=[];assert.equal(saved.length,0);assert.deepEqual(saved,['Enviado à liderança. 3 pessoas avisadas.']);
-});
 test('Perfil oferece recuperação de falha de carregamento',async()=>{
  const f=account();await reply(f.requests[0],{error:'Conta indisponível'},503);assert.match(text(f.render()),/Conta indisponível/);button(f.render(),'Tentar novamente').props.onClick();assert.match(text(f.render()),/Carregando sua conta/);f.render();f.flush();await reply(f.requests.at(-1),accountData);assert.match(text(f.render()),/Meu perfil e privacidade/);
 });

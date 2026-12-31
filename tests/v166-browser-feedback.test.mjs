@@ -4,22 +4,10 @@ import test from "node:test";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("mobile navigation keeps compact captions and teams open as accordions", async () => {
-  const dashboard = await read("app/components/PilotDashboard.tsx");
-  const styles = await read("app/globals.css");
-  assert.match(dashboard, /pilot-mobile-label/);
-  assert.match(styles, /\.pilot-mobile-nav>a,[\s\S]*font-size:var\(--fs-2xs\)/);
-});
-
 test("event actions use blocking, scroll-safe overlays", async () => {
   const events = await read("app/components/EventsWorkspace.tsx");
   assert.match(events, /event-action-overlay/);
   assert.match(events, /document\.body\.style\.overflow = "hidden"/);
-});
-
-test("célula em Gestão abre como página cheia, não como modal", async () => {
-  const styles = await read("app/globals.css");
-  assert.match(styles, /\.cgestao-back \{/);
 });
 
 test("publication comments and composer controls are compact and readable", async () => {

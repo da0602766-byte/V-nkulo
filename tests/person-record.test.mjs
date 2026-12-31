@@ -5,6 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import { createPilotD1 } from './helpers/sqlite-d1.mjs';
 import * as hierarchy from '../app/lib/community-hierarchy.mjs';
+import { screen } from './helpers/vk-screen.mjs';
 
 async function route(path, dependencies) {
   const exports = {};
@@ -70,7 +71,8 @@ test('listagem Todas inclui oficiais e membros, com totais e próximos compromis
     '../../../lib/local-auth':{isSystemOwnerAccount:()=>false}, '../../../lib/pilot-notifications':{},
     '../../../lib/recepcao':{}, '../../../lib/tenant-audit':{},
     '../../../lib/delete-user-account':{}, '../../../lib/community-hierarchy.mjs':hierarchy,
-    '../../../lib/community-hierarchy-storage':{getCommunityHierarchy:async()=>null}, '../../../lib/hierarchy-people':{},
+    '../../../lib/community-hierarchy-storage':{getCommunityHierarchy:async()=>null}, '../../../lib/hierarchy-people':screen().open('lib/hierarchy-people'),
+    '../../../lib/official-badge':screen().open('lib/official-badge'),
   });
   const data = await (await list.GET(new Request('https://qa.test/api/pilot/pessoas?aba=todos&busca=Pessoa%20QA'))).json();
   assert.equal(data.people.length,1); assert.equal(data.people[0].oficial,1);

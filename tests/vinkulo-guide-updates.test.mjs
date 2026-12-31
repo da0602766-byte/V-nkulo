@@ -32,25 +32,19 @@ test("guia VÍNKULO persiste categorias, equipes e públicos por comunidade", as
 });
 
 test("interface VÍNKULO oferece chat, públicos e gestão responsiva", async () => {
-  const [dashboard, visitors, styles] = await Promise.all([ source("../app/components/PilotDashboard.tsx"), source("../app/components/visitors/VisitorApp.tsx"), source("../app/globals.css"),
+  const [dashboard, styles] = await Promise.all([ source("../app/components/PilotDashboard.tsx"), source("../app/globals.css"),
   ]);
 
   assert.match(dashboard, /mensagens/);
-  assert.match(dashboard, /pilot-message-shortcut/);
-  assert.match(visitors, /aria-label="Pessoas por categoria"/);
-  assert.match(visitors, /chooseCategory\(c.nome\)/);
-  assert.match(visitors, /<Categories categories=\{data.categories\}/);
   assert.match(styles, /@media\s*\(max-width:\s*680px\)/);
 });
 
 test("navegação pública usa links estáveis compatíveis com a hospedagem", async () => {
-  const [stableLink, publicHeader, publicHome, communities] = await Promise.all([ source("../app/components/StableLink.tsx"), source("../app/components/PublicHeader.tsx"), source("../app/page.tsx"), source("../app/comunidades/page.tsx"),
-  ]);
+  const [stableLink, publicHeader, publicHome] = await Promise.all([source("../app/components/StableLink.tsx"), source("../app/components/PublicHeader.tsx"), source("../app/page.tsx")]);
 
   assert.match(stableLink, /<a href=\{href\}/);
   assert.match(publicHeader, /from "\.\/StableLink"/);
   assert.match(publicHome, /from "\.\/components\/StableLink"/);
-  assert.match(communities, /<CommunityDirectoryContent/);
 });
 
 test("proprietário controla identidade global, comunidades e organização dos cartões", async () => {

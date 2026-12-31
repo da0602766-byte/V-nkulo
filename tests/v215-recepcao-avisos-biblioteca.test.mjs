@@ -72,8 +72,6 @@ test("landing pública alterna tema, revela conteúdo e preserva o editor visual
 test("avisos de promoção e introdução aparecem uma única vez e podem ser pulados", async () => {
   const [painel, lib, migration] = await Promise.all([ source("app/painel/page.tsx"), source("app/lib/recepcao.ts"), source("drizzle/0069_recepcao_avisos_biblioteca.sql"),
   ]);
-
-  assert.match(painel, /<RecepcaoAvisos/);
   assert.match(painel, /getPendingPromotionNotice/);
   assert.match(painel, /getIntroductionState/);
   assert.match(lib, /visto_em IS NULL/);

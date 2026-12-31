@@ -8,10 +8,10 @@ for(const role of ['member','official','admin'])test(`páginas por perfil: ${rol
   const f=await journeyFixture();
   try{
     for(const view of views){
-      const response=await f.as(role,view==='visitantes'?'/painel/visitantes':'/painel?view='+view);
+      const response=await f.as(role,'/painel?view='+view);
       assert.equal(response.status,200,`${role}: ${view}`);const html=await response.text();
       assert.doesNotMatch(html,/A navegação foi interrompida|Internal Server Error/);
-      if(denied[role].includes(view))assert.match(html,/Esta aba não está autorizada/,`${role}: ${view}`);
+      if(denied[role].includes(view))assert.match(html,/Esta área não está liberada para você/,`${role}: ${view}`);
     }
     for(const url of ['/api/pilot/central','/api/pilot/agenda','/api/pilot/eventos','/api/pilot/ministerios','/api/pilot/celulas','/api/pilot/anotacoes','/api/pilot/notificacoes','/api/pilot/presenca','/api/pilot/chat','/api/conta/perfil','/api/storage/preferences','/api/pilot/comunidades']){
       const response=await f.as(role,url);assert.equal(response.status,200,`${role}: ${url}: ${await response.clone().text()}`);

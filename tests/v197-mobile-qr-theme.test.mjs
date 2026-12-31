@@ -22,23 +22,20 @@ test("tema claro móvel usa superfícies sólidas e respiro lateral", async () =
 });
 
 test("Fio do Dia expõe estado visual animado com acessibilidade", async () => {
-  const [styles] = await Promise.all([ read("app/globals.css"),
-  ]);
+  const styles = await read("app/globals.css");
   assert.match(styles, /@keyframes fio-status-now/);
   assert.match(styles, /prefers-reduced-motion: reduce/);
 });
 
-test("QR apresenta resultado detalhado e histórico removível", async () => {
-  const [route] = await Promise.all([ read("app/api/pilot/estacionamento/reservas/route.ts"),
-  ]);
+test("cada pessoa só apaga o próprio histórico de reservas", async () => {
+  const route = await read("app/api/pilot/estacionamento/reservas/route.ts");
   assert.match(route, /Você só pode excluir o seu próprio histórico/);
 });
 
 test("PDF preserva personalização e usa download compatível com aplicativo", async () => {
   // `PdfComposer` foi removido em 08/09/2026 junto com os módulos legados; o
   // download de PDF vivo hoje sai da escala ministerial.
-  const [bridge] = await Promise.all([ read("app/lib/androidNativeBridge.ts"),
-  ]);
+  const bridge = await read("app/lib/androidNativeBridge.ts");
   assert.match(bridge, /downloadFile\?: \(url: string, filename: string\)/);
   assert.match(bridge, /navigator\.canShare\?\.\(\{ files: \[file\] \}\)/);
 });

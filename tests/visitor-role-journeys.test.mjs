@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {openVisitors} from './helpers/visitor-panel.mjs';
 import {journeyFixture} from './helpers/role-journey.mjs';
 
 async function ok(response,status=200){assert.equal(response.status,status,await response.clone().text());return response.json();}
@@ -36,7 +37,7 @@ test('jornada oficial: pessoal independente, compartilhamento, edição, reduç�
   try{
     const url='/api/pilot/visitantes/pagina',directory='/api/pilot/visitantes/listas';
     assert.equal((await f.as('official',url)).status,403);
-    const personal=await f.as('official','/painel/visitantes');assert.match(await personal.text(),/Meus visitantes|PersonalVisitorApp/);
+    const open=()=>openVisitors(path=>f.as('official',path),'/painel/visitantes');let area=await open();assert.equal(area.personal,true);assert.equal(area.shared,false);
     assert.deepEqual((await ok(await f.as('official',directory))).lists,[]);
     await ok(await f.share(f.accounts.official.id,'EDIT'));
     const shared=await ok(await f.as('official',directory));assert.equal(shared.lists.length,1);
@@ -51,7 +52,7 @@ test('jornada oficial: pessoal independente, compartilhamento, edição, reduç�
     await ok(await f.share(f.accounts.official.id,'READ','revoke'));
     assert.equal((await f.as('official',url)).status,403);
     assert.deepEqual((await ok(await f.as('official',directory))).lists,[]);
-    assert.equal((await f.as('official','/painel/visitantes')).status,200);
+    area=await open();assert.equal(area.personal,true);assert.equal(area.shared,false);
     assert.equal(f.db.prepare('SELECT nome_completo FROM visitantes WHERE id=?').get(created.id).nome_completo,'Revisado pelo oficial');
   }finally{f.db.close();}
 });

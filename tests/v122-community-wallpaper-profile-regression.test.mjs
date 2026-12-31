@@ -23,7 +23,6 @@ test("tema comunitário persiste um papel de parede separado de logo e banner", 
   assert.match(theme, /wallpaperUrl: string;/);
   assert.match(theme, /wallpaperUrl: assetUrl\(source\?\.wallpaperUrl\)/);
   assert.match(dashboard, /--community-wallpaper-image/);
-  assert.match(dashboard, /pilot-workspace\$\{/);
 });
 
 test("papel de parede exige permissão comunitária validada no backend", async () => {

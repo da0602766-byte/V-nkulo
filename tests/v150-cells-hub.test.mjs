@@ -16,8 +16,7 @@ test("Células possui área própria, agenda, liderança e relatório pastoral",
 });
 
 test("Gestão e Participação de Células são experiências separadas, com mensagem de destaque editável", async () => {
-  const [mensagemApi, configPatch, listApi, uploadHelper, dashboard] = await Promise.all([ read("app/api/pilot/celulas/mensagem/route.ts"), read("app/api/pilot/celulas/[id]/route.ts"), read("app/api/pilot/celulas/route.ts"), read("app/lib/cell-membership.ts"), read("app/components/PilotDashboard.tsx"),
-  ]);
+  const [mensagemApi, configPatch, listApi, uploadHelper] = await Promise.all([read("app/api/pilot/celulas/mensagem/route.ts"), read("app/api/pilot/celulas/[id]/route.ts"), read("app/api/pilot/celulas/route.ts"), read("app/lib/cell-membership.ts")]);
   assert.match(mensagemApi, /Mateus 18:20/);
   assert.match(mensagemApi, /requireTenantPermission\("cells\.manage"\)/);
   assert.match(mensagemApi, /cell_highlight_message:/);
@@ -30,17 +29,10 @@ test("Gestão e Participação de Células são experiências separadas, com men
   assert.match(listApi, /creatorEmail[\s\S]*canOperate/);
   assert.match(configPatch, /criado_por[\s\S]*operator/);
   assert.match(uploadHelper, /lower\(criado_por\)/);
-  assert.match(dashboard, /memberMode=\{active\.papel === "MEMBRO"\}/);
 });
 
 test("página pública exibe células autorizadas e recebe pedido de entrada", async () => {
-  const [page, data, request, styles] = await Promise.all([
-    read("app/comunidades/[slug]/page.tsx"),
-    read("app/lib/pilot-data.ts"),
-    read("app/api/public/celulas/[id]/solicitar/route.ts"),
-    read("app/globals.css"),
-  ]);
-  assert.match(page, /PublicCellRequest/);
+  const [data, request, styles] = await Promise.all([read("app/lib/pilot-data.ts"), read("app/api/public/celulas/[id]/solicitar/route.ts"), read("app/globals.css")]);
   assert.match(data, /getPublicCommunityCells/);
   assert.match(request, /celula_solicitacoes/);
   assert.match(styles, /public-cells-grid-v2/);

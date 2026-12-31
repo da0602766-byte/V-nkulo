@@ -28,7 +28,7 @@ type Data = { config: Config | null; google: { authorized: boolean; available: b
 const API = "/api/pilot/visitantes/planilha", linkOf = (config: Config) => `https://docs.google.com/spreadsheets/d/${config.spreadsheet_id}/edit`;
 const pendingKey = (data: Data) => `vinkulo:sheet-setup:${data.communityId}:${data.userId}`;
 
-function Google() {
+export function Google() {
   const [data, setData] = useState<Data | null>(null), [url, setUrl] = useState(""), [error, setError] = useState<{ t: string; help?: string } | null>(null), [turn, setTurn] = useState(0), working = useRef(false), resumed = useRef(false);
   const act = useCallback(async (action: "connect" | "sync" | "pause" | "authorize", link: string, now: Data) => {
     if (working.current) return false;

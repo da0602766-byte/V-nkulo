@@ -60,10 +60,6 @@ test("Central V110 implementa categorias, dashboard compacto e confirmação ant
   for (const category of ["ORACAO", "VISITA", "ACONSELHAMENTO", "APOIO", "MINISTERIO", "OUTRO"]) {
     assert.match(component, new RegExp(category));
   }
-  assert.match(component, /Resumo do atendimento/);
-  assert.match(component, /Filtros rápidos/);
-  assert.match(component, /Abre outro aplicativo e mostra seu número/);
-  assert.match(component, /window\.open\(pendingPastor\.whatsappUrl/);
   assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(apiSource, /communityId/);
   assert.match(apiSource, /access\.context\.papel !== "PASTOR"/);

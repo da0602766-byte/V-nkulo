@@ -5,16 +5,7 @@ import test from "node:test";
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("Gestão da comunidade centraliza painéis sem retirar as permissões individuais", async () => {
-  const [dashboard, workspace, tenant] = await Promise.all([
-    source("app/components/PilotDashboard.tsx"),
-    source("app/components/CommunityAdminWorkspace.tsx"),
-    source("app/lib/tenant.ts"),
-  ]);
-
-  assert.match(dashboard, /COMMUNITY_MANAGEMENT_VIEWS/);
-  assert.match(dashboard, /"membro",\s*"lider",\s*"pessoas",\s*"continuidade"/);
-  assert.match(dashboard, /const primaryMenu/);
-  assert.match(dashboard, /managementItems=\{communityManagementItems\}/);
+  const [workspace, tenant] = await Promise.all([source("app/components/CommunityAdminWorkspace.tsx"), source("app/lib/tenant.ts")]);
   assert.match(workspace, /CENTRAL DA COMUNIDADE/);
   assert.match(workspace, /managementItems\.map/);
   assert.match(workspace, /canManageRequests/);
@@ -24,13 +15,7 @@ test("Gestão da comunidade centraliza painéis sem retirar as permissões indiv
 });
 
 test("menu principal do computador fica recolhido e mantém nomes acessíveis", async () => {
-  const [dashboard, styles] = await Promise.all([
-    source("app/components/PilotDashboard.tsx"),
-    source("app/globals.css"),
-  ]);
-
-  assert.match(dashboard, /pilot-sidebar-label/);
-  assert.match(dashboard, /aria-label=\{item\.label\}/);
+  const [styles] = await Promise.all([source("app/globals.css")]);
   assert.match(styles, /@media \(min-width:821px\)/);
   assert.match(styles, /grid-template-columns:84px minmax\(0,1fr\)/);
   assert.match(styles, /\.pilot-sidebar-label/);

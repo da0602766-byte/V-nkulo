@@ -16,17 +16,6 @@ test("read notifications can be cleared without deleting unread notices", async 
   assert.match(route, /JOIN notificacoes_lidas/);
 });
 
-// V2026 — não existe mais um "modo gestor" embutido dentro da experiência de
-// celular: o orquestrador da Gestão (ParkingWorkspace) decide, uma única
-// vez, se quem acessa é um operador em plantão (celular, sem acesso
-// permanente) ou o console de gestão completo (líder, administração, ou
-// qualquer acesso em um computador).
-test("papéis autorizados mantêm o console de gestão mesmo com uma reserva ativa", async () => {
-  const [reservations] = await Promise.all([ read("app/api/pilot/estacionamento/reservas/route.ts"),
-  ]);
-  assert.match(reservations, /"parking.entry", "parking.exit", "parking.edit", "parking.configure"/);
-});
-
 test("public mobile header is compact and install prompt is browser-driven", async () => {
   const [header, theme, install, css] = await Promise.all([
     read("app/components/PublicHeader.tsx"),

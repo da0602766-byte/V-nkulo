@@ -7,7 +7,9 @@ test('member catalog counts real active participants without exposing roster or 
  try{
   const result=await f.call('/api/pilot/ministerios',f.member);assert.equal(result.status,200);
   const data=await result.json();const first=data.ministerios.find(m=>m.id===f.ministries[0].id);
-  assert.equal(first.total_integrantes,2);assert.equal(first.confirmacoes_pendentes,1);assert.equal(first.can_manage,0);assert.deepEqual(first.voluntarios,[]);
+  assert.equal(first.total_integrantes,2);assert.equal(first.confirmacoes_pendentes,1);assert.equal(first.can_manage,0);assert.equal(first.voluntarios.length,2);
+  // Quem serve junto se reconhece, mas contato, dias livres e limites ficam com a liderança.
+  for(const person of first.voluntarios.filter(p=>!p.is_mine)){for(const field of ['telefone','email','indisponibilidades'])assert.equal(field in person,false,field);assert.deepEqual(person.dias_disponiveis,[]);assert.equal(person.limite_escalas,0);assert.equal(person.escalas_ativas,0);}
   assert.equal(first.responsavel_titulo_oficial,'ASPIRANTE');
   const schedule=f.db.prepare('SELECT id FROM escalas_ministerio WHERE ministerio_id=?').get(first.id).id;
   const response=await f.call(`/api/pilot/escalas/${schedule}`,f.member,'PATCH',{acao:'RESPONDER',status:'CONFIRMADA'});assert.equal(response.status,200,await response.clone().text());

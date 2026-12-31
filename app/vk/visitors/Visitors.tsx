@@ -17,7 +17,7 @@ import VisitorForm from "./Form";
 import VisitorList from "./List";
 import Lists from "./Lists";
 import { MyStorage, Setup } from "./Mine";
-import { birthdaysSoon, type Change } from "./model";
+import { allows, birthdaysSoon, chooseList, type Change } from "./model";
 import { usePersonal } from "./personal";
 import Sub from "./Sub";
 import VisitorSheet, { ChangeSheet } from "./Record";
@@ -33,11 +33,14 @@ const INSIDE = { section: null, visitante: null, categoria: null, anotacao: null
 /** Visitantes: receber bem, não esquecer ninguém e acompanhar até a pessoa se sentir em casa. */
 export default function Visitors({ communityId, userId, userName, permissions, area }: { communityId: number; userId: number; userName: string; permissions: string[]; area: VisitorArea }) {
   const list = useParam("lista"), asked = useParam("section") as Part | null, setup = useParam("sheetSetup"), noteId = useParam("anotacao"), opened = useParam("visitante") || "", category = useParam("categoria") || "", create = useParam("novo") === "1";
-  // Quem não responde pela lista da comunidade começa pela própria lista.
-  const kind = area.personal && (list === "pessoal" || !area.shared || (!area.manager && list !== "compartilhada" && asked !== "compartilhar")) ? "personal" : "shared";
+  const { kind, denied, wantsMine } = chooseList(area, list, asked);
   const [form, setForm] = useState<{ person: Pessoa | null; step: number } | null>(null), [contact, setContact] = useState<Pessoa | null>(null), [change, setChange] = useState<{ people: Pessoa[]; action: Change } | null>(null);
-  const shared = useShared(permissions, area.listName, kind === "shared" && area.shared), mine = usePersonal(userId, communityId, userName, kind === "personal", Boolean(form || contact || change));
+  const shared = useShared(permissions, area.listName, kind === "shared" && area.shared), mine = usePersonal(userId, communityId, userName, kind === "personal" && area.personal, Boolean(form || contact || change));
   const store = kind === "personal" ? mine.store : shared, { can, ready } = store;
+  // O acesso pode mudar com um formulário aberto: ele fecha e não volta sozinho.
+  if (form && !(ready && (form.person ? can.edit : can.create))) setForm(null);
+  if (contact && !(ready && can.contact)) setContact(null);
+  if (change && !(ready && allows(can, change.action))) setChange(null);
   const part: Part = setup ? "planilha" : noteId && can.notes ? "anotacoes" : asked && PARTS.includes(asked) ? asked : "pessoas";
   const person = store.people.find((item) => item.id === opened) || null;
   const open = useCallback((target: Pessoa) => visit({ visitante: target.id }, "none"), []), close = useCallback(() => leave({ visitante: null }), []), drop = useCallback(() => visit({ visitante: null }, "none", true), []);
@@ -77,7 +80,7 @@ export default function Visitors({ communityId, userId, userName, permissions, a
   ] as (Parameters<typeof VisitorList>[0]["parts"][number] | false)[]).filter((item): item is Parameters<typeof VisitorList>[0]["parts"][number] => Boolean(item));
   const edit = (target: Pessoa, step = 0) => setForm({ person: target, step });
 
-  if (!area.shared && !area.personal && part !== "listas") return <Page title="Visitantes"><Empty i="lock" t="Você não tem acesso a esta lista" s="O compartilhamento pode ter acabado. Fale com quem responde pelos visitantes."><Btn c="s sml" onClick={() => go("listas")}>Ver listas disponíveis</Btn></Empty></Page>;
+  if (denied && part !== "listas") return <Page title="Visitantes"><Empty i="lock" t={wantsMine ? "Lista pessoal indisponível nesta comunidade" : "Você não tem acesso a esta lista"} s={wantsMine ? "Escolha uma das listas que você pode abrir." : "O compartilhamento pode ter acabado. Fale com quem responde pelos visitantes."}><Btn c="s sml" onClick={() => go("listas")}>Ver listas disponíveis</Btn></Empty></Page>;
   if (kind === "personal" && !mine.doc && part !== "listas") return <Setup mine={mine} onLists={() => go("listas")} />;
   const lost = part !== "pessoas" && part !== "listas" && part !== "compartilhar" && part !== "armazenamento" && !ready;
   const screen = part === "listas" ? <Lists communityId={communityId} name={area.listName} shared={area.shared} personal={area.personal} at={kind} onBack={back} onShared={() => visit({ ...INSIDE, lista: "compartilhada" }, "fade")} onPersonal={() => visit({ ...INSIDE, lista: "pessoal" }, "fade")} />

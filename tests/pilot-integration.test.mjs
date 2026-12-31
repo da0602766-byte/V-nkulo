@@ -2622,7 +2622,13 @@ test("ministérios e escalas respeitam liderança, tenant e conflitos de horári
   const memberMinistries = await memberMinistriesResponse.json();
   assert.equal(memberMinistries.ministerios.length, 1);
   assert.equal(memberMinistries.ministerios[0].can_manage, 0);
-  assert.equal(memberMinistries.ministerios[0].voluntarios.length, 0);
+  // Integrante vê quem serve junto, sem contato nem disponibilidade dos colegas.
+  assert.equal(memberMinistries.ministerios[0].voluntarios.length, 2);
+  for (const person of memberMinistries.ministerios[0].voluntarios.filter((item) => !item.is_mine)) {
+    assert.equal("telefone" in person, false);
+    assert.deepEqual(person.dias_disponiveis, []);
+    assert.equal(person.escalas_ativas, 0);
+  }
 
   const unassignedMinistriesResponse = await worker.fetch(
     new Request("http://localhost/api/pilot/ministerios", {

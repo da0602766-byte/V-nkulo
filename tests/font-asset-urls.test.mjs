@@ -17,7 +17,7 @@ test('font CSS adapter handles Windows roots and leaves public URLs and unrelate
 test('built pages reference packaged fonts rather than workstation paths',async()=>{
   const f=await journeyFixture();
   try{
-    const html=await (await f.as('admin','/painel/visitantes')).text();
+    const html=await (await f.as('admin','/painel?view=visitantes')).text();
     const css=html.match(/<style data-vinext-fonts[^>]*>([\s\S]*?)<\/style>/)?.[1];
     assert.ok(css,'font CSS is present');assert.doesNotMatch(css,/[A-Z]:\/|\.vinext\/fonts/);
     const urls=[...css.matchAll(/url\(["']?([^)'"\s]+)/g)].map(m=>m[1]);

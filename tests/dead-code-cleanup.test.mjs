@@ -34,7 +34,6 @@ test("Diaconia removida não retorna e pastoral usa a view de liderança", async
   // Decisão explícita do proprietário em 25/09/2026; não restaurar a aba.
   assert.doesNotMatch(dashboard, /DiaconiaWorkspace|id: "diaconia"|visibleView === "diaconia"/);
   assert.doesNotMatch(panel, /^\s*"diaconia",$/m);
-  assert.match(dashboard, /mode=\{active\.permissions\.includes\("pastoral\.panel\.view"\) \? "pastoral" : "leader"\}/);
   assert.doesNotMatch(dashboard, /\| "pastoral"/);
   assert.doesNotMatch(panel, /^\s*"pastoral",$/m);
 });

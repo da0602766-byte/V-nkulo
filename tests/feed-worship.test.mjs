@@ -26,9 +26,8 @@ test("a carga inicial não expõe posts de outra comunidade, outro ministério o
   } finally { database.close(); }
 });
 
-test("nova ação móvel abre o compositor existente respeitando permissão e somente leitura", async () => {
+test("trocar de comunidade remonta o painel, sem aproveitar dados da anterior", async () => {
   const dashboard = await read("app/components/PilotDashboard.tsx");
-  assert.match(dashboard, /active.permissions.includes\("feed.publish"\)[\s\S]{0,280}vinkulo:new-publication/);
   assert.match(dashboard, /key=\{active.comunidadeId\}/);
 });
 

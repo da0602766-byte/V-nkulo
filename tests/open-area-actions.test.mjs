@@ -37,7 +37,7 @@ test("sem resposta o atalho desiste, e ação sem confirmação sai uma vez só"
   silent.drain();
   assert.equal(silent.sent.length, 50);
   const single = load(0);
-  single.startAction("vinkulo:parking-action");
+  single.startAction("vinkulo:help-open");
   single.drain();
   assert.equal(single.sent.length, 1);
 });
@@ -52,14 +52,16 @@ test("ir para outra tela cancela o atalho anterior", () => {
 
 test("toda tela que recebe um atalho confirmado responde uma vez", async () => {
   const { CONFIRMED_ACTIONS } = load(0);
-  const files = (await readdir(new URL("../app/components/", import.meta.url))).filter((name) => name.endsWith(".tsx"));
-  const sources = await Promise.all(files.map((name) => read(`app/components/${name}`)));
+  const files = (await Promise.all(["app/components/", "app/vk/"].map(async (folder) => (await readdir(new URL(`../${folder}`, import.meta.url), { recursive: true })).filter((name) => name.endsWith(".tsx")).map((name) => folder + name.replaceAll("\\", "/"))))).flat();
+  const sources = await Promise.all(files.map(read));
   for (const action of CONFIRMED_ACTIONS) {
     const listeners = sources.flatMap((text) => [...text.matchAll(new RegExp(`addEventListener\\("${action}", (\\w+)\\)`, "g"))].map((match) => [text, match]));
     assert.ok(listeners.length, `${action} precisa de uma tela que responda`);
     for (const [text, match] of listeners) {
-      const from = text.lastIndexOf(`const ${match[1]} = (event: Event) => {`, match.index);
-      assert.ok(from > 0 && text.slice(from, match.index).includes("event.preventDefault()"), `${action} não confirma o recebimento`);
+      // O tratador pode nascer de uma função comum: basta existir e confirmar.
+      const from = Math.max(0, text.lastIndexOf("useEffect(", match.index));
+      assert.match(text.slice(from, match.index), new RegExp(`\\b${match[1]} = `), `${action} sem tratador`);
+      assert.ok(/\.preventDefault\(\)/.test(text.slice(from, match.index)), `${action} não confirma o recebimento`);
     }
   }
 });

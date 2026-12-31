@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {openVisitors} from './helpers/visitor-panel.mjs';
 import {createPilotD1,createPilotUser} from './helpers/sqlite-d1.mjs';
 import {cpfLoginRequest} from './helpers/cpf-login.mjs';
 
@@ -14,10 +15,10 @@ test('página dedicada protege acesso, redireciona links antigos e mantém cadas
   const auth=await login('vp@example.test'),member=await login('vp-member@example.test');
   const call=(path,method='GET',body,cookie=auth)=>worker.fetch(new Request('http://localhost'+path,{method,headers:{cookie,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),env,ctx);
   for(const cookie of [member,''])assert.notEqual((await call('/api/pilot/visitantes/pagina','GET',null,cookie)).status,200);
-  const denied=await call('/painel/visitantes','GET',null,member);assert.equal(denied.status,200);assert.match(await denied.text(),/Acesso a Visitantes indisponível/);
+  const denied=await openVisitors(path=>call(path,'GET',null,member),'/painel/visitantes');assert.equal(denied.shared,false);assert.equal(denied.personal,false);assert.equal(denied.manager,false);
   const signedOut=await call('/painel/visitantes','GET',null,'');assert.ok([302,303,307].includes(signedOut.status));assert.match(signedOut.headers.get('location'),/login/);
-  let r=await call('/painel?view=visitantes&sheetSetup=authorized&visitante=19');assert.ok([302,303,307].includes(r.status));assert.equal(new URL(r.headers.get('location'),'http://localhost').pathname+new URL(r.headers.get('location'),'http://localhost').search,'/painel/visitantes?sheetSetup=authorized&visitante=19');
-  r=await call('/painel/visitantes');assert.equal(r.status,200);assert.match(await r.text(),/Visitantes/);
+  assert.equal((await openVisitors(call,'/painel/visitantes?sheetSetup=authorized&visitante=19&destino=https%3A%2F%2Ffora.test')).address,'/painel?view=visitantes&visitante=19&sheetSetup=authorized');
+  let r;const opened=await openVisitors(call,'/painel/visitantes');assert.equal(opened.shared,true);assert.equal(opened.manager,true);assert.match(opened.html,/Visitantes/);
   db.prepare("INSERT INTO visitante_campos(comunidade_id,nome,chave,tipo,criado_por) VALUES(1,'Campo local','campo local','TEXTO','test'),(2,'Campo privado','campo privado','TEXTO','foreign')").run();
   const snapshot=await (await call('/api/pilot/visitantes/pagina')).json();
   assert.ok(snapshot.campos.some(f=>f.nome==='Campo local'));assert.equal(snapshot.campos.some(f=>f.nome==='Campo privado'),false);

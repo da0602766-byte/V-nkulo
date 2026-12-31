@@ -66,7 +66,4 @@ test("central do proprietário e categorias possuem layout responsivo padronizad
   assert.doesNotMatch(panelPage, /"editorial"|"estatisticas"|"plataforma"/);
   assert.match(css, /\.owner-insights-grid/);
   assert.match(css, /@media\(max-width:760px\)/);
-  const visitorsCss = source("app/components/visitors/visitors-page.css");
-  assert.match(visitorsCss, /\.vp-category-grid\{[^}]*repeat\(auto-fill,minmax\(min\(100%,280px\),340px\)\)/);
-  assert.match(visitorsCss, /\.vp-category-grid\{grid-template-columns:minmax\(0,340px\);justify-content:center/);
 });

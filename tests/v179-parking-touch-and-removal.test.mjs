@@ -4,7 +4,6 @@ import test from "node:test";
 const sceneView = await readFile(new URL("../app/components/parking/ParkingSceneView.tsx", import.meta.url), "utf8");
 const format = await readFile(new URL("../app/components/parking/format.ts", import.meta.url), "utf8");
 const availability = await readFile(new URL("../app/api/pilot/estacionamento/disponibilidade/route.ts", import.meta.url), "utf8");
-const styles = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 
 // Runtime persistence/concurrency coverage lives in parking-scene.test.mjs;
 // browser gestures, undo/redo and publication in parking-scene-qa.mjs.
@@ -25,8 +24,4 @@ test("o mapa do membro preserva posições reais e permite escolher setor e list
 
 test("parking selection remains reachable while reservations are gated", () => {
   assert.match(availability, /readParkingContext/);
-});
-
-test("person removal is readable, guarded and updates the list without refetching it", () => {
-  assert.match(styles, /\.people-role-form>label\s*\{[^}]*display:grid/s);
 });

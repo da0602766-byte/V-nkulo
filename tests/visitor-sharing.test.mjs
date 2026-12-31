@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {openVisitors} from './helpers/visitor-panel.mjs';
 import {createPilotD1,createPilotUser} from './helpers/sqlite-d1.mjs';
 import {cpfLoginRequest} from './helpers/cpf-login.mjs';
 
@@ -26,7 +27,7 @@ test('Visitantes: compartilhar com membro comum, editar, revogar e respeitar com
     assert.deepEqual((await ok(await call(`${sharing}?busca=member`))).members.map(m=>m.id),[member]);
     await ok(await share(member));
     let snapshot=await ok(await call(page,'GET',null,memberCookie));assert.ok(snapshot.permissions.includes('visitors.view'));assert.ok(!snapshot.permissions.includes('visitors.edit'));
-    assert.equal((await call('/painel/visitantes','GET',null,memberCookie)).status,200);
+    const opened=await openVisitors(path=>call(path,'GET',null,memberCookie),'/painel/visitantes');assert.equal(opened.shared,true);assert.equal(opened.manager,false);
     await ok(await call('/api/pilot/visitantes/exportar','GET',null,memberCookie));
     assert.equal((await call('/api/pilot/visitantes','POST',{nomeCompleto:'Negado'},memberCookie)).status,403);
     assert.equal((await share(other,'EDIT','grant',memberCookie)).status,403);
@@ -132,8 +133,8 @@ test('Visitantes: avisos privados, histórico paginado, expiração, recuperaç�
     const switchResponse=await call('/api/pilot/comunidade-ativa','POST',{comunidadeId:2},memberCookie);assert.equal(switchResponse.status,200);
     const switchedCookie=memberCookie+'; '+switchResponse.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
     const entry=await call('/painel/visitantes?section=compartilhar&comunidade=1','GET',null,switchedCookie);
-    assert.equal(entry.status,200);assert.match(await entry.text(),/Abrir esta comunidade/);
-    const denied=await call('/painel/visitantes?comunidade=1','GET',null,outsiderCookie);assert.match(await denied.text(),/compartilhamento não está disponível/);
+    assert.equal(entry.status,200);assert.match(await entry.text(),/Abrir a lista/);
+    const denied=await call('/painel/visitantes?comunidade=1','GET',null,outsiderCookie);assert.match(await denied.text(),/Esta lista não está disponível/);
     const auth=await call(notice.destino_rota,'GET',null,'');assert.equal(auth.status,307);assert.match(auth.headers.get('location'),/returnTo=.*comunidade/);
   } finally {db.close();}
 });

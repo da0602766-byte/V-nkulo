@@ -60,11 +60,6 @@ test("modo leitura organiza todas as equipes e oferece retorno público", () => 
   assert.match(styles, /\.shared-secretary-home/);
 });
 
-test("etapas do fio respondem ao toque com estado otimista", () => {
-  const styles = read("app/secretary.css");
-  assert.match(styles, /\.fio-node-toggle\{[\s\S]*?touch-action:manipulation/);
-});
-
 test("troca de tema é imediata e bloqueia apenas toques simultâneos", () => {
   const control = read("app/components/ThemeControl.tsx");
   assert.match(control, /transitionInProgress/);

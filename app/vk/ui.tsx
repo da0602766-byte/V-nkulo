@@ -98,19 +98,20 @@ export function Item({ i, ic = "", t, s, end, onClick, href, lead, disabled }: {
 /** Deslizar para confirmar: nada é enviado por um toque sem querer. */
 export function Slide({ children, onDone, disabled, busy }: { children: string; onDone: () => void | Promise<void | boolean>; disabled?: boolean; busy?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState(false), going = useRef(false);
   const locked = disabled || busy || sending;
   const reset = () => { const node = root.current; if (!node) return; node.classList.add("vk-back"); node.style.setProperty("--x", "0px"); node.style.setProperty("--p", "0"); };
   async function finish() {
     const node = root.current;
-    if (!node || locked) return;
+    if (!node || locked || going.current) return;
+    going.current = true;
     node.style.setProperty("--x", `${node.clientWidth - 60}px`); node.style.setProperty("--p", "1");
     buzz(24); setSending(true);
     try {
       await new Promise((resolve) => window.setTimeout(resolve, 260));
       if (await onDone() === false) reset();
     } catch (error) { reset(); sayError(error); }
-    finally { setSending(false); }
+    finally { going.current = false; setSending(false); }
   }
   return <div ref={root} className={k("slide")} role="button" tabIndex={0} aria-disabled={locked || undefined} aria-busy={sending || undefined} aria-label={`${children}. Deslize ou pressione Enter`} style={locked && !sending ? { opacity: .4 } : undefined}
     onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) { event.preventDefault(); void finish(); } }}>

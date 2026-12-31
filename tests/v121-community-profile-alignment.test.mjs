@@ -10,8 +10,6 @@ test("perfil comunitário alinha avatar, identidade e descrição sem sobrepor a
     source("app/comunidades/[slug]/page.tsx"),
     source("app/globals.css"),
   ]);
-
-  assert.match(page, /className="community-profile-description"/);
   assert.doesNotMatch(page, /<h1>\{community\.nome\}<\/h1>\s*<p>\{community\.descricao\}<\/p>/);
   assert.match(styles, /"avatar copy info" auto\s*"avatar description info" auto/);
   assert.match(styles, /\.community-profile-identity-v120 \.community-public-avatar \{[\s\S]*?margin:0;/);

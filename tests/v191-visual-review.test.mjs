@@ -8,10 +8,8 @@ test("Início deixa o Fio na aba própria e simplifica o cabeçalho", async () =
   const [dashboard] = await Promise.all([ read("app/components/PilotDashboard.tsx"),
   ]);
   assert.match(dashboard, /visibleView === "fio"/);
-  assert.match(dashboard, /<DayThreadWorkspace permissions=\{active\.permissions\}/);
   assert.doesNotMatch(dashboard, /pilot-desktop-community-switcher/);
   assert.doesNotMatch(dashboard, /<small>Informações da comunidade<\/small>/);
-  assert.match(dashboard, /Trocar comunidade pelo menu da conta/);
 });
 
 test("Agenda mantém ações juntas e editor sem faixa duplicada", async () => {

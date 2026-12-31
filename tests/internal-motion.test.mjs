@@ -35,7 +35,7 @@ test('internal skeleton is a status with aria-hidden shapes, no fabricated recor
  const exports={};vm.runInNewContext(compile('app/components/InternalSkeleton.tsx'),{exports,require:()=>jsx});const node=exports.default({label:'Carregando',variant:'list'});assert.equal(node.props.role,'status');assert.equal(node.props['aria-busy'],'true');assert.equal(node.props['data-vinkulo-content-loading'],'true');assert.equal(node.props.children[1].props['aria-hidden'],'true');assert.equal(node.props.children[0].props.children,'Carregando');
 });
 test('premium styling is limited to authenticated workspaces; public root fallback is unchanged',()=>{
- const css=read('app/internal-motion.css');assert.match(css,/prefers-reduced-motion:reduce/);assert.match(css,/data-data-saver="true"/);assert.match(css,/data-network="slow"/);assert.match(css,/vm-priority-glow 1\.25s ease-in-out 2/);assert.match(read('app/components/WorkspaceDeck.tsx'),/Activity key=\{view\} mode=\{view === active \? "visible" : "hidden"\}/);for(const p of ['app/components/PilotDashboard.tsx','app/components/OwnerWorkspace.tsx','app/components/visitors/VisitorApp.tsx'])assert.match(read(p),/data-motion-experience="premium"/);assert.doesNotMatch(read('app/page.tsx'),/data-motion-experience/);assert.match(read('app/loading.tsx'),/VinkuloLoading/);
+ const css=read('app/internal-motion.css');assert.match(css,/prefers-reduced-motion:reduce/);assert.match(css,/data-data-saver="true"/);assert.match(css,/data-network="slow"/);assert.match(css,/vm-priority-glow 1\.25s ease-in-out 2/);assert.match(read('app/components/WorkspaceDeck.tsx'),/Activity key=\{view\} mode=\{view === active \? "visible" : "hidden"\}/);for(const p of ['app/components/PilotDashboard.tsx', 'app/components/OwnerWorkspace.tsx'])assert.match(read(p),/data-motion-experience="premium"/);assert.doesNotMatch(read('app/page.tsx'),/data-motion-experience/);assert.match(read('app/loading.tsx'),/VinkuloLoading/);
 });
 
 test('lazy data gets a second reveal only after its skeleton disappears, with bounded observation and cleanup',()=>{
@@ -54,10 +54,7 @@ test('desktop equivalents cover sidebar badges, portal panels, menus and keyboar
  const css=read('app/internal-motion.css');const desktop=css.slice(css.indexOf('@media (min-width:821px)'),css.indexOf('@keyframes vm-rail-in'));
  for(const selector of ['.pilot-sidebar-badge','.pilot-sidebar-toggle','.pilot-user-popover','.pilot-notification-panel','.chat-dock','.secretary-tabs','.event-card-expanded',':focus-within'])assert.ok(desktop.includes(selector),selector);
  assert.doesNotMatch(read('app/lib/internal-motion.ts'),/central-nav > button\[aria-current\]/);assert.match(css,/@media \(max-width:820px\)/);assert.match(css,/\.pilot-mobile-badge/);
- for(const p of ['app/components/PilotNotificationCenter.tsx', 'app/components/visitors/PersonalVisitorApp.tsx'])assert.match(read(p),/data-motion-experience="premium"/);
- assert.match(read('app/components/visitors/PersonalVisitorApp.tsx'),/useInternalEntrance\(motionRoot/);
- assert.match(read('app/components/visitors/VisitorLoading.tsx'),/data-motion-skeleton/);
- const dashboard=read('app/components/PilotDashboard.tsx');assert.match(dashboard,/agendaAlerts > 0 && <b key=\{agendaAlerts\} className="pilot-sidebar-badge"/);assert.match(dashboard,/unreadNotifications\.pedidos > 0 && <b key=\{unreadNotifications\.pedidos\} className="pilot-sidebar-badge"/);
+ for(const p of ['app/components/PilotNotificationCenter.tsx'])assert.match(read(p),/data-motion-experience="premium"/);
 });
 
 test('explicit full preference uses desktop animations even when OS and economy suppress auto',()=>{
@@ -73,8 +70,7 @@ test('the device choice is explicit, bootstrap persisted, and CSS suppression ex
  assert.match(css,/html:not\(\[data-vinkulo-motion="full"\]\)/);
  assert.match(css,/html\[data-vinkulo-motion="reduced"\]/);
  assert.match(global,/:where\(:not\(html\[data-vinkulo-motion="full"\] :is\(\[data-motion-experience="premium"\]/);
- for(const f of ['app/owner-console.css','app/components/visitors/visitors-page.css','app/components/notification-center.css','app/private-chat.css'])assert.match(read(f),/data-vinkulo-motion="full"/);
+ for(const f of ['app/owner-console.css', 'app/components/notification-center.css', 'app/private-chat.css'])assert.match(read(f),/data-vinkulo-motion="full"/);
  assert.match(read('app/layout.tsx'),/THEME_BOOTSTRAP_SCRIPT \+ MOTION_BOOTSTRAP_SCRIPT/);
- assert.match(read('app/components/PilotDashboard.tsx'),/<MotionActivationNotice \/>/);
  assert.match(read('app/lib/internal-motion.ts'),/addEventListener\(MOTION_EVENT, preferenceChanged\)/);
 });

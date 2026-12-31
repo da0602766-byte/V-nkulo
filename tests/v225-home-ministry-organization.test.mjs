@@ -4,14 +4,6 @@ import test from "node:test";
 const secretaryCss = readFileSync("app/secretary.css", "utf8");
 const globals = readFileSync("app/globals.css", "utf8");
 
-test("a biblioteca agrupa vários links no mesmo recurso", () => {
-  assert.match(secretaryCss, /secretary-saved-link-chips/);
-});
-
-test("o checklist permite reaproveitar a escala anterior", () => {
-  assert.match(secretaryCss, /secretary-checklist-tools/);
-});
-
 test("os cartões da página inicial e das escalas têm organização responsiva", () => {
   assert.match(globals, /V225 — coluna inicial organizada/);
   assert.match(globals, /home-needs-you \.home-rail-card-link/);

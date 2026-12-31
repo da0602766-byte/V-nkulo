@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import * as jsx from "react/jsx-runtime";
 import { createPilotD1, createPilotUser } from "./helpers/sqlite-d1.mjs";
 import * as hierarchy from "../app/lib/community-hierarchy.mjs";
 
@@ -216,51 +215,4 @@ test("feed: paginated and sidebar listings preserve per-post delete authorizatio
   const rail = await (await f.get("placement=sidebar&limit=20")).json();
   assert.equal(rail.publicacoes.find((post) => post.id === sidebar).can_delete, 1);
   assert.ok(!rail.publicacoes.some((post) => post.id === own));
-});
-
-function nodes(tree) {
-  if (!tree || typeof tree !== "object") return [];
-  return [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
-}
-function harness(path, globals = {}) {
-  const slots = [];
-  let index = 0;
-  const hooks = {
-    useState(initial) { const key = index++; if (!(key in slots)) slots[key] = typeof initial === "function" ? initial() : initial; return [slots[key], (value) => { slots[key] = typeof value === "function" ? value(slots[key]) : value; }]; },
-    useRef(initial) { const key = index++; return slots[key] ??= { current: initial }; },
-    useMemo: (fn) => fn(), useCallback: (fn) => fn, useEffect() {}, useId: () => "test-profile",
-  };
-  const Component = compile(path, { react: hooks, "react/jsx-runtime": jsx, "./SafeImage": { default: "img" }, "./VerifiedOwnerName": { default: () => null }, "./feed/FeedPresencePopover": { default: () => null }, "./TransientFeedback": { default: () => null } }, { document: { activeElement: null }, ...globals }).default;
-  return { slots, render(props) { index = 0; return Component(props); } };
-}
-const settle = () => new Promise((resolve) => setImmediate(resolve));
-
-test("reactions: optimistic toggle guards double clicks, rolls back failures and permits retry/removal", async () => {
-  const requests = [];
-  let respond;
-  const props = { postId: 10, initialCounts: '{"AMEM":2}', initialMine: "[]" };
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].method, "POST");
-  assert.equal(JSON.parse(requests[0].body).tipo, "AMEM");
-  respond(Response.json({ error: "Sem conexão" }, { status: 503 }));
-  await settle();
-  respond(Response.json({ contagens: { AMEM: 3 }, minhas: ["AMEM"] }));
-  await settle();
-  assert.equal(requests.at(-1).method, "DELETE");
-  respond(Response.json({ contagens: { AMEM: 2 }, minhas: [] }));
-  await settle();
-});
-
-test("presence: first layout positions against the clicked button even before the conditional row ref attaches", () => {
-  const effects = [];
-  let position;
-  const panel = { getBoundingClientRect: () => ({ height: 240 }) };
-  const anchorRef = { current: null };
-  const triggerRef = { current: { getBoundingClientRect: () => ({ left: 983, right: 1192, top: 253 }) } };
-  const listeners = { addEventListener() {}, removeEventListener() {} };
-  const cleanup = effects[0]();
-  assert.ok(position, "must not wait for a subsequent resize or row ref commit");
-  assert.equal(position.left, 671);
-  assert.equal(position.top, 253);
-  cleanup();
 });

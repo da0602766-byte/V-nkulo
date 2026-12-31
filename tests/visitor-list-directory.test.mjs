@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {openVisitors} from './helpers/visitor-panel.mjs';
 import {createPilotD1,createPilotUser} from './helpers/sqlite-d1.mjs';
 import {cpfLoginRequest} from './helpers/cpf-login.mjs';
 
@@ -33,7 +34,7 @@ test('Diretório: lista pessoal, responsáveis, acesso entre comunidades e revog
     const first=lists.find(l=>l.id==='compartilhada:1'),second=lists.find(l=>l.id==='compartilhada:2');
     assert.equal(first.title,'Lista de Clara');assert.equal(first.ownerName,'Clara');assert.equal(first.sharedByName,'Daniel');assert.equal(first.access,'READ');assert.equal(first.own,false);
     assert.equal(second,undefined);
-    assert.match(await (await call('/painel/visitantes?lista=pessoal&section=listas')).text(),/Listas disponíveis/);
+    assert.equal((await openVisitors(call,'/painel/visitantes?lista=pessoal&section=listas')).address,'/painel?view=visitantes&lista=pessoal&section=listas');
     // Listing other communities cannot change the active community or expose files/contacts.
     assert.equal((await ok(await call('/api/pilot/comunidade-ativa'))).context.comunidadeId,1);
     assert.doesNotMatch(JSON.stringify(lists),/arquivo_id|pasta_id|telefone|hash|document|people/);
@@ -60,9 +61,9 @@ test('Diretório: lista pessoal, responsáveis, acesso entre comunidades e revog
     const switchResponse=await call('/api/pilot/comunidade-ativa','POST',{comunidadeId:2});
     const switched=memberCookie+'; '+switchResponse.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
     assert.equal((await call('/api/pilot/visitantes/pagina','GET',null,switched)).status,200);
-    assert.match(await (await call('/painel/visitantes?lista=pessoal','GET',null,switched)).text(),/Lista pessoal indisponível nesta comunidade/);
-    const entry=await (await call('/painel/visitantes?lista=pessoal&section=pessoas&comunidade=1','GET',null,switched)).text();assert.match(entry,/Abrir esta comunidade/);assert.match(entry,/lista=pessoal/);assert.match(entry,/section=pessoas/);
-    assert.match(await (await call('/painel/visitantes?lista=pessoal&section=pessoas&comunidade=1')).text(),/Meus visitantes/);
+    assert.equal((await openVisitors(path=>call(path,'GET',null,switched),'/painel/visitantes?lista=pessoal')).personal,false);
+    const entry=await (await call('/painel/visitantes?lista=pessoal&section=pessoas&comunidade=1','GET',null,switched)).text();assert.match(entry,/Abrir a lista/);assert.match(entry,/lista=pessoal/);assert.match(entry,/section=pessoas/);
+    assert.equal((await openVisitors(call,'/painel/visitantes?lista=pessoal&section=pessoas&comunidade=1')).personal,true);
     const auth=await call('/painel/visitantes?lista=compartilhada&section=pessoas&comunidade=2','GET',null,'');assert.equal(auth.status,307);assert.match(decodeURIComponent(auth.headers.get('location')),/lista=compartilhada&section=pessoas/);
     db.prepare("INSERT INTO configuracoes(chave,valor,atualizado_por) VALUES('community_modules:2','[\"people\"]','test')").run();
     assert.equal((await ok(await directory())).lists.some(l=>l.communityId===2),false);
@@ -70,7 +71,7 @@ test('Diretório: lista pessoal, responsáveis, acesso entre comunidades e revog
     assert.equal((await ok(await directory())).lists.some(l=>l.communityId===2),false);
     db.prepare('DELETE FROM oficiais_comunidade WHERE usuario_comunidade_id IN (SELECT id FROM usuario_comunidades WHERE usuario_id=?)').run(member);
     assert.deepEqual((await ok(await directory())).lists,[]);
-    assert.match(await (await call('/painel/visitantes?section=listas')).text(),/Listas disponíveis/);
+    const none=await openVisitors(call,'/painel/visitantes?section=listas');assert.equal(none.shared,false);assert.equal(none.personal,false);
     db.prepare('UPDATE usuarios SET ativo=0 WHERE id=?').run(member);
     assert.notEqual((await directory()).status,200);
   }finally{db.close();}

@@ -105,3 +105,14 @@ export const WISHES = [
 ];
 export const wish = (text: string, name: string) => text.split("{nome}").join(name.trim().split(/\s+/)[0]);
 export const rawText = (raw: Raw, column: string) => String(raw[column] ?? "");
+
+/** Quem não responde pela lista da comunidade começa pela própria lista. Um
+ * link que pede uma lista específica nunca abre a outra no lugar dela. */
+export function chooseList(area: { shared: boolean; personal: boolean; manager: boolean }, list: string | null, section: string | null) {
+  const wantsShared = list === "compartilhada" || section === "compartilhar", wantsMine = !wantsShared && list === "pessoal";
+  const kind: "personal" | "shared" = !wantsShared && (wantsMine || (area.personal && (!area.manager || !area.shared))) ? "personal" : "shared";
+  return { kind, denied: kind === "personal" ? !area.personal : !area.shared, wantsMine };
+}
+
+/** O que o acesso atual permite fazer com fichas já abertas. */
+export const allows = (can: Can, action: Change) => (action === "excluir" ? can.remove : action === "concluir" ? can.edit : can.archive && (action === "arquivar" || can.edit));

@@ -53,32 +53,3 @@ export function harness(file,props,revision){
   return {requests,location,get lateUpdates(){return lateUpdates;},render(){cursor=0;return exports.default(props);},flush(){effects.splice(0).forEach(fn=>fn());},timers(){const batch=[...timers.values()];timers.clear();batch.forEach(fn=>fn());},event(n){listeners.get(n)?.forEach(fn=>fn({preventDefault(){}}));},close(){closed=true;slots.forEach(slot=>slot?.cleanup?.());},
     async reply(request,body,status=200){request.resolve(request.api?body:Response.json(body,{status}));await settle();}};
 }
-
-export const visitorSnapshot={permissions:['visitors.view'],visitantes:[],categorias:[],celulas:[],responsaveis:[],ministerios:[],campos:[]};
-export const ministrySnapshot={ministerios:[],availableUsers:[],canCreate:true,escalas:[],checklist:[],bibliotecaItens:[]};
-export async function runScenarios(revision){
-  const visitors=harness('visitors/VisitorApp',{communityName:'Teste',userName:'Pessoa',permissions:['visitors.view'],isOwner:false},revision);
-  visitors.render();visitors.flush();
-  for(const r of visitors.requests)await visitors.reply(r,r.api?visitorSnapshot:{state:'LEGACY'});
-  const initial=visitors.requests.length;
-  for(const label of ['Relacionamento','Aniversários','Categorias','Pessoas']){
-    const button=nodes(visitors.render()).find(n=>n.type==='button'&&text(n).startsWith(label));
-    if(!button)throw Error('Missing visitor tab '+label);button.props.onClick();visitors.render();visitors.flush();
-    for(const r of visitors.requests.slice(initial).filter(r=>!r.done)){r.done=true;await visitors.reply(r,r.api?visitorSnapshot:{state:'LEGACY'});}
-  }
-  const visitorTabReads=visitors.requests.length-initial;visitors.close();
-  const ministry=harness('SecretaryMinisterialWorkspace',{communityName:'Teste',preferenceKey:'1:1',permissions:[]},revision);
-  ministry.render();ministry.flush();const ministryEntryReads=ministry.requests.length;
-  for(const r of ministry.requests)await ministry.reply(r,ministrySnapshot);
-  nodes(ministry.render()).find(n=>n.type==='button'&&text(n).includes('Novo ministério')).props.onClick();
-  const ministryDialogReads=ministry.requests.length-ministryEntryReads;
-  for(const r of ministry.requests.slice(ministryEntryReads))await ministry.reply(r,ministrySnapshot);ministry.close();
-  const people=harness('PeopleWorkspace',{communityName:'Teste',mode:'self'},revision);
-  people.render();people.flush();people.timers();
-  await people.reply(people.requests[0],{me:{id:1,nome:'Teste'},people:[],canViewPeople:false,canManage:false});
-  const tree=people.render();const save=tree.props.onSubmit({preventDefault(){},currentTarget:{values:{telefone:'11987654321'}}});
-  await people.reply(people.requests[1],{updated:true,profile:{id:1,telefone:'5511987654321',data_nascimento:null,endereco:null,ministerio:null}});
-  const profileReads=people.requests.length-2;
-  for(const r of people.requests.slice(2))await people.reply(r,{me:{id:1,telefone:'5511987654321'},people:[]});await save;people.close();
-  return {visitorTabReads,ministryEntryReads,ministryDialogReads,profileReads};
-}

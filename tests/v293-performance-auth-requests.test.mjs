@@ -1,7 +1,6 @@
 import { cpfLoginRequest } from './helpers/cpf-login.mjs';
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile } from "node:fs/promises";
 import { createPilotD1, createPilotUser } from "./helpers/sqlite-d1.mjs";
 
 const context = { waitUntil() {}, passThroughOnException() {} };

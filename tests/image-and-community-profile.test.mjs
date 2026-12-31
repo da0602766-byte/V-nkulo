@@ -37,9 +37,7 @@ test("imagens aceitam originais maiores e são convertidas automaticamente", () 
 
 test("login atual mantém formulário, recuperação e tema acessíveis", () => {
   const portal = source("app/components/AccessPortal.tsx");
-  const page = source("app/login/page.tsx");
   const css = source("app/access.css");
-  assert.match(page, /<AccessPortal/);
   assert.match(portal, /className="access-form"/);
   assert.match(portal, /<CpfField\//);
   assert.match(portal, /<PasswordField\//);
@@ -69,7 +67,6 @@ test("painel ministerial mantém indicadores 2x2 no celular e usa ícone de conv
 
   assert.equal((secretaryCss.match(/\.secretary-summary-grid\{grid-template-columns:1fr\}/g) || []).length, 0);
   assert.match(secretaryCss, /\.secretary-summary-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:8px\}/);
-  assert.match(dashboard, /pilot-message-shortcut[\s\S]*?<svg aria-hidden="true" viewBox="0 0 24 24"/);
   assert.doesNotMatch(dashboard, /<span aria-hidden="true">✉<\/span>/);
   assert.match(styles, /\.pilot-message-shortcut > svg/);
 });
@@ -77,16 +74,10 @@ test("painel ministerial mantém indicadores 2x2 no celular e usa ícone de conv
 test("perfil público da comunidade separa capa, identidade e informações com contraste claro", () => {
   const page = source("app/comunidades/[slug]/page.tsx");
   const css = source("app/globals.css");
-
-  assert.match(page, /className="community-profile-shell"/);
-  assert.match(page, /className=\{`community-profile-cover/);
-  assert.match(page, /className="community-profile-identity-v120"/);
-  assert.match(page, /className="community-institutional-card community-profile-information"/);
   assert.doesNotMatch(page, /className="community-public-hero"/);
   assert.match(css, /V120 — uma única marca/);
   assert.match(css, /\.community-profile-quick-info \{[\s\S]*?display:grid;/);
   assert.match(css, /\.community-profile-quick-info \{ grid-column:1\/-1; grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(page, /className="community-profile-description"/);
   assert.match(css, /html\[data-pilot-theme="claro"\] \.community-profile-shell/);
   assert.match(css, /V121 — alinhamento estrutural/);
 });

@@ -32,9 +32,8 @@ test("camera and notification permissions have explicit mobile flows", async () 
   assert.doesNotMatch(edgeWorker, /camera=\(\)/);
 });
 
-test("quem tem acesso permanente à gestão não perde o console ao trocar de aparelho", async () => {
-  const [reservations] = await Promise.all([ read("app/api/pilot/estacionamento/reservas/route.ts"),
-  ]);
+test("as permissões que abrem a operação do estacionamento seguem as mesmas", async () => {
+  const reservations = await read("app/api/pilot/estacionamento/reservas/route.ts");
   assert.match(reservations, /"parking.entry", "parking.exit", "parking.edit", "parking.configure"/);
 });
 

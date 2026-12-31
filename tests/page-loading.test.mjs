@@ -12,7 +12,7 @@ function page(file, modules) {
   }).outputText, {exports, URLSearchParams, require(name) {
     if (name === 'react/jsx-runtime') return jsx;
     if (name in modules) return modules[name];
-    if (name.includes('/components/')) return {default: name};
+    if (name.includes('/components/') || name.includes('/vk/')) return {default: name};
     throw Error('Unexpected dependency: ' + name);
   }});
   return exports.default;
@@ -21,7 +21,7 @@ function nodes(node) {
   if (Array.isArray(node)) return node.flatMap(nodes);
   return node && typeof node === 'object' ? [node, ...nodes(node.props?.children)] : [];
 }
-function panel(user = {id: 7, ativo: true, system_owner: false}) {
+function panel(user = {id: 7, ativo: true, system_owner: false}, setup = null) {
   const calls = [];
   const context = {comunidadeId: 3, permissions: ['feed.view']};
   const feed = [{id: 10, titulo: 'Mural autorizado'}];
@@ -34,6 +34,8 @@ function panel(user = {id: 7, ativo: true, system_owner: false}) {
       getPilotFeed: async (...args) => {calls.push(args); return feed;},
       getPilotFeatureState: async () => ({}), getParkingModuleState: async () => false,
     },
+    '../lib/community-setup': {loadSetup: async () => setup},
+    '../lib/visitor-area': {visitorArea: async () => ({shared: false, personal: false, manager: false, listName: ''})},
     '../lib/community-theme-storage': {getCommunityTheme: async () => ({})},
     '../lib/recepcao': {getPendingPromotionNotice: async () => null, getIntroductionState: async () => null},
   });
@@ -42,7 +44,7 @@ function panel(user = {id: 7, ativo: true, system_owner: false}) {
 
 test('outras abas do painel não consultam nem serializam o mural', async () => {
   const f = panel();
-  for (const view of ['fio','eventos','ministerios','celulas','estacionamento','redes','membro','lider','comunidade','relatorios','avisos','configuracoes','continuidade','pessoas','solicitacoes','conta','mensagens']) {
+  for (const view of ['fio','eventos','ministerios','visitantes','comunidades','celulas','estacionamento','redes','membro','lider','comunidade','relatorios','avisos','configuracoes','continuidade','pessoas','solicitacoes','conta','mensagens']) {
     const rendered = await f.run(view);
     assert.equal(rendered.props.initialView, view);
     assert.equal(rendered.props.feed.length, 0);
@@ -57,13 +59,16 @@ test('início e endereço inválido preservam o mural autorizado na primeira ren
   assert.deepEqual(f.calls[0], [3, 7, false, false]);
 });
 
-test('redirecionamentos de login e Visitantes ocorrem antes de consultar o mural', async () => {
+test('login, conta desativada e montagem da comunidade são resolvidos antes de consultar o mural', async () => {
   const guest = panel(null);
   await assert.rejects(guest.run('inicio'), /redirect:\/login/);
   assert.equal(guest.calls.length, 0);
-  const f = panel();
-  await assert.rejects(f.run('visitantes'), /redirect:\/painel\/visitantes/);
-  assert.equal(f.calls.length, 0);
+  const off = panel({id: 7, ativo: false, system_owner: false});
+  await assert.rejects(off.run('inicio'), /redirect:\/acesso-negado/);
+  assert.equal(off.calls.length, 0);
+  const starting = panel(undefined, {comunidade: 'Nova'});
+  assert.equal(await starting.run('inicio'), undefined);
+  assert.equal(starting.calls.length, 0);
 });
 
 test('página inicial inicia planos e identidade visual em paralelo após validar sessão', async () => {

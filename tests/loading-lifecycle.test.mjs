@@ -32,12 +32,3 @@ test('consulta de aba mostra erro e permite recuperar pelo botão Atualizar',asy
   nodes(f.render()).find(n=>n.type==='button'&&text(n)==='Atualizar').props.onClick();
   assert.match(text(f.render()),/Carregando aba/);await reply(f.requests[1],data('Recuperado'));assert.match(text(f.render()),/Recuperado/);f.close();
 });
-test('menu de abas remove imediatamente itens da comunidade anterior',async()=>{
-  const f=harness('LabModuleNav',{communityId:1});f.render();f.flush();await reply(f.requests[0],{modules:[{id:'a',name:'Somente A'}]});
-  assert.match(text(f.render()),/Somente A/);assert.equal(f.render({communityId:2}),null);f.flush();
-  await reply(f.requests[1],{modules:[{id:'b',name:'Somente B'}]});assert.doesNotMatch(text(f.render()),/Somente A/);assert.match(text(f.render()),/Somente B/);f.close();
-});
-test('arte e permissão de editar não permanecem ao trocar comunidade',async()=>{
-  const f=harness('PrayerWelcomeArt',{communityId:1});f.render();f.flush();await reply(f.requests[0],{communityId:1,highlight:{prayerImageUrl:'/first.png',prayerImageAlt:'Primeira'},canEdit:true});
-  assert.match(text(f.render()),/Editar imagem/);const tree=f.render({communityId:2});assert.doesNotMatch(text(tree),/Editar imagem/);assert.equal(nodes(tree).find(n=>n.type==='./SafeImage'),undefined);f.close();
-});

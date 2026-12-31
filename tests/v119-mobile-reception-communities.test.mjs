@@ -18,18 +18,3 @@ test("landing móvel usa a identidade real e mantém a página sem overflow", as
   assert.match(landingStyles, /@media \(max-width:620px\)/);
   assert.match(styles, /overflow-x:clip/);
 });
-
-test("configuração de categorias permanece rolável e não corta campos", async () => {
-  const styles = await source("app/components/visitors/visitors-page.css");
-  const categories = await source("app/components/visitors/Categories.tsx");
-  assert.match(categories, /editing&&<Dialog/);
-  assert.match(styles, /\.vp-dialog\{[^}]*max-height:calc\(100dvh - 32px\)[^}]*overflow:auto/);
-  assert.match(styles, /\.vp-dialog,\.vp-dialog-wide\{[^}]*width:calc\(100% - 16px\)[^}]*max-height:calc\(100dvh - 16px\)/);
-});
-
-test("diretório mostra um perfil por vez com rotação acessível", async () => {
-  const [page] = await Promise.all([ source("app/comunidades/page.tsx"),
-  ]);
-  assert.match(page, /<CommunityDirectoryContent communities=\{communities\}/);
-  assert.doesNotMatch(page, /className="community-grid"/);
-});

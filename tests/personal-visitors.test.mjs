@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {openVisitors} from './helpers/visitor-panel.mjs';
 import {createPilotD1,createPilotUser} from './helpers/sqlite-d1.mjs';
 import {cpfLoginRequest} from './helpers/cpf-login.mjs';
 import {emptyPersonalVisitors,savePersonalPerson,changePersonalPeople,addPersonalContact,validatePersonalVisitors,personalEvent} from '../app/lib/personal-visitors.ts';
@@ -42,8 +43,8 @@ test('oficial abre aba pessoal sem receber lista do dono; storage e Drive são i
     const privateId=Number(db.prepare("INSERT INTO visitantes(comunidade_id,nome_completo,data_entrada,criado_por,escopo_confirmado) VALUES(1,'Lista particular do administrador','2026-10-01','owner',1)").run().lastInsertRowid);
     const existingCount=db.prepare('SELECT count(*) n FROM visitantes').get().n;
     let html=await (await call('/painel')).text();assert.match(html,/visitorPersonalAccess[^,]{0,30}true/);assert.match(html,/>Visitantes</);
-    assert.match(await (await call('/painel/visitantes')).text(),/Meus visitantes/);
-    assert.match(await (await call('/painel/visitantes?lista=compartilhada')).text(),/Lista compartilhada indisponível/);
+    let area=await openVisitors(call,'/painel/visitantes');assert.equal(area.personal,true);assert.equal(area.shared,false);
+    assert.equal((await openVisitors(call,'/painel/visitantes?lista=compartilhada')).shared,false);assert.doesNotMatch(area.html,/Lista particular do administrador/);
     for(const path of ['/api/pilot/visitantes/pagina','/api/pilot/visitantes','/api/pilot/visitantes/exportar','/api/pilot/visitantes/backup','/api/pilot/acompanhamentos'])assert.equal((await call(path)).status,403,path);
     assert.equal((await call(`/api/pilot/visitantes/${privateId}`,'PATCH',{nomeCompleto:'Não autorizado'})).status,403);
     assert.equal((await call(endpoint(member),'GET',null,memberCookie)).status,403);
@@ -64,7 +65,7 @@ test('oficial abre aba pessoal sem receber lista do dono; storage e Drive são i
     // must not read that account's Google token or contacts.
     db.prepare("INSERT INTO visitante_drive(comunidade_id,usuario_id,estado,pasta_id,arquivo_id,hash,revisao) VALUES(1,?,'ACTIVE','owner-folder','owner-file','owner-hash',7)").run(owner);
     const ownerBefore=db.prepare('SELECT * FROM visitante_drive WHERE comunidade_id=1').get();
-    assert.equal((await call('/painel')).status,200);assert.match(await (await call('/painel/visitantes')).text(),/Meus visitantes/);
+    assert.equal((await call('/painel')).status,200);area=await openVisitors(call,'/painel/visitantes');assert.equal(area.personal,true);
     const key=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',new TextEncoder().encode('vinkulo-google:'+env.AUTH_SECRET)),'AES-GCM',false,['encrypt']);
     for(const [id,email] of [[official,'personal-official@example.test'],[other,'personal-other@example.test']]){
       const iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode('refresh-'+id));

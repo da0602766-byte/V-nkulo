@@ -5,21 +5,14 @@ import { readFile } from "node:fs/promises";
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("visão geral privada integra perfil, logout e resposta persistente de escalas", async () => {
-  const [dashboard, styles] = await Promise.all([ source("app/components/PilotDashboard.tsx"), source("app/globals.css"),
-  ]);
-  assert.match(dashboard, /action="\/api\/auth\/logout" method="post"/);
-  assert.match(dashboard, /pilot-user-popover/);
+  const [styles] = await Promise.all([source("app/globals.css")]);
   assert.match(styles, /community-home-command/);
   assert.match(styles, /community-schedule-list/);
 });
 
 test("proprietário verificado aparece nas superfícies pessoais e de conteúdo", async () => {
-  const [badge, dashboard, owner] = await Promise.all([ source("app/components/VerifiedOwnerName.tsx"), source("app/components/PilotDashboard.tsx"), source("app/components/OwnerConsoleShell.tsx"),
-  ]);
+  const [badge] = await Promise.all([source("app/components/VerifiedOwnerName.tsx")]);
   assert.match(badge, /Proprietário verificado/);
-  for (const file of [dashboard, owner]) {
-    assert.match(file, /VerifiedOwnerName/);
-  }
 });
 
 test("confirmação avisa responsáveis e compartilhamento permanece compacto e autorizado", async () => {

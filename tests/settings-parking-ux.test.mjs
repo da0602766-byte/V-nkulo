@@ -25,7 +25,6 @@ const button=(tree,label)=>find(tree,'button',n=>text(n)===label||n.props['aria-
 const change=(node,value)=>node.props.onChange({target:{value}});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 async function reply(request,data,status=200){request.resolve(Response.json(data,{status}));await settle()}
-const movement=id=>({id});
 const settingsProps={managementItems:[],onOpenManagementView(){},canManageRequests:true,canConfigureParking:true,canManageCommunity:true,accessSlot:jsx.jsx('input',{name:'draft'})};
 function settings(){const f=harness('app/components/CommunityAdminWorkspace.tsx',settingsProps);f.render();f.flush();return f}
 test('Configurações carrega solicitações mesmo se o módulo falhar',async()=>{

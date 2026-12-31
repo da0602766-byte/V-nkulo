@@ -20,22 +20,14 @@ function nodes(node){if(Array.isArray(node))return node.flatMap(nodes);if(!node|
 function text(node){if(Array.isArray(node))return node.map(text).join('');return typeof node==='object'&&node?text(node.props?.children):node==null||typeof node==='boolean'?'':String(node)}
 const find=(tree,type,filter=()=>true)=>nodes(tree).find(n=>n.type===type&&filter(n));
 const button=(tree,label)=>find(tree,'button',n=>text(n)===label||n.props['aria-label']===label);
-const change=(node,value)=>node.props.onChange({target:{value}});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 async function reply(request,data,status=200){request.resolve(Response.json(data,{status}));await settle()}
 
 
 function expand(node){if(Array.isArray(node))return node.map(expand);if(!node||typeof node!=="object")return node;if(typeof node.type==="function")return expand(node.type(node.props));return {...node,props:{...node.props,children:expand(node.props?.children)}}}
-
-const centralData={community:{id:7,name:'Demonstração'},generatedAt:'2026-10-09T12:00:00Z',period:{days:30,from:'2026-09-10T00:00:00Z',to:'2026-10-09T23:59:59Z'},scope:'leadership',scopeLabel:'Ministérios que você lidera',pastoralLocked:false,capabilities:{ministries:true,schedules:true,events:false,cellReports:false},areas:[],events:[],metrics:[],ministries:[{id:1,name:'Louvor',leader:'Líder de exemplo',volunteers:3,schedules:2,confirmed:3,absent:0,pending:1,replacements:0}],schedules:[],notices:[],unread:0,cellReports:[],limits:{ministries:false,schedules:false,notices:false,cellReports:false},errors:[]};
 const lifecycleData={community:{id:7,name:'Teste',status:'ATIVA'},requests:[],protection:{communityStatus:'ATIVA',recentRecords:10,activeLegalHolds:0},canRequest:true,canReview:false,mfa:{required:true,available:false}};
 test('Continuidade começa pelo acompanhamento, sem cancelamento pré-selecionado',async()=>{const h=harness('CommunityLifecycleWorkspace.tsx',{currentCommunityId:7});h.render();h.flush();await reply(h.requests[0],lifecycleData);assert.equal(find(h.render(),'form'),undefined);button(h.render(),'Nova solicitação').props.onClick();const radios=nodes(h.render()).filter(n=>n.type==='input'&&n.props.type==='radio');assert.equal(radios.length,3);assert.ok(radios.every(r=>!r.props.checked));assert.equal(button(h.render(),'Enviar solicitação ao suporte').props.disabled,true)});
 test('Continuidade bloqueia envio duplicado e mantém formulário quando falha',async()=>{const h=harness('CommunityLifecycleWorkspace.tsx',{currentCommunityId:7});h.render();h.flush();await reply(h.requests[0],lifecycleData);button(h.render(),'Nova solicitação').props.onClick();find(h.render(),'input',n=>n.props.value==='DESATIVACAO').props.onChange();const onSubmit=find(h.render(),'form').props.onSubmit;const event={preventDefault(){},currentTarget:{reason:'Teste',description:'Solicitação de demonstração',confirmation:'SOLICITAR',password:'ficticia',reset(){}}};onSubmit(event);onSubmit(event);assert.equal(h.requests.filter(r=>r.options?.method==='POST').length,1);await reply(h.requests.at(-1),{error:'Falha simulada'},503);assert.ok(find(h.render(),'form'));assert.match(text(h.render()),/preenchimento foi mantido/)});
-
-
-test('Título de oficial não acrescenta acesso e mantém navegação direta',()=>{
- const visited=[];assert.deepEqual(visited,['avisos']);
-});
 
  test('Continuidade permite cancelar descarte e exige ação explícita para fechar rascunho',async()=>{
  const h=harness('CommunityLifecycleWorkspace.tsx',{currentCommunityId:7});h.render();h.flush();await reply(h.requests[0],lifecycleData);
@@ -45,7 +37,3 @@ test('Título de oficial não acrescenta acesso e mantém navegação direta',()
  button(h.render(),'Fechar nova solicitação').props.onClick();button(h.render(),'Descartar rascunho').props.onClick();assert.equal(find(h.render(),'form'),undefined);
  button(h.render(),'Nova solicitação').props.onClick();assert.doesNotMatch(text(h.render()),/Preenchimento em andamento/);assert.ok(nodes(h.render()).filter(n=>n.type==='input'&&n.props.type==='radio').every(n=>!n.props.checked));
  });
-
-test('Busca da Central filtra apenas as áreas permitidas e navega ao resultado',()=>{
- const selected=[];assert.deepEqual(selected,['avisos']);
-});

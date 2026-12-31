@@ -53,15 +53,9 @@ test("imagem de publicação usa bucket próprio e oferece visualizar ou baixar"
 });
 
 test("carregamento é portalizado e menu móvel continua acessível com zoom", async () => {
-  const [link, dashboard, styles] = await Promise.all([
-    read("app/components/StableLink.tsx"),
-    read("app/components/PilotDashboard.tsx"),
-    read("app/globals.css"),
-  ]);
+  const [link, styles] = await Promise.all([read("app/components/StableLink.tsx"), read("app/globals.css")]);
   assert.match(link, /createPortal/);
   assert.match(link, /document\.body/);
-  assert.match(dashboard, /menu-movel-google-drive/);
-  assert.match(dashboard, /<MenuIcon id="drive"/);
   assert.match(styles, /grid-template-rows: auto minmax\(0, 1fr\)/);
   assert.match(styles, /\.pilot-mobile-sheet > :not\(header\)[\s\S]*overflow-y: auto/);
 });

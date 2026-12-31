@@ -5,11 +5,8 @@ import test from "node:test";
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("mobile cells and navigation use the final compact dock cascade", async () => {
-  const dashboard = await read("app/components/PilotDashboard.tsx");
   const styles = await read("app/globals.css");
   const finalCascade = styles.slice(styles.lastIndexOf("Final modal safeguards"));
-
-  assert.match(dashboard, /className="pilot-mobile-nav-icon"/);
   assert.match(styles, /\.pilot-mobile-nav\s*\{[^}]*border-radius:20px/s);
   assert.match(finalCascade, /\.cell-detail-overlay-v2 \.cell-tabs-v2\s*\{[^}]*overflow-x:auto!important/s);
   assert.match(finalCascade, /\.cell-detail-overlay-v2 \.cell-tabs-v2 ~ section\s*\{[^}]*overflow-y:auto!important/s);

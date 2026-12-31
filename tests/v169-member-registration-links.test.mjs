@@ -7,8 +7,7 @@ const source = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8"
 const workerContext = { waitUntil() {}, passThroughOnException() {} };
 
 test("temporary member registration is owner-scoped in schema, queries and UI", async () => {
-  const [migration, helper, adminRoute, publicRoute, dashboard, adminUi, styles] = await Promise.all([ source("drizzle/0054_member_registration_links.sql"), source("app/lib/member-registration.ts"), source("app/api/pilot/cadastros-membros/route.ts"), source("app/api/public/cadastro-membro/[token]/route.ts"), source("app/components/PilotDashboard.tsx"), source("app/components/MemberRegistrationLinkManager.tsx"), source("app/globals.css"),
-  ]);
+  const [migration, helper, adminRoute, publicRoute, adminUi, styles] = await Promise.all([source("drizzle/0054_member_registration_links.sql"), source("app/lib/member-registration.ts"), source("app/api/pilot/cadastros-membros/route.ts"), source("app/api/public/cadastro-membro/[token]/route.ts"), source("app/components/MemberRegistrationLinkManager.tsx"), source("app/globals.css")]);
 
   assert.match(migration, /CREATE TABLE `links_cadastro_membros`/);
   assert.match(migration, /CREATE TABLE `cadastros_membros_temporarios`/);
@@ -18,7 +17,6 @@ test("temporary member registration is owner-scoped in schema, queries and UI", 
   assert.match(adminRoute, /proprietario_usuario_id = links_cadastro_membros\.criado_por/);
   assert.match(publicRoute, /c\.proprietario_usuario_id\s*=\s*l\.criado_por/);
   assert.match(publicRoute, /m\.comunidade_id\s*=\s*c\.id/);
-  assert.match(dashboard, /canManageRegistrationLinks=\{active\.isCommunityOwner\}/);
   assert.match(adminUi, /Criar link temporário/);
   assert.match(styles, /\.pilot-mobile-overlay\s*\{[^}]*align-items:flex-end/s);
 });
