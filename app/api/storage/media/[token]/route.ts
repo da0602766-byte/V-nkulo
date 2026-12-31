@@ -1,6 +1,9 @@
 import { DriveReconnectRequired, readDriveFile, readStorageReference } from "../../../../lib/google-integration";
 import { authorizeDriveMedia } from "../../../../lib/drive-media-access";
 import { getSessionUser } from "../../../../lib/local-auth";
+import { bringFromDrive, imageType } from "../../../../lib/identity-images";
+
+const MAX_KEPT_BYTES = 8 * 1024 * 1024;
 
 export async function GET(
   request: Request,
@@ -12,7 +15,7 @@ export async function GET(
     return new Response("Referência inválida.", { status: 400 });
   }
   try {
-    const accessToken = await authorizeDriveMedia(reference, token);
+    const found: { community?: number } = {}, accessToken = await authorizeDriveMedia(reference, token, found);
     if (!accessToken) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
     const file = await readDriveFile(accessToken, reference.fileId);
     const rawType = (file.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
@@ -25,7 +28,12 @@ export async function GET(
     if (safeType === "application/octet-stream" || new URL(request.url).searchParams.get("download") === "1") {
       headers.set("Content-Disposition", "attachment");
     }
-    return new Response(file.body, { headers });
+    const size = Number(file.headers.get("content-length") || 0);
+    if (!found.community || safeType === "application/octet-stream" || size > MAX_KEPT_BYTES) return new Response(file.body, { headers });
+    // Logo e capas antigas passam para o servidor na primeira vez que abrem.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (imageType(bytes)) await bringFromDrive(`/api/storage/media/${token}`, found.community, reference.ownerId, bytes).catch(() => false);
+    return new Response(bytes, { headers });
   } catch (error) {
     if (error instanceof DriveReconnectRequired) {
       const user = await getSessionUser();

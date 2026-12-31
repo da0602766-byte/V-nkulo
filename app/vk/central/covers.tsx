@@ -1,8 +1,15 @@
 import type { ReactNode } from "react";
 import type { CommunityCover } from "../../lib/community-theme";
 
-/** Nome de cada desenho de capa, na ordem em que a Gestão oferece. */
-export const COVERS: readonly { id: CommunityCover; t: string; g: "Fé" | "Formas" }[] = [
+export type CoverGroup = "Worship" | "Fé" | "Formas";
+/**
+ * Nome de cada capa, na ordem em que a Gestão oferece. As de Worship são fotos do
+ * Unsplash (unsplash.com/license: uso comercial livre), em public/capas. Na ordem 13 a 24:
+ * RA3f0b26qwE, yDJxSlOKqrQ, RAZQiZOX3mU, 4V1dC_eoCwg, ivqGyYLtBI8, KU66acygwIY,
+ * mOxTEQ0oznU, CG71lLeMBP8, FRwVmwtfkUA, kyCFXYIO0LA, ojVMh1QTVGY, J2XuOsy4mJE.
+ */
+export const COVERS: readonly { id: CommunityCover; t: string; g: CoverGroup }[] = [
+  { id: 13, t: "Mãos erguidas", g: "Worship" }, { id: 14, t: "Palco e cruz", g: "Worship" }, { id: 15, t: "Adoração", g: "Worship" }, { id: 16, t: "Auditório", g: "Worship" }, { id: 17, t: "Noite de louvor", g: "Worship" }, { id: 18, t: "Cruz e louvor", g: "Worship" }, { id: 19, t: "Entrega", g: "Worship" }, { id: 20, t: "Cruz na luz", g: "Worship" }, { id: 21, t: "Cruz no monte", g: "Worship" }, { id: 22, t: "Violão", g: "Worship" }, { id: 23, t: "Microfone", g: "Worship" }, { id: 24, t: "Palavra", g: "Worship" },
   { id: 3, t: "Cruz ao amanhecer", g: "Fé" }, { id: 4, t: "Pomba da paz", g: "Fé" }, { id: 8, t: "Palavra aberta", g: "Fé" }, { id: 6, t: "Pão e cálice", g: "Fé" },
   { id: 11, t: "Vitral", g: "Fé" }, { id: 9, t: "Farol", g: "Fé" }, { id: 7, t: "Trigo", g: "Fé" }, { id: 5, t: "Peixe", g: "Fé" }, { id: 10, t: "Velas acesas", g: "Fé" }, { id: 12, t: "Estrela-guia", g: "Fé" },
   { id: 0, t: "Colinas", g: "Formas" }, { id: 1, t: "Ondas", g: "Formas" }, { id: 2, t: "Faixas", g: "Formas" },

@@ -20,3 +20,34 @@ export async function lookupCep(value: unknown): Promise<CepResult> {
     return result;
   } catch { return { state: "offline" }; }
 }
+
+export type Point = [number, number];
+const spots = new Map<string, { point: Point | null; until: number }>();
+/** Só aceita posição dentro do Brasil: resposta estranha não vira distância errada. */
+const inBrazil = (lat: unknown, lng: unknown): Point | null => {
+  const a = Number.parseFloat(String(lat)), b = Number.parseFloat(String(lng));
+  return a > -34 && a < 6 && b > -74 && b < -28 ? [a, b] : null;
+};
+const SOURCES: [(cep: string) => string, (data: Record<string, unknown>) => Point | null][] = [
+  // A rua; se não houver, o centro da cidade.
+  [(cep) => `https://cep.awesomeapi.com.br/json/${cep}`, (data) => inBrazil(data.lat, data.lng)],
+  [(cep) => `https://brasilapi.com.br/api/cep/v2/${cep}`, (data) => { const at = (data.location as { coordinates?: { latitude?: unknown; longitude?: unknown } } | undefined)?.coordinates; return inBrazil(at?.latitude, at?.longitude); }],
+];
+/** Posição aproximada de um CEP. Só o CEP sai daqui, sem dizer quem perguntou. */
+export async function locateCep(value: unknown): Promise<Point | null> {
+  const cep = onlyDigits(value, 9);
+  if (cep.length !== 8) return null;
+  const before = spots.get(cep);
+  if (before && before.until > Date.now()) return before.point;
+  let point: Point | null = null;
+  for (const [address, read] of SOURCES) {
+    try {
+      const response = await fetch(address(cep), { headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(4000) });
+      if (response.ok) point = read(await response.json() as Record<string, unknown>);
+    } catch { /* tenta a próxima */ }
+    if (point) break;
+  }
+  if (spots.size > 500) spots.clear();
+  spots.set(cep, { point, until: Date.now() + (point ? 86400000 : 60000) });
+  return point;
+}

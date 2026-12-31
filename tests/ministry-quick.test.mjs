@@ -128,15 +128,20 @@ test('a capa do ministério persiste no catálogo, troca de referência e pode s
   }
 });
 
-test('upload de capa sem Drive conectado dá orientação e mantém a referência anterior',async t=>{
-  const {f,admin,ministry}=await setup(t);
+test('capa vai para o servidor mesmo sem Drive, e a anterior só sai quando a pessoa salva',async t=>{
+  const {f,admin,member,ministry}=await setup(t),saved=new Map();
+  f.env.BUCKET={async put(key,value){saved.set(key,value);},async get(){return null;},async delete(){}};
   f.db.prepare("UPDATE ministerios_comunidade SET banner_url='/api/storage/media/qa1' WHERE id=?").run(ministry);
   const form=new FormData();
   form.set('purpose','ministry-banner');form.set('resourceId',String(ministry));
   form.set('file',new File([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')],'pixel.png',{type:'image/png'}));
-  const response=await f.worker.fetch(new Request('https://audit.invalid/api/pilot/uploads',{method:'POST',
-    headers:{cookie:admin.cookie,origin:'https://audit.invalid'},body:form}),f.env,f.context);
-  assert.equal(response.status,409);
-  assert.match((await response.json()).error,/Drive/);
+  const send=actor=>f.worker.fetch(new Request('https://audit.invalid/api/pilot/uploads',{method:'POST',
+    headers:{cookie:actor.cookie,origin:'https://audit.invalid'},body:form}),f.env,f.context);
+  assert.equal((await send(member)).status,403);
+  assert.equal(saved.size,0);
+  const response=await send(admin);
+  assert.equal(response.status,200);
+  assert.match((await response.json()).url,new RegExp('^/api/pilot/uploads/images/ministry-banner/ministry-'+ministry+'/'));
+  assert.equal(saved.size,1);
   assert.equal(f.db.prepare('SELECT banner_url FROM ministerios_comunidade WHERE id=?').get(ministry).banner_url,'/api/storage/media/qa1');
 });

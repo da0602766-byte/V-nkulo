@@ -2,6 +2,7 @@
 
 import { prepareImageForUpload, type ImagePurpose } from "./client-image";
 import { storeLocalMedia } from "./local-media";
+import { KEPT_PURPOSES } from "./upload-key-policy.mjs";
 
 export async function saveImageOutsidePlatform(
   file: File,
@@ -9,7 +10,7 @@ export async function saveImageOutsidePlatform(
   resourceId?: number,
 ) {
   const prepared = await prepareImageForUpload(file, purpose);
-  if (purpose === "post-image") {
+  if (purpose === "post-image" || KEPT_PURPOSES.has(purpose)) {
     return uploadSharedImage(prepared, purpose, resourceId);
   }
   const preferenceResponse = await fetch("/api/storage/preferences", {
@@ -60,7 +61,7 @@ async function uploadSharedImage(
   return {
     url: result.url,
     storage:
-      purpose === "post-image"
+      KEPT_PURPOSES.has(purpose) ? ("SERVER" as const) : purpose === "post-image"
         ? ("PUBLICATION" as const)
         : ("GOOGLE_DRIVE" as const),
   };

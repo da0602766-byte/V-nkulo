@@ -12,6 +12,7 @@ import {
   uploadDriveFile,
 } from "../../../lib/google-integration";
 import { overLimit } from "../../../lib/send-limits";
+import { clearUnusedImages, imageType, isKeptPurpose, keepImage, tooManyRecentImages } from "../../../lib/identity-images";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const IMAGE_TYPES = new Map([
@@ -105,7 +106,7 @@ export async function POST(request: Request) {
   }
   const fileBuffer = await file.arrayBuffer();
   const bytes = new Uint8Array(fileBuffer);
-  if (!hasValidImageSignature(bytes, file.type)) {
+  if (imageType(bytes) !== file.type) {
     return Response.json(
       { error: "O conteúdo do arquivo não corresponde a uma imagem válida." },
       { status: 415 },
@@ -148,6 +149,24 @@ export async function POST(request: Request) {
       storage: "PUBLICATION",
     });
   }
+  if (isKeptPurpose(purpose)) {
+    // O dono do sistema cuida da imagem de qualquer comunidade pela Central de
+    // Aparência; só para ele `resourceId` escolhe a comunidade.
+    const communityId = isCommunityAsset && user.system_owner === true && Number.isInteger(resourceId) && resourceId > 0 ? resourceId : context?.comunidadeId;
+    if (!communityId || !await getD1().prepare("SELECT 1 FROM comunidades WHERE id = ?").bind(communityId).first()) {
+      return Response.json({ error: "Selecione uma comunidade para guardar esta imagem." }, { status: 409 });
+    }
+    await clearUnusedImages(communityId).catch(() => 0);
+    if (await tooManyRecentImages(communityId)) {
+      return Response.json({ error: "Muitas imagens trocadas hoje. Tente de novo amanhã." }, { status: 429 });
+    }
+    try {
+      const url = await keepImage(bytes, { purpose, communityId, resourceId, userId: user.id });
+      return Response.json({ url, name: file.name.slice(0, 160), size: file.size, type: file.type, storage: "SERVER" });
+    } catch {
+      return Response.json({ error: "Não foi possível guardar a imagem agora. Tente de novo." }, { status: 503 });
+    }
+  }
   const preference = await getD1().prepare(
     "SELECT provider FROM storage_preferences WHERE usuario_id = ? LIMIT 1",
   ).bind(user.id).first<{ provider: string }>();
@@ -163,17 +182,7 @@ export async function POST(request: Request) {
   const personal = purpose === "profile-photo" || isPlatformAsset;
   let driveOwnerId = user.id;
   let folderId = "";
-  // O proprietário do sistema pode editar a imagem de qualquer comunidade a
-  // partir da Central de Aparência, sem precisar trocar de comunidade ativa.
-  // Ele já tem acesso OWNER a todas, então reaproveitar `resourceId` como o
-  // identificador da comunidade-alvo é seguro e não abre acesso a mais ninguém.
-  const targetCommunityId =
-    isCommunityAsset &&
-    user.system_owner === true &&
-    Number.isInteger(resourceId) &&
-    resourceId > 0
-      ? resourceId
-      : context?.comunidadeId;
+  const targetCommunityId = context?.comunidadeId;
   if (!personal) {
     if (!targetCommunityId) {
       return Response.json({ error: "Selecione uma comunidade para guardar esta imagem." }, { status: 409 });
@@ -219,29 +228,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return Response.json({ error: (error as Error).message }, { status: 409 });
   }
-}
-
-function hasValidImageSignature(bytes: Uint8Array, type: string) {
-  if (type === "image/jpeg") {
-    return bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  }
-  if (type === "image/png") {
-    return (
-      bytes.length > 8 &&
-      bytes[0] === 0x89 &&
-      bytes[1] === 0x50 &&
-      bytes[2] === 0x4e &&
-      bytes[3] === 0x47 &&
-      bytes[4] === 0x0d &&
-      bytes[5] === 0x0a &&
-      bytes[6] === 0x1a &&
-      bytes[7] === 0x0a
-    );
-  }
-  return (
-    type === "image/webp" &&
-    bytes.length > 12 &&
-    String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
-    String.fromCharCode(...bytes.slice(8, 12)) === "WEBP"
-  );
 }

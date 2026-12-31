@@ -14,16 +14,14 @@ export type ImagePurpose =
   | "platform-feed-banner"
   | "feedback-evidence";
 
+// Capas ficam no servidor e aparecem em listas: nítidas, mas leves para abrir no celular.
+const COVERS = new Set<ImagePurpose>(["community-banner", "ministry-banner", "cell-cover"]);
 const LARGE_BACKGROUNDS = new Set<ImagePurpose>([
-  "community-banner",
-  "ministry-banner",
-  "cell-cover",
   "login-background",
   "platform-feed-banner",
 ]);
 
 const COMPACT_ASSETS = new Set<ImagePurpose>([
-  "community-logo",
   "login-logo",
   "profile-photo",
   "platform-logo",
@@ -37,6 +35,10 @@ export async function prepareImageForUpload(file: File, purpose: ImagePurpose) {
     ? { maximum: 512, targetBytes: 160 * 1024 }
     : purpose === "post-image"
       ? { maximum: 1920, targetBytes: 600 * 1024 }
+      : purpose === "community-logo"
+        ? { maximum: 768, targetBytes: 300 * 1024 }
+      : COVERS.has(purpose)
+        ? { maximum: 2400, targetBytes: 1024 * 1024 }
       : LARGE_BACKGROUNDS.has(purpose)
     ? { maximum: 4096, targetBytes: 4 * 1024 * 1024 }
     : COMPACT_ASSETS.has(purpose)

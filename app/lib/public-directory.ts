@@ -6,7 +6,7 @@ import { getPublishedCommunityStory, type CommunityStory } from "./community-sto
 import { getCommunityJoinState, getPublicCommunities, getPublicCommunityBySlug, getPublicCommunityCells, getPublicCommunityEvents, type PublicCommunity, type PublicCommunityCell, type PublicCommunityEvent } from "./pilot-data";
 import { getPublicPage } from "./public-page";
 
-type Place = Pick<PublicCommunity, "id" | "nome" | "slug" | "descricao" | "cidade" | "horarios" | "logoUrl" | "bannerUrl" | "paletteId" | "cover">;
+type Place = Pick<PublicCommunity, "id" | "nome" | "slug" | "descricao" | "cidade" | "horarios" | "logoUrl" | "bannerUrl" | "paletteId" | "cover" | "ponto">;
 export type DirectoryCard = Place & { eventos: number; participa: boolean; pedido: string | null };
 export type DirectoryEvent = { id: number; titulo: string; iniciaEm: string; slug: string; comunidade: string };
 export type DirectoryData = { comunidades: DirectoryCard[]; agenda: DirectoryEvent[] };
@@ -18,7 +18,7 @@ export type CommunityPageData = {
   /** Cultos que a comunidade transmite, só quando ela escolheu mostrar aqui. */
   cultos: LiveService[];
 };
-const place = ({ id, nome, slug, descricao, cidade, horarios, logoUrl, bannerUrl, paletteId, cover }: PublicCommunity): Place => ({ id, nome, slug, descricao, cidade, horarios, logoUrl, bannerUrl, paletteId, cover });
+const place = ({ id, nome, slug, descricao, cidade, horarios, logoUrl, bannerUrl, paletteId, cover, ponto }: PublicCommunity): Place => ({ id, nome, slug, descricao, cidade, horarios, logoUrl, bannerUrl, paletteId, cover, ponto });
 
 /** Comunidades ativas, com o que cada uma tornou público, e a situação de quem está olhando. */
 export async function readDirectory(userId: number | null): Promise<DirectoryData> {

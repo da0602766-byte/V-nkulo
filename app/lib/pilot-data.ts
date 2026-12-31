@@ -2,6 +2,7 @@ import { postReaderSql } from "./post-audience";
 import { getD1 } from "../../db";
 import { parseCommunityTheme, type CommunityCover, type CommunityPaletteId } from "./community-theme";
 import { readPublicPage } from "./public-page";
+import { publicPoint, readPlace, tidyCity } from "./community-place";
 
 export type PublicCommunity = {
   id: number;
@@ -18,6 +19,8 @@ export type PublicCommunity = {
   paletteId: CommunityPaletteId;
   cover: CommunityCover;
   horarios: string;
+  /** Posição aproximada, só quando a comunidade informou o CEP. */
+  ponto: [number, number] | null;
 };
 
 export type PublicCommunityEvent = {
@@ -90,12 +93,14 @@ type CommunityRow = {
   eventos_publicos: number;
   theme_json: string | null;
   pagina_json: string | null;
+  lugar_json: string | null;
 };
 
 const COMMUNITY_SELECT = `SELECT c.id, c.nome, c.slug, c.descricao_publica,
   c.cidade_publica, c.ambiente_demo, c.feed_publico_habilitado,
   theme.valor AS theme_json,
   pagina.valor AS pagina_json,
+  lugar.valor AS lugar_json,
   (SELECT COUNT(*) FROM publicacoes_piloto p
     WHERE p.comunidade_id = c.id
       AND p.status = 'PUBLICADA'
@@ -109,7 +114,9 @@ const COMMUNITY_SELECT = `SELECT c.id, c.nome, c.slug, c.descricao_publica,
   LEFT JOIN configuracoes theme
     ON theme.chave = 'community_theme:' || c.id
   LEFT JOIN configuracoes pagina
-    ON pagina.chave = 'public_page:' || c.id`;
+    ON pagina.chave = 'public_page:' || c.id
+  LEFT JOIN configuracoes lugar
+    ON lugar.chave = 'community_place:' || c.id`;
 
 export async function getPublicCommunities(
   search = "",
@@ -374,7 +381,8 @@ function mapCommunity(row: CommunityRow): PublicCommunity {
     nome: row.nome,
     slug: row.slug,
     descricao: row.descricao_publica,
-    cidade: row.cidade_publica,
+    cidade: tidyCity(row.cidade_publica),
+    ponto: publicPoint(readPlace(row.lugar_json)),
     ambienteDemo: Boolean(row.ambiente_demo),
     feedPublicoHabilitado: Boolean(row.feed_publico_habilitado),
     publicacoesPublicas: Number(row.publicacoes_publicas || 0),

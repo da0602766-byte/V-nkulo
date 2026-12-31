@@ -13,6 +13,12 @@ export const UPLOAD_PURPOSES = new Set([
   "platform-feed-banner",
 ]);
 
+/** Ficam no servidor do Vínkulo, sem depender do Google Drive de alguém. */
+export const KEPT_PURPOSES = new Set(["community-logo", "community-banner", "ministry-banner", "cell-cover"]);
+
+/** Endereço de imagem que mora no servidor de propósito e não deve ir para o Drive. */
+export const isKeptUpload = (value) => /^\/api\/pilot\/uploads\/images\/(community-logo|community-banner|ministry-banner|cell-cover)\//.test(String(value || ""));
+
 const FILE_NAME = /^[0-9a-f-]+\.(jpg|png|webp)$/i;
 
 export function getUploadOwnerSegment(

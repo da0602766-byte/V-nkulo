@@ -8,13 +8,12 @@ import { ask } from "../api";
 import { k } from "../k";
 import { buzz } from "../nav";
 import { sayError } from "../say";
-import { BackButton, Consent, Field, Heading, maskPhone, placeName, ProjectCard, refuse, RULES, SignupFrame, useCep, useStages } from "../signup/parts";
+import { BackButton, Consent, Field, Heading, maskPhone, placeName, ProjectCard, refuse, RULES, SignupFrame, cepMask, useCep, useStages } from "../signup/parts";
 import { snd } from "../sound";
 import { Btn, Chips, Ic, Note, Slide, Tog } from "../ui";
 
 type Stage = "ini" | "texto" | "onde" | "voce" | "fim";
 const HELP: [AppIconName, string, string][] = [["lock", "Quem lê o meu pedido?", "Só a equipe de cuidado da comunidade. Ele nunca vai para o mural."], ["people", "Preciso ter conta?", "Não. Você pede daqui mesmo, sem senha e sem cadastro."], ["phone", "Como vão me responder?", "Pelo celular que você informar. Se for só oração, o celular é opcional."]];
-const maskCep = (value: string) => value.replace(/\D/g, "").slice(0, 8).replace(/(\d{5})(\d)/, "$1-$2");
 const PERIODS = [["QUALQUER", "Qualquer horário"], ["MANHA", "Manhã"], ["TARDE", "Tarde"], ["NOITE", "Noite"]] as const;
 const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
@@ -70,7 +69,7 @@ export default function AskCare({ token, community, start }: { token: string; co
     <Tog t="Só os pastores leem" s="Sem isso, a equipe de cuidado também lê" on={data.pastores} go={(pastores) => put({ pastores })} /></SignupFrame>;
   if (stage === "onde") return <SignupFrame {...frame} foot={foot}>
     <Heading t="Onde e quando?" s="A equipe confirma com você antes de ir." />
-    <div className={k("stack")} style={{ gap: 14 }}><Field label="CEP" inputMode="numeric" autoComplete="postal-code" maxLength={9} placeholder="00000-000" hint={cep.place ? placeName(cep.place) : undefined} {...text("cep", maskCep)} error={errors.cep || (cep.missing ? rule("cep") : "")} />
+    <div className={k("stack")} style={{ gap: 14 }}><Field label="CEP" inputMode="numeric" autoComplete="postal-code" maxLength={9} placeholder="00000-000" hint={cep.place ? placeName(cep.place) : undefined} {...text("cep", cepMask)} error={errors.cep || (cep.missing ? rule("cep") : "")} />
       <Field label="Rua" autoComplete="address-line1" maxLength={160} {...text("rua")} /><div className={k("duo")}><Field label="Número" inputMode="numeric" maxLength={20} {...text("numero")} /><Field label="Complemento" maxLength={120} placeholder="Se houver" {...text("complemento")} ok={false} /></div>
       <label className={k("field")}><span>Melhor dia <span className={k("mute")}>(se quiser)</span></span><input type="date" min={today()} value={data.dia} onChange={(event) => put({ dia: event.target.value })} /></label>
       <div><div className={k("lab")} style={{ marginBottom: 8 }}>Melhor horário</div><Chips c="wrapc" label="Melhor horário" at={data.periodo} go={(periodo) => { put({ periodo }); snd("toque"); }} items={PERIODS.map(([id, t]) => ({ id, t }))} /></div></div></SignupFrame>;

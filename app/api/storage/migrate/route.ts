@@ -9,6 +9,7 @@ import {
   uploadDriveFile,
 } from "../../../lib/google-integration";
 import { getActiveTenantContext } from "../../../lib/tenant";
+import { isKeptUpload } from "../../../lib/upload-key-policy.mjs";
 
 export async function POST() {
   const user = await getSessionUser();
@@ -357,11 +358,11 @@ function legacyAssetsInText(content: string) {
   return Array.from(new Set([
     ...(content.match(/\/api\/pilot\/uploads\/[A-Za-z0-9_./-]+/g) || []),
     ...(content.match(/data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+/gi) || []),
-  ]));
+  ])).filter((value) => !isKeptUpload(value));
 }
 
 function isLegacyStoredAsset(value: string) {
-  return value.startsWith("/api/pilot/uploads/") || /^data:image\//i.test(value);
+  return (value.startsWith("/api/pilot/uploads/") && !isKeptUpload(value)) || /^data:image\//i.test(value);
 }
 
 function extensionFor(type: string) {
@@ -393,6 +394,9 @@ async function cleanupLegacyObject(oldValue: string, bucket: MigrationTarget["bu
   }
 }
 
+/** Logo, capa e papel de parede moram no servidor: não contam como pendentes. */
+const withoutKept = (column: string) => `replace(replace(${column}, '/api/pilot/uploads/images/community-logo/', ''), '/api/pilot/uploads/images/community-banner/', '')`;
+
 async function remainingLegacy(communityId: number, includePlatform: boolean) {
   // Mensagens privadas não entram mais nesta contagem: elas ficaram de fora
   // da migração para o Drive de propósito (ver app/lib/chat-retention.ts) —
@@ -402,10 +406,10 @@ async function remainingLegacy(communityId: number, includePlatform: boolean) {
     `SELECT
       (SELECT COUNT(*) FROM publicacoes_piloto WHERE comunidade_id = ? AND (imagem_url LIKE '/api/pilot/uploads/%' OR imagem_thumbnail_url LIKE '/api/pilot/uploads/%')) +
       (SELECT COUNT(*) FROM programacoes_editoriais WHERE comunidade_id = ? AND imagem_url LIKE '/api/pilot/uploads/%') +
-      (SELECT COUNT(*) FROM ministerios_comunidade WHERE comunidade_id = ? AND banner_url LIKE '/api/pilot/uploads/%') +
+      (SELECT COUNT(*) FROM ministerios_comunidade WHERE comunidade_id = ? AND banner_url LIKE '/api/pilot/uploads/%' AND banner_url NOT LIKE '/api/pilot/uploads/images/ministry-banner/%') +
       (SELECT COUNT(*) FROM cadastros_membros_temporarios WHERE comunidade_id = ? AND (foto_url LIKE '/api/pilot/uploads/%' OR foto_url LIKE 'data:image/%')) +
       (SELECT COUNT(DISTINCT u.id) FROM usuarios u JOIN usuario_comunidades uc ON uc.usuario_id = u.id WHERE uc.comunidade_id = ? AND (u.foto_perfil LIKE '/api/pilot/uploads/%' OR u.foto_perfil LIKE 'data:image/%')) +
-      (SELECT COUNT(*) FROM configuracoes WHERE chave = 'community_theme:' || ? AND (valor LIKE '%/api/pilot/uploads/%' OR valor LIKE '%data:image/%')) +
+      (SELECT COUNT(*) FROM configuracoes WHERE chave = 'community_theme:' || ? AND (${withoutKept("valor")} LIKE '%/api/pilot/uploads/%' OR valor LIKE '%data:image/%')) +
       (SELECT COUNT(*) FROM layouts_interface WHERE comunidade_id = ? AND (configuracao LIKE '%/api/pilot/uploads/%' OR configuracao LIKE '%data:image/%')) +
       (SELECT COUNT(*) FROM layouts_interface_historico WHERE comunidade_id = ? AND
         (configuracao_anterior LIKE '%/api/pilot/uploads/%' OR configuracao_anterior LIKE '%data:image/%' OR
@@ -420,7 +424,7 @@ async function remainingLegacy(communityId: number, includePlatform: boolean) {
   const global = await getD1().prepare(
     `SELECT
       (SELECT COUNT(*) FROM configuracoes WHERE chave NOT LIKE 'community_theme:%' AND
-        (valor LIKE '%/api/pilot/uploads/%' OR valor LIKE '%data:image/%')) +
+        (${withoutKept("valor")} LIKE '%/api/pilot/uploads/%' OR valor LIKE '%data:image/%')) +
       (SELECT COUNT(*) FROM avisos WHERE imagem LIKE '/api/pilot/uploads/%' OR imagem LIKE 'data:image/%') +
       (SELECT COUNT(*) FROM ministerio_modulos WHERE conteudo LIKE '%/api/pilot/uploads/%' OR conteudo LIKE '%data:image/%')
       AS total`,

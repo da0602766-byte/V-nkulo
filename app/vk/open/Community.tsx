@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import SafeImage from "../../components/SafeImage";
 import { navigateDocument } from "../../lib/document-navigation";
 import type { CommunityPageData } from "../../lib/public-directory";
 import { ask } from "../api";
@@ -10,6 +9,7 @@ import { ini } from "../face";
 import { k } from "../k";
 import { sendLater } from "../later";
 import Page from "../page";
+import Pic from "../Pic";
 import { say } from "../say";
 import Sheet from "../Sheet";
 import { Block, Btn, Ic, Icn, Item, Note, Slide, Tag } from "../ui";
@@ -58,8 +58,8 @@ export default function Community({ data, out, head, foot, back, canChat = false
   const event = open?.t === "evento" ? eventos.find((item) => item.id === open.id) : undefined;
   return <Page title={place.nome} back={back} action={cta()}>{head}<div className={k("pgc")}>
     <LiveCard items={data.cultos || []} now={now} />
-    <div className={k("cover")} style={{ background: colors[0] }}>{place.bannerUrl ? <SafeImage src={place.bannerUrl} alt="" /> : <Art c={colors} k={place.cover} />}</div>
-    <div className={k("prof")}><div className={k("row between")} style={{ alignItems: "flex-end" }}><div className={k("logo")}><div style={{ background: colors[0] }}>{place.logoUrl ? <SafeImage src={place.logoUrl} alt="" /> : ini(place.nome)}</div></div>
+    <div className={k("cover")} style={{ background: colors[0] }}><Pic src={place.bannerUrl}><Art c={colors} k={place.cover} /></Pic></div>
+    <div className={k("prof")}><div className={k("row between")} style={{ alignItems: "flex-end" }}><div className={k("logo")}><div style={{ background: colors[0] }}><Pic src={place.logoUrl}>{ini(place.nome)}</Pic></div></div>
       <span className={k("row")} style={{ gap: 8 }}><Btn c="s sml" i="share" onClick={() => setOpen({ t: "compartilhar" })}>Compartilhar</Btn><span className={k("deskact")}>{cta("sml")}</span></span></div>
       <h1 style={{ marginTop: 14 }}>{place.nome}</h1>
       {(place.cidade || place.horarios) && <p className={k("mute row")} style={{ marginTop: 4, gap: 4 }}><Ic n="pin" s={16} />{[place.cidade, place.horarios].filter(Boolean).join(" · ")}</p>}

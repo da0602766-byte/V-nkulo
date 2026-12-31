@@ -3,6 +3,7 @@ import { getActiveTenantContext } from "./tenant";
 import { getSessionUser } from "./local-auth";
 import { getDriveAccessToken } from "./google-integration";
 import { auditAccess } from "./access-security";
+import { publicOwnerOf } from "./identity-images";
 
 type Reference = { scope: string; ownerId: number; fileId: string };
 const branding = new Set(["login-logo", "login-background", "visual-editor-image", "platform-logo",
@@ -29,7 +30,14 @@ async function resolveLegacy(ref: Reference, accessToken: string) {
   return "community-" + props.communityId;
 }
 
-export async function authorizeDriveMedia(ref: Reference, token: string) {
+const storageOwner = async (communityId: number, ownerId: number) =>
+  !!await getD1().prepare("SELECT 1 FROM community_drive_storage WHERE comunidade_id = ? AND proprietario_usuario_id = ?").bind(communityId, ownerId).first();
+
+/** Fachada cujo Drive não respondeu: espera um minuto antes de chamar o Google de novo por visitantes. */
+const resting = new Map<number, number>();
+
+/** `found.community` diz de qual comunidade é a imagem, já conferido na origem. */
+export async function authorizeDriveMedia(ref: Reference, token: string, found: { community?: number } = {}) {
   let scope = ref.scope;
   let accessToken: string | undefined;
   if (scope === "public" || scope === "community") {
@@ -38,6 +46,14 @@ export async function authorizeDriveMedia(ref: Reference, token: string) {
   }
   if (!scope) return null;
   if (scope === "platform") return accessToken ?? getDriveAccessToken(ref.ownerId);
+  // Logo e capa são a fachada da comunidade: quem ainda não entrou também vê. Só
+  // vale para imagem da própria comunidade, assinada por este servidor.
+  const shown = /^community-([1-9]\d*)$/.exec(scope);
+  if (shown) found.community = Number(shown[1]);
+  if (shown && (resting.get(ref.ownerId) || 0) < Date.now() && await publicOwnerOf("/api/storage/media/" + token, Number(shown[1])) && await storageOwner(Number(shown[1]), ref.ownerId)) {
+    try { return accessToken ?? await getDriveAccessToken(ref.ownerId); }
+    catch (error) { if (resting.size > 500) resting.clear(); resting.set(ref.ownerId, Date.now() + 60_000); throw error; }
+  }
   const user = await getSessionUser();
   if (!user?.ativo) return null;
   if (scope === "profile" && user.id === ref.ownerId) return getDriveAccessToken(ref.ownerId);
@@ -54,8 +70,7 @@ export async function authorizeDriveMedia(ref: Reference, token: string) {
   } else {
     const match = /^(community|registration|legacy)-(\d+)(?:-(\d+))?$/.exec(scope);
     if (match && Number(match[2]) === id) {
-      allowed = !!await db.prepare("SELECT 1 FROM community_drive_storage WHERE comunidade_id = ? AND proprietario_usuario_id = ?")
-        .bind(id, ref.ownerId).first();
+      allowed = await storageOwner(id, ref.ownerId);
       const registration = match[1] === "registration" || (match[1] === "legacy" &&
         !!await db.prepare("SELECT 1 FROM cadastros_membros_temporarios WHERE comunidade_id = ? AND foto_url = ?")
           .bind(id, url).first());

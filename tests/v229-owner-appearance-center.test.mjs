@@ -179,7 +179,7 @@ test("upload de imagem de comunidade só aceita comunidade-alvo vinda do proprie
   );
   assert.match(
     source,
-    /isCommunityAsset &&\s*\n\s*user\.system_owner === true &&/,
+    /isCommunityAsset && user\.system_owner === true && Number\.isInteger\(resourceId\)/,
   );
-  assert.match(source, /resourceId\s*\n\s*: context\?\.comunidadeId/);
+  assert.match(source, /\? resourceId : context\?\.comunidadeId/);
 });

@@ -57,7 +57,7 @@ async function fixture(t) {
   const list = compile("app/api/pilot/publicacoes/route.ts", dependencies);
   const item = compile("app/api/pilot/publicacoes/[id]/route.ts", dependencies);
   const reactions = compile("app/api/pilot/publicacoes/[id]/reacoes/route.ts", dependencies);
-  const initial = compile("app/lib/pilot-data.ts", { "../../db": { getD1: () => d1 }, "./post-audience": audience, "./community-theme": {}, "./public-page": { readPublicPage: () => ({}) } });
+  const initial = compile("app/lib/pilot-data.ts", { "../../db": { getD1: () => d1 }, "./post-audience": audience, "./community-theme": {}, "./public-page": { readPublicPage: () => ({}) }, "./community-place": { publicPoint: () => null, readPlace: () => null, tidyCity: (value) => value } });
   function as(userId, { tenant = 1, moderate = false, owner = false, publish = false } = {}) {
     access = { user: { id: userId, system_owner: owner }, context: { comunidadeId: tenant, permissions: ["feed.view", ...(moderate ? ["feed.moderate"] : []), ...(publish ? ["feed.publish"] : [])] } };
   }

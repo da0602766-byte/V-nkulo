@@ -11,24 +11,29 @@ import Sheet from "../Sheet";
 import { cap, moment } from "../time";
 import { ContactSheet, MeCard, meFace } from "../people/Me";
 import type { Me } from "../people/model";
+import { cepMask, Field, useCep } from "../signup/parts";
 import { Btn, Ic, Note, Wait } from "../ui";
 import { Art } from "./art";
 import type { EventItem } from "./feed";
 
-export type Community = { id: number; nome: string; slug: string; descricao: string; cidade: string; criadoEm: string };
+export type Community = { id: number; nome: string; slug: string; descricao: string; cidade: string; criadoEm: string; /** Só para quem pode mudar o perfil. */ cep?: string; bairro?: string; localizada?: boolean };
 
 export function EditProfileSheet({ community, onSaved, onClose, onAppearance, fixedName }: { community: Community; onSaved: (community: Community) => void; onClose: () => void; onAppearance?: () => void; /** Quem só cuida da página pública não troca o nome. */ fixedName?: boolean }) {
-  const [nome, setNome] = useState(community.nome), [descricao, setDescricao] = useState(community.descricao), [cidade, setCidade] = useState(community.cidade);
-  const problem = nome.trim().length < 3 ? "O nome precisa de pelo menos 3 letras." : descricao.trim().length < 20 ? "Conte um pouco mais na descrição, com pelo menos 20 letras." : cidade.trim().length < 2 ? "Informe a cidade." : "";
-  const changed = nome.trim() !== community.nome || descricao.trim() !== community.descricao || cidade.trim() !== community.cidade;
+  const [nome, setNome] = useState(community.nome), [descricao, setDescricao] = useState(community.descricao), [cidade, setCidade] = useState(community.cidade), [cep, setCep] = useState(cepMask(community.cep || "")), [byHand, setByHand] = useState(false);
+  const found = useCep(cep), digits = cep.replace(/\D/g, ""), saved = Boolean(community.cep) && digits === community.cep, place = found.place;
+  const problem = nome.trim().length < 3 ? "O nome precisa de pelo menos 3 letras." : descricao.trim().length < 20 ? "Conte um pouco mais na descrição, com pelo menos 20 letras." : byHand ? cidade.trim().length < 2 ? "Informe a cidade." : "" : found.missing ? "Este CEP não existe. Confira os números." : digits ? digits.length < 8 ? "O CEP tem 8 números." : "" : cidade.trim().length < 2 || community.cep ? "Informe o CEP." : "";
+  const changed = nome.trim() !== community.nome || descricao.trim() !== community.descricao || (byHand ? cidade.trim() !== community.cidade || Boolean(community.cep) : digits !== (community.cep || ""));
   return <Sheet t="Editar perfil" onClose={onClose} foot={<Btn disabled={Boolean(problem) || !changed} run={async () => {
-    await ask("/api/pilot/comunidades", { method: "PATCH", body: { nome: nome.trim(), descricao: descricao.trim(), cidade: cidade.trim() }, fallback: "Não foi possível salvar o perfil." });
-    return () => { onSaved({ ...community, nome: nome.trim(), descricao: descricao.trim(), cidade: cidade.trim() }); onClose(); say({ i: "check", t: "Perfil atualizado", s: "Toda a comunidade já vê" }); };
+    const result = await ask<{ cidade: string }>("/api/pilot/comunidades", { method: "PATCH", body: { nome: nome.trim(), descricao: descricao.trim(), cidade: cidade.trim(), ...(byHand ? { cep: "" } : digits ? { cep: digits } : {}) }, fallback: "Não foi possível salvar o perfil." });
+    return () => { onSaved({ ...community, nome: nome.trim(), descricao: descricao.trim(), cidade: result.cidade, cep: byHand ? "" : digits, bairro: byHand ? "" : place?.bairro ?? community.bairro }); onClose(); say({ i: "check", t: "Perfil atualizado", s: "Toda a comunidade já vê" }); };
   }}>Salvar</Btn>}>
     <div className={k("stack")}>
       {!fixedName && <label className={k("field")}><span>Nome</span><input maxLength={120} value={nome} onChange={(event) => setNome(event.target.value)} /></label>}
       <label className={k("field")}><span>Sobre a comunidade</span><textarea maxLength={600} value={descricao} onChange={(event) => setDescricao(event.target.value)} placeholder="Quem são vocês e quando se encontram" /></label>
-      <label className={k("field")}><span>Cidade</span><input maxLength={120} value={cidade} onChange={(event) => setCidade(event.target.value)} placeholder="Campinas, SP" /></label>
+      {byHand ? <label className={k("field")}><span>Cidade</span><input maxLength={120} value={cidade} onChange={(event) => setCidade(event.target.value)} placeholder="Campinas, SP" /></label>
+        : <Field id="local-cep" label="CEP de onde vocês se reúnem" inputMode="numeric" autoComplete="postal-code" maxLength={9} placeholder="00000-000" value={cep} onChange={(event) => setCep(cepMask(event.target.value))} ok={Boolean(place) || saved} error={found.missing ? "Este CEP não existe. Confira os números." : ""} />}
+      {!byHand && <div className={k("row card")} style={{ alignItems: "flex-start" }}><Ic n="pin" s={20} /><span className={k("g")}><b className={k("b")}>{place ? [place.bairro, `${place.cidade}, ${place.estado}`].filter(Boolean).join(" · ") : [saved && community.bairro, community.cidade].filter(Boolean).join(" · ") || "Cidade ainda não informada"}</b><span className={k("mute sm")} style={{ display: "block" }}>{digits ? "O público vê a cidade e a distância aproximada, nunca o CEP." : "Com o CEP, a comunidade aparece para quem procura igrejas por perto."}</span></span></div>}
+      <button type="button" className={k("link")} style={{ justifySelf: "start" }} onClick={() => setByHand(!byHand)}>{byHand ? "Usar o CEP" : "Não sei o CEP"}</button>
       {changed && problem && <p className={k("mute sm")} role="status">{problem}</p>}
       {onAppearance && <button type="button" className={k("item")} onClick={onAppearance}><span className={k("icn")}><Ic n="cor" /></span><span className={k("g")}><b className={k("b")}>Capa, logo e cores</b><span className={k("mute sm")}>Abre a aparência na Gestão</span></span><Ic n="next" s={18} c="mute" /></button>}
     </div>

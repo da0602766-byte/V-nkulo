@@ -118,7 +118,7 @@ export function EditSheet({ store, cell, onClose, onGone }: Base & { onGone: () 
   const upload = async (file?: File) => {
     if (!file) return;
     setSending(true);
-    try { const saved = await saveImageOutsidePlatform(file, "cell-cover", cell.id); setForm((current) => ({ ...current, fotoCapa: saved.url })); if (saved.storage === "LOCAL") say({ i: "info", t: "Imagem só neste aparelho", s: "Conecte o Google Drive para todos verem a capa" }); }
+    try { const saved = await saveImageOutsidePlatform(file, "cell-cover", cell.id); setForm((current) => ({ ...current, fotoCapa: saved.url })); }
     catch (error) { sayError(error); } finally { setSending(false); }
   };
   if (leaving) return <Sheet t={`Arquivar ${cell.nome}?`} onClose={onClose} onBack={() => setLeaving(false)} stepKey="arquivar" step={2}><div className={k("stack")}><Note i="alert" c="warn">A célula some para os participantes e os visitantes ligados a ela ficam sem célula. O histórico continua guardado e a gestão pode reativar depois.</Note>

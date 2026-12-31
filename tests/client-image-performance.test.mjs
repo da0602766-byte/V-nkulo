@@ -58,12 +58,22 @@ test("profile portraits fit 512px; small photos are never upscaled", async t => 
 
 test("wallpapers and evidence retain their high-resolution conversion", async t => {
   const env = imageEnvironment(t, { width: 6000, height: 4000, bytes: 1024 * 1024 });
-  await prepareImageForUpload(photo(), "community-banner");
+  await prepareImageForUpload(photo(), "login-background");
   assert.equal(env.frames[0].width, 4096);
   assert.equal(env.frames[0].qualities[0], 0.96);
   await prepareImageForUpload(photo(), "feedback-evidence");
   assert.equal(env.frames[1].width, 3200);
   assert.equal(env.frames[1].qualities[0], 0.96);
+});
+
+test("logo e capa da comunidade saem leves, porque ficam no servidor", async t => {
+  const env = imageEnvironment(t, { width: 6000, height: 4000 });
+  await prepareImageForUpload(photo(), "community-banner");
+  assert.equal(env.frames.at(-1).width, 2400);
+  const before = env.frames.length;
+  await prepareImageForUpload(photo(), "community-logo");
+  assert.ok(env.frames.length > before);
+  assert.equal(env.frames.at(-1).width, 768);
 });
 
 test("encoding failures release the bitmap and never upload oversized photos", async t => {

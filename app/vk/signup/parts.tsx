@@ -63,6 +63,7 @@ export function useCep(value: string) {
   }, [digits]);
   return found.cep === digits ? found : { cep: digits };
 }
+export const cepMask = (value: string) => value.replace(/\D/g, "").slice(0, 8).replace(/(\d{5})(\d)/, "$1-$2");
 export const placeName = (place: Place) => [place.bairro, `${place.cidade}${place.estado ? ` - ${place.estado}` : ""}`].filter(Boolean).join(", ");
 export function PasswordField({ rules = true, ...props }: { rules?: boolean; value: string } & Omit<Parameters<typeof Field>[0], "side" | "ok">) {
   const [visible, setVisible] = useState(false);

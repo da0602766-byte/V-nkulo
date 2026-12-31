@@ -69,6 +69,7 @@ test("diagnóstico separa responsável pelo Drive, sessão ausente e falha trans
       readDriveFile: async () => { downloads++; return new Response("file"); },
     },
     "../../../../lib/local-auth": { getSessionUser: async () => user },
+    "../../../../lib/identity-images": { imageType: () => "", bringFromDrive: async () => false },
   });
   const check = () => route.HEAD({}, { params: Promise.resolve({ token: "signed" }) });
   assert.equal((await check()).headers.get("X-Vinkulo-Media-Error"), "DRIVE_RECONNECT");

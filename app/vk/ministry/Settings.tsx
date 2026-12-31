@@ -23,7 +23,7 @@ export function IdentitySheet({ store, ministry, onClose }: Props) {
   const upload = async (file?: File) => {
     if (!file) return;
     setSending(true);
-    try { const saved = await saveImageOutsidePlatform(file, "ministry-banner", ministry.id); setBanner(saved.url); if (saved.storage === "LOCAL") say({ i: "info", t: "Imagem só neste aparelho", s: "Conecte o Google Drive para todos verem a capa" }); }
+    try { const saved = await saveImageOutsidePlatform(file, "ministry-banner", ministry.id); setBanner(saved.url); }
     catch (error) { sayError(error); } finally { setSending(false); }
   };
   return <Sheet t="Nome, capa e descrição" onClose={onClose} busy={sending} foot={<Btn disabled={!name.trim() || sending} run={saveMinistry(store, ministry, { nome: name.trim(), descricao: about.trim(), bannerUrl: banner }, onClose, "Ministério atualizado")}>Salvar</Btn>}><div className={k("stack")}>

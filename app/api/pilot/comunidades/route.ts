@@ -11,6 +11,7 @@ import { hasGlobalMinistryManagement, hasGlobalScheduleManagement } from "../../
 import { getActiveTenantContext } from "../../../lib/tenant";
 import { recordTenantAudit } from "../../../lib/tenant-audit";
 import { overLimit } from "../../../lib/send-limits";
+import { cityOf, getPlace, placeFromCep, savePlace, tidyCity, type CommunityPlace } from "../../../lib/community-place";
 
 function clean(value: unknown, maximum: number) {
   return String(value ?? "").trim().slice(0, maximum);
@@ -47,6 +48,7 @@ export async function GET() {
   const context = tenant.context;
   const inside = context.communityAccess !== "FEED_ONLY";
   const canEdit = mayEdit(user, context);
+  const lugar = mayDescribe(user, context) ? await getPlace(context.comunidadeId) : null;
   const perfil = inside ? await profileNumbers(context) : null;
   return Response.json(
     {
@@ -56,7 +58,9 @@ export async function GET() {
         nome: String(row.nome || ""),
         slug: String(row.slug || ""),
         descricao: String(row.descricao_publica || ""),
-        cidade: String(row.cidade_publica || ""),
+        cidade: tidyCity(String(row.cidade_publica || "")),
+        // O CEP só volta para quem pode mudar; a comunidade vê a cidade.
+        ...(lugar ? { cep: lugar.cep, bairro: lugar.bairro, localizada: Boolean(lugar.ponto) } : {}),
         criadoEm: String(row.criado_em || ""),
       },
       canEdit,
@@ -278,14 +282,25 @@ export async function PATCH(request: Request) {
   const payload = (((await request.json().catch(() => null)) ?? {})) as Record<string, unknown>;
   const nome = canEdit ? clean(payload.nome, 120) : tenant.context.comunidadeNome;
   const descricao = clean(payload.descricao, 600);
-  const cidade = clean(payload.cidade, 120);
-  if (nome.length < 3 || descricao.length < 20 || cidade.length < 2) {
+  let cidade = tidyCity(clean(payload.cidade, 120)), lugar: CommunityPlace | null | undefined;
+  if (nome.length < 3 || descricao.length < 20 || (cidade.length < 2 && !payload.cep)) {
     return Response.json(
       { error: "Informe nome, cidade e uma descrição com pelo menos 20 caracteres." },
       { status: 400 },
     );
   }
-  const db = getD1();
+  const db = getD1(), before = await getPlace(tenant.context.comunidadeId);
+  if (payload.cep) {
+    const cep = String(payload.cep).replace(/\D/g, "");
+    if (before?.cep === cep && before.ponto) cidade = cityOf(before);
+    else {
+      const blocked = await overLimit(db, "edicao", user.id);
+      if (blocked) return blocked;
+      const found = await placeFromCep(cep);
+      if ("error" in found) return Response.json({ error: found.error }, { status: found.status });
+      lugar = found; cidade = cityOf(found);
+    }
+  } else if (before && (payload.cep === "" || cidade !== cityOf(before))) lugar = null; // Cidade escrita à mão: a posição antiga não vale mais.
   await db
     .prepare(
       `UPDATE comunidades SET nome = CASE WHEN ? = 1 THEN ? ELSE nome END, descricao_publica = ?, cidade_publica = ?
@@ -293,6 +308,7 @@ export async function PATCH(request: Request) {
     )
     .bind(canEdit ? 1 : 0, nome, descricao, cidade, tenant.context.comunidadeId)
     .run();
+  if (lugar !== undefined) await savePlace(tenant.context.comunidadeId, lugar, user.id).run();
   await recordTenantAudit(
     db,
     tenant.context,
@@ -301,5 +317,5 @@ export async function PATCH(request: Request) {
     "SUCESSO",
     { comunidadeId: tenant.context.comunidadeId },
   );
-  return Response.json({ updated: true });
+  return Response.json({ updated: true, cidade });
 }

@@ -4,7 +4,7 @@ import { imagePlaceholder, reportMediaFailure } from "../lib/media-feedback";
 import { localPhoto } from "../lib/google-photo";
 import { readLocalMedia } from "../lib/local-media";
 
-type Props = ImgHTMLAttributes<HTMLImageElement> & { fallbackName?: string; fallbackKind?: "avatar" | "image" };
+type Props = ImgHTMLAttributes<HTMLImageElement> & { fallbackName?: string; fallbackKind?: "avatar" | "image"; /** Chamado quando a imagem não abre, inclusive antes de a tela ficar interativa. */ onMissing?: () => void };
 
 /** Keeps existing image geometry and retries automatically when the source changes. */
 export default function SafeImage({ src, ...rest }: Props) {
@@ -28,10 +28,11 @@ function LocalImage(props: Props) {
   return <ImageWithFallback key={source} {...props} src={source || imagePlaceholder(props.fallbackName, props.fallbackKind)} srcSet={undefined} />;
 }
 
-function ImageWithFallback({ src, srcSet, alt = "", fallbackName, fallbackKind = "image", onError, onLoad, style, ...props }: Props) {
+function ImageWithFallback({ src, srcSet, alt = "", fallbackName, fallbackKind = "image", onMissing, onError, onLoad, style, ...props }: Props) {
   const [failed, setFailed] = useState(!src);
   const [loaded, setLoaded] = useState(false);
-  const imageRef = useRef<HTMLImageElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null), missing = useRef(onMissing);
+  useEffect(() => { missing.current = onMissing; });
   useEffect(() => {
     // Cached images may finish (or fail) before React attaches its event handlers.
     const frame = requestAnimationFrame(() => {
@@ -40,6 +41,7 @@ function ImageWithFallback({ src, srcSet, alt = "", fallbackName, fallbackKind =
       if (image.naturalWidth > 0) setLoaded(true);
       else if (src) {
         setFailed(true);
+        missing.current?.();
         void reportMediaFailure(image.currentSrc || String(src), window.location.origin);
       }
     });
@@ -59,6 +61,7 @@ function ImageWithFallback({ src, srcSet, alt = "", fallbackName, fallbackKind =
         setLoaded(false);
         setFailed(true);
         void reportMediaFailure(event.currentTarget.currentSrc || String(src || ""), window.location.origin);
+        onMissing?.();
         onError?.(event);
       }} />
   );

@@ -8,7 +8,7 @@ import { maskCpf } from "../Login";
 import { sayError } from "../say";
 import { snd } from "../sound";
 import { Btn, Chips, Icn, Note, Opt, Slide, Tag } from "../ui";
-import { BackButton, Consent, EmailField, Field, Heading, PasswordField, placeName, ProjectCard, refuse, RULES, SignupFrame, useCep, useStages } from "./parts";
+import { BackButton, Consent, EmailField, Field, Heading, PasswordField, placeName, ProjectCard, refuse, RULES, SignupFrame, cepMask, useCep, useStages } from "./parts";
 
 const DAYS = [["DOM", "Domingo", "dom"], ["SEG", "Segunda", "seg"], ["TER", "Terça", "ter"], ["QUA", "Quarta", "qua"], ["QUI", "Quinta", "qui"], ["SEX", "Sexta", "sex"], ["SAB", "Sábado", "sáb"]] as const;
 const PERIODS = [["FLEXIVEL", "Flexível"], ["MANHA", "Manhã"], ["TARDE", "Tarde"], ["NOITE", "Noite"]] as const;
@@ -17,7 +17,6 @@ const ORDER: Stage[] = ["voce", "acesso", "lugar", "equipe", "rev"];
 const HELP: [AppIconName, string, string][] = [["lock", "Quem vê o que eu escrever?", "Só a gestão autorizada da comunidade que enviou este link."], ["cam", "E a minha foto?", "Você coloca depois do primeiro acesso. Ela fica no seu Google Drive ou no aparelho, nunca no Vínkulo."], ["people", "Já tenho conta", "Use o mesmo e-mail, CPF e senha: a comunidade entra na conta que você já tem."]];
 const long = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 const birth = (value: string) => value ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`)) : "";
-const maskCep = (value: string) => value.replace(/\D/g, "").slice(0, 8).replace(/(\d{5})(\d)/, "$1-$2");
 function left(milliseconds: number) {
   const minutes = Math.ceil(milliseconds / 60000), days = Math.floor(minutes / 1440), hours = Math.floor(minutes % 1440 / 60);
   return days ? `${days} ${days === 1 ? "dia" : "dias"}${hours ? ` e ${hours}h` : ""}` : hours ? `${hours}h${minutes % 60 ? ` e ${minutes % 60} min` : ""}` : `${minutes} min`;
@@ -78,7 +77,7 @@ export default function Member({ token, registration }: { token: string; registr
 
   const warn = expired && <div style={{ marginBottom: 14 }}><Note c="warn" i="clock">O prazo deste convite terminou. O que você escreveu continua aqui, mas não pode mais ser enviado. Peça um link novo à comunidade.</Note></div>;
   if (stage === "voce") return <SignupFrame {...frame} foot={foot}>{warn}<Heading t={registration.title} s={`Aberto até ${long.format(new Date(registration.closesAt))}${expired ? "" : `. Falta ${left(remaining)}`}.`} />
-    <div className={k("stack")} style={{ gap: 14 }}><Field label="Nome completo" autoComplete="name" maxLength={120} placeholder="Nome e sobrenome" {...text("nome")} /><Field label="Data de nascimento" type="date" min="1900-01-01" autoComplete="bday" {...text("nas")} /><Field label="CEP" inputMode="numeric" autoComplete="postal-code" maxLength={9} placeholder="00000-000" hint={cep.place ? placeName(cep.place) : undefined} {...text("cep", maskCep)} error={errors.cep || (cep.missing ? rule("cep") : "")} /></div></SignupFrame>;
+    <div className={k("stack")} style={{ gap: 14 }}><Field label="Nome completo" autoComplete="name" maxLength={120} placeholder="Nome e sobrenome" {...text("nome")} /><Field label="Data de nascimento" type="date" min="1900-01-01" autoComplete="bday" {...text("nas")} /><Field label="CEP" inputMode="numeric" autoComplete="postal-code" maxLength={9} placeholder="00000-000" hint={cep.place ? placeName(cep.place) : undefined} {...text("cep", cepMask)} error={errors.cep || (cep.missing ? rule("cep") : "")} /></div></SignupFrame>;
   if (stage === "acesso") return <SignupFrame {...frame} foot={foot}>{warn}<Heading t="Crie o seu acesso" s="É com ele que você entra na comunidade." />
     <div className={k("stack")} style={{ gap: 14 }}><EmailField label="E-mail" hint="Enviamos um link para confirmar que é seu." put={(email) => put({ email })} {...text("email")} /><Field label="CPF" inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" {...text("cpf", maskCpf)} /><PasswordField id="senha" label="Senha" placeholder="Crie uma senha" value={data.senha} error={errors.senha} onChange={(event) => put({ senha: event.target.value })} />
       <div><Consent id="ok" on={data.ok} go={(ok) => put({ ok })} error={errors.ok}>Concordo com os Termos de Uso e a Política de Privacidade.</Consent><div className={k("row")} style={{ gap: 18 }}><a className={k("link")} href="/termos" target="_blank" rel="noopener noreferrer">Termos</a><a className={k("link")} href="/privacidade" target="_blank" rel="noopener noreferrer">Privacidade</a></div></div></div></SignupFrame>;

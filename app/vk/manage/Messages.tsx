@@ -96,7 +96,7 @@ function PartSheet({ part, value, canUpload, save, onClose }: { part: Part; valu
 }
 
 function Picture({ url, alt, canUpload, onUrl, onAlt }: { url: string; alt: string; canUpload: boolean; onUrl: (url: string) => void; onAlt: (alt: string) => void }) {
-  return <>{canUpload && <PhotoRow t="Foto" s={url ? "Pronta para salvar" : "Fica guardada no Google Drive da comunidade"} url={url} purpose="community-banner" onChange={onUrl} />}
+  return <>{canUpload && <PhotoRow t="Foto" s={url ? "Pronta para salvar" : "Opcional, aparece junto da mensagem"} url={url} purpose="community-banner" onChange={onUrl} />}
     <label className={k("field")}><span>Ou o endereço de uma imagem</span><input type="url" inputMode="url" autoCapitalize="none" autoComplete="off" maxLength={2000} placeholder="https://" value={url} onChange={(event) => onUrl(event.target.value)} /></label>
     {url && <label className={k("field")}><span>O que a imagem mostra</span><input maxLength={180} value={alt} placeholder="Pessoas orando de mãos dadas" onChange={(event) => onAlt(event.target.value)} /></label>}
     {!canUpload && <Note i="info">Só quem administra a comunidade envia arquivos. Você pode usar o endereço de uma imagem já publicada.</Note>}</>;

@@ -9,6 +9,7 @@ import CoverPicker from "../central/CoverPicker";
 import { EditProfileSheet, type Community } from "../central/Profile";
 import { ini } from "../face";
 import { k } from "../k";
+import Pic from "../Pic";
 import { say, sayError } from "../say";
 import { snd } from "../sound";
 import { Block, Btn, Ic, Item } from "../ui";
@@ -50,7 +51,7 @@ export default function Look({ members, onTheme, onName }: { members: number | n
   const save = <Btn i="check" run={async () => { const saved = await store(draft); setDraft(pick(saved)); return () => say({ i: "cor", t: "Aparência atualizada", s: "Todos já veem a nova capa" }); }}>Salvar aparência</Btn>;
   return <Section t="Aparência" actions={{ main: save }} placed>
     <div className={k("gpv")}><div className={k("art")}>{draft.bannerUrl ? <SafeImage className={k("cimg")} src={draft.bannerUrl} alt="" /> : <Art c={colors} k={draft.cover} />}</div>
-      <span className={k("col")} style={{ "--z": "64px", background: colors[0] } as React.CSSProperties}>{theme.logoUrl ? <SafeImage src={theme.logoUrl} alt="" /> : ini(name)}</span><b className={k("d")}>{name}</b>
+      <span className={k("col")} style={{ "--z": "64px", background: colors[0] } as React.CSSProperties}><Pic src={theme.logoUrl}>{ini(name)}</Pic></span><b className={k("d")}>{name}</b>
       <span className={k("mute sm")}>{[community.cidade, members !== null && `${members} ${members === 1 ? "membro" : "membros"}`].filter(Boolean).join(" · ")}</span></div>
     <div className={k("lab")} style={{ margin: "20px 0 10px" }}>Paleta</div>
     <div className={k("pals")}>{palettes.slice(0, more ? undefined : FIRST.length).map((palette) => { const [a, b, d] = communityColors(palette.id), on = draft.paletteId === palette.id; return <button key={palette.id} type="button" className={k(on && "on") || undefined} aria-pressed={on} title={palette.description} onClick={() => change({ paletteId: palette.id })}><i style={{ background: `linear-gradient(135deg,${a} 50%,${b} 50% 78%,${d} 78%)` }} />{palette.name}</button>; })}</div>
@@ -63,7 +64,7 @@ export default function Look({ members, onTheme, onName }: { members: number | n
     <Block t="Identidade"><div className={k("list")}>
       <PhotoRow t="Logo" s={theme.logoUrl ? "Aparece no topo e no perfil" : "Sem logo, aparecem as iniciais"} url={theme.logoUrl} purpose="community-logo" onChange={(url) => image("logoUrl", url)} />
       <PhotoRow t="Papel de parede" s={theme.wallpaperUrl ? "Aparece atrás do mural da Central" : "Opcional, atrás do mural da Central"} url={theme.wallpaperUrl} purpose="community-banner" onChange={(url) => image("wallpaperUrl", url)} />
-      {profile.canDescribe && <Item i="edit" t={profile.canEdit ? "Nome, cidade e apresentação" : "Cidade e apresentação"} s={community.cidade || "Cidade ainda não informada"} onClick={() => setEditing(true)} />}</div></Block>
+      {profile.canDescribe && <Item i="edit" t={profile.canEdit ? "Nome, localização e apresentação" : "Localização e apresentação"} s={community.cep ? community.cidade : community.cidade ? `${community.cidade}. Falta o CEP para aparecer por perto` : "Localização ainda não informada"} onClick={() => setEditing(true)} />}</div></Block>
     {editing && <EditProfileSheet community={community} fixedName={!profile.canEdit} onClose={() => setEditing(false)} onSaved={(next) => { setProfile({ ...profile, community: next }); if (next.nome !== name) onName(next.nome); }} />}
   </Section>;
 }

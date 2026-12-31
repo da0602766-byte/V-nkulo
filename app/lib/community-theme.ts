@@ -48,7 +48,7 @@ export type CommunityTheme = {
   /** Desenho da capa quando não há imagem: uma das três composições. */
   cover: CommunityCover;
 };
-export const COMMUNITY_COVERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+export const COMMUNITY_COVERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] as const;
 export type CommunityCover = (typeof COMMUNITY_COVERS)[number];
 
 export const COMMUNITY_PALETTES: CommunityPalette[] = [
