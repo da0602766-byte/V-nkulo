@@ -21,6 +21,10 @@ export function watchKnown(run: () => void) {
   window.addEventListener(CHANGE, run); window.addEventListener("storage", run);
   return () => { window.removeEventListener(CHANGE, run); window.removeEventListener("storage", run); };
 }
+/** Peso do desenho que este aparelho aguenta: 0 normal, 1 leve, 2 parado. Fica lembrado para não travar de novo. */
+const WEIGHT = "vinkulo:fios";
+export const threadsWeight = () => { try { return Math.min(2, Math.max(0, Number(window.localStorage.getItem(WEIGHT)) || 0)); } catch { return 0; } };
+export const saveThreadsWeight = (value: number) => { try { window.localStorage.setItem(WEIGHT, String(value)); } catch { /* Mede de novo na próxima vez. */ } };
 /** A abertura completa aparece uma vez por aparelho; depois a passagem é curta. */
 export const doorSeen = () => { try { return window.localStorage.getItem(SEEN) === "1"; } catch { return true; } };
 export const markDoorSeen = () => { try { window.localStorage.setItem(SEEN, "1"); } catch { /* A próxima também será curta. */ } };

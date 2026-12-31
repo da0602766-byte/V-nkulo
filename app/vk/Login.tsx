@@ -12,7 +12,7 @@ import { getMotionSnapshot, setMotionPreference, subscribeMotion } from "../lib/
 import { subscribeThemePreference } from "../lib/theme-preference";
 import { ini } from "./face";
 import { k } from "./k";
-import { doorSeen, knownRaw, markDoorSeen, parseKnown, saveKnown, watchKnown } from "./login/known";
+import { doorSeen, knownRaw, markDoorSeen, parseKnown, saveKnown, saveThreadsWeight, threadsWeight, watchKnown } from "./login/known";
 import type { Threads } from "./login/threads";
 import { buzz } from "./nav";
 import { brandName, ThemeButton } from "./open/Open";
@@ -53,7 +53,9 @@ async function post(address: string, body: Record<string, string>, method = "POS
 const load = (src: string, ms: number) => new Promise<boolean>((resolve) => {
   if (!src) return resolve(false);
   const image = new Image(), limit = window.setTimeout(() => resolve(false), ms), end = (ok: boolean) => { window.clearTimeout(limit); resolve(ok); };
-  image.onload = () => end(true); image.onerror = () => end(false); image.src = src;
+  image.src = src;
+  // Deixa a foto pronta para pintar antes de a porta abrir.
+  image.decode().then(() => end(true), () => end(false));
 });
 const greet = () => { const hour = new Date().getHours(); return hour < 5 || hour >= 18 ? "Boa noite" : hour < 12 ? "Bom dia" : "Boa tarde"; };
 type Door = { nome: string; igreja: string; logo: string; foto: string };
@@ -89,10 +91,17 @@ export default function Login({ initialMessage = "", returnTo = "", siteName: na
   useEffect(() => {
     let alive = true;
     const simple = () => { threads.current = null; if (alive) setPlain(true); }, again = () => threads.current?.refresh();
-    void import("./login/threads").then(({ createThreads }) => {
+    // A tela aparece e responde primeiro; os fios entram quando o aparelho está livre.
+    const free = () => new Promise<void>((resolve) => {
+      const rest = () => { if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 1500 }); else window.setTimeout(resolve, 250); };
+      if (document.readyState === "complete") rest(); else window.addEventListener("load", rest, { once: true });
+    });
+    void free().then(() => import("./login/threads")).then(async ({ createThreads }) => {
       if (!alive || !canvas.current || !art.current || !photo.current) return;
       const page = canvas.current.parentElement!;
-      threads.current = createThreads({ canvas: canvas.current, art: art.current, photo: photo.current, dark: () => getComputedStyle(page).colorScheme === "dark", moving: motionAllowed, onLost: simple });
+      const made = await createThreads({ canvas: canvas.current, art: art.current, photo: photo.current, weight: threadsWeight(), onWeight: saveThreadsWeight, dark: () => getComputedStyle(page).colorScheme === "dark", moving: motionAllowed, onLost: simple });
+      if (!alive) return made?.destroy();
+      threads.current = made;
       if (threads.current) threads.current.set(...progress.current); else simple();
     }).catch(simple);
     const offMotion = subscribeMotion(again), offTheme = subscribeThemePreference(again);
@@ -101,7 +110,7 @@ export default function Login({ initialMessage = "", returnTo = "", siteName: na
   useEffect(() => { progress.current = [left, right]; threads.current?.set(left, right); }, [left, right]);
   /** Abre o V na comunidade da pessoa. Completa na primeira vez do aparelho, curta depois. */
   async function openDoor(target: string, person?: { nome: string; igreja: LoginPlace | null }) {
-    const engine = threads.current, full = !doorSeen(), { own, spare } = doorPhoto(person?.igreja);
+    const engine = threads.current, full = !doorSeen() && !engine?.slow(), { own, spare } = doorPhoto(person?.igreja);
     let gone = false;
     const go = () => { if (!gone) { gone = true; navigateDocument(target); } };
     if (!engine || !motionAllowed()) { setLeaving(true); return void window.setTimeout(go, motionAllowed() ? 400 : 0); }

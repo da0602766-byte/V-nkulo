@@ -52,14 +52,19 @@ void main(){
 
 type Options = {
   canvas: HTMLCanvasElement; /** Espaço reservado ao V. */ art: HTMLElement; /** Foto que aparece pela porta. */ photo: HTMLElement;
+  /** Peso inicial (0 a 2) e aviso quando o aparelho pede um mais leve. */ weight: number; onWeight: (weight: number) => void;
   dark: () => boolean; moving: () => boolean; /** O aparelho perdeu o desenho: mostra a versão simples. */ onLost: () => void;
 };
-export type Threads = { set: (left: number, right: number) => void; flow: (speed: number) => void; shake: () => void; door: (ms: number, onPart: (part: number) => void) => Promise<void>; refresh: () => void; reset: () => void; destroy: () => void };
+export type Threads = { set: (left: number, right: number) => void; flow: (speed: number) => void; shake: () => void; door: (ms: number, onPart: (part: number) => void) => Promise<void>; refresh: () => void; reset: () => void; destroy: () => void; /** Aparelho fraco: a passagem deve ser curta. */ slow: () => boolean };
 
-const SEGMENTS = 110, clamp = (value: number) => Math.max(0, Math.min(1, value));
+const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
-export function createThreads({ canvas, art, photo, dark, moving, onLost }: Options): Threads | null {
-  const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true });
+const nextFrame = () => new Promise<void>((resolve) => { const limit = window.setTimeout(resolve, 60); requestAnimationFrame(() => { window.clearTimeout(limit); resolve(); }); });
+
+export async function createThreads({ canvas, art, photo, weight, onWeight, dark, moving, onLost }: Options): Promise<Threads | null> {
+  // No celular o desenho ocupa só o espaço do V, com menos fios e metade dos quadros quando ninguém mexe.
+  const phone = window.innerWidth < 900 && window.matchMedia("(pointer: coarse)").matches, SEGMENTS = phone ? 64 : 110;
+  const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: phone ? "low-power" : "default" });
   const program = gl?.createProgram();
   if (!gl || !program) return null;
   for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
@@ -68,6 +73,9 @@ export function createThreads({ canvas, art, photo, dark, moving, onLost }: Opti
     gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
   }
   gl.linkProgram(program);
+  // O aparelho prepara o desenho por trás; perguntar antes da hora trava a tela.
+  const parallel = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
+  for (let tries = 0; parallel && tries < 240 && !gl.isContextLost() && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR); tries++) await nextFrame();
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
   gl.useProgram(program);
   const strip = new Float32Array((SEGMENTS + 1) * 4);
@@ -83,14 +91,25 @@ export function createThreads({ canvas, art, photo, dark, moving, onLost }: Opti
   // O que se quer (L, K) e onde o desenho está agora (l, k).
   const now = { L: 0, K: 0, l: 0, k: 0, zoom: 0, flow: 1, speed: 1, shake: 0, born: 0, tiltX: 0, tiltY: 0, x: -9999, y: -9999, clock: 20 };
   const pointer = { x: -9999, y: -9999 };
-  let width = 0, height = 0, ratio = 1, sharp = 2, count = window.innerWidth < 700 ? 260 : 380, centerX = 0, centerY = 0, size = 1, top = 60, fade = [0, 0, 1, 1];
-  let frame = 0, last = 0, sample = 0, slow = 0, frozen = false, gone = false;
+  let width = 0, height = 0, ratio = 1, sharp = phone ? 1.5 : 2, count = phone ? 170 : window.innerWidth < 700 ? 260 : 380, whole = !phone, level = weight, knownWidth = 0, shift = 0, busyUntil = 0, drawn = 0, centerX = 0, centerY = 0, size = 1, top = 60, fade = [0, 0, 1, 1];
+  let frame = 0, last = 0, sample = 0, slow = 0, frozen = weight > 1, gone = false;
+  const lighten = () => { sharp = 1; count = phone ? 110 : 150; };
+  if (level > 0) lighten();
 
   function measure() {
     if (gone) return;
-    ratio = Math.min(window.devicePixelRatio || 1, sharp); width = window.innerWidth; height = window.innerHeight;
-    canvas.width = width * ratio; canvas.height = height * ratio;
-    const box = art.getBoundingClientRect(), wide = width >= 900, above = box.top + (wide ? 0 : window.scrollY);
+    const page = art.parentElement;
+    if (phone && !whole) {
+      // O teclado só muda a altura: refazer o desenho nessa hora é o que engasga.
+      if (knownWidth === window.innerWidth) return;
+      knownWidth = window.innerWidth; page?.style.removeProperty("--arte");
+    }
+    const box = art.getBoundingClientRect(), wide = window.innerWidth >= 900, above = box.top + (whole ? 0 : window.scrollY);
+    if (phone && !whole) page?.style.setProperty("--arte", `${Math.round(box.height)}px`);
+    width = window.innerWidth; height = whole ? window.innerHeight : Math.ceil(above + box.height + 6); shift = whole ? 0 : 1;
+    ratio = Math.min(window.devicePixelRatio || 1, whole && phone ? 1 : sharp);
+    canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
+    canvas.style.position = whole ? "" : "absolute"; canvas.style.height = whole ? "" : `${height}px`;
     centerX = box.left + box.width / 2; centerY = above + box.height / 2; top = wide ? 72 : 60;
     size = Math.max(1, Math.min(box.width / 2.35, box.height / (wide ? 1.95 : 1.76)));
     fade = wide ? [1, width * .55, width * .66, .1] : [0, above + box.height * .94, above + box.height + 4, 0];
@@ -126,23 +145,27 @@ export function createThreads({ canvas, art, photo, dark, moving, onLost }: Opti
   function weigh(gap: number) {
     if (gap > 250) return;
     sample++; slow += gap;
-    if (sample < 45) return;
+    if (sample < 24) return;
     const average = slow / sample; sample = 0; slow = 0;
-    if (average < 30 || now.zoom > 0) return;
-    if (sharp > 1 || count > 150) { sharp = 1; count = 150; measure(); } else if (average > 45) { frozen = true; now.l = now.L; now.k = now.K; now.born = 1; }
+    if (average < 26 || now.zoom > 0) return;
+    if (level < 1) { level = 1; lighten(); knownWidth = 0; measure(); onWeight(1); } else if (average > 40) { level = 2; frozen = true; now.l = now.L; now.k = now.K; now.born = 1; onWeight(2); }
   }
+  let seen = performance.now();
+  const wake = () => { busyUntil = performance.now() + 1600; };
   const loop = (time: number) => {
     if (gone) return;
-    weigh(time - last); draw(time);
+    weigh(time - seen); seen = time;
+    // Sem ninguém mexendo, 30 quadros por segundo bastam e poupam bateria.
+    if (!phone || now.zoom > 0 || time < busyUntil || time - drawn > 30) { drawn = time; draw(time); }
     frame = frozen && now.zoom === 0 ? 0 : requestAnimationFrame(loop);
   };
   function refresh() {
     if (gone) return;
     cancelAnimationFrame(frame); frame = 0;
-    if (!document.hidden && moving() && !frozen) { last = performance.now(); frame = requestAnimationFrame(loop); }
+    if (!document.hidden && moving() && !frozen) { last = seen = performance.now(); frame = requestAnimationFrame(loop); }
     else { if (frozen) { now.l = now.L; now.k = now.K; } draw(performance.now()); }
   }
-  const move = (event: PointerEvent) => { if (!moving()) return; pointer.x = event.clientX; pointer.y = event.clientY; if (now.x < -999) { now.x = pointer.x; now.y = pointer.y; } };
+  const move = (event: PointerEvent) => { if (!moving()) return; wake(); pointer.x = event.clientX; pointer.y = event.clientY + shift * window.scrollY; if (now.x < -999) { now.x = pointer.x; now.y = pointer.y; } };
   const leave = () => { pointer.x = pointer.y = -9999; }, lift = (event: PointerEvent) => { if (event.pointerType !== "mouse") leave(); };
   const lost = (event: Event) => { event.preventDefault(); destroy(); onLost(); };
   const watcher = new ResizeObserver(measure);
@@ -156,15 +179,16 @@ export function createThreads({ canvas, art, photo, dark, moving, onLost }: Opti
   }
   measure(); refresh();
   return {
-    set: (left, right) => { now.L = clamp(left); now.K = clamp(right); if (!frame) refresh(); },
-    flow: (speed) => { now.flow = speed; },
-    shake: () => { now.shake = 1; },
+    set: (left, right) => { wake(); now.L = clamp(left); now.K = clamp(right); if (!frame) refresh(); },
+    flow: (speed) => { wake(); now.flow = speed; },
+    shake: () => { wake(); now.shake = 1; },
     // O tempo limite garante a entrada mesmo se a tela parar de desenhar no meio.
     door: (ms, onPart) => new Promise((resolve) => {
       const start = performance.now(); let ended = false;
       const end = () => { if (ended) return; ended = true; window.clearTimeout(limit); now.zoom = 1; draw(performance.now()); onPart(1); resolve(); };
       const limit = window.setTimeout(end, ms + 500);
       now.L = now.K = 1;
+      if (!whole) { whole = true; measure(); }
       const go = (time: number) => {
         if (ended || gone) return end();
         const part = clamp((time - start) / ms);
@@ -174,7 +198,8 @@ export function createThreads({ canvas, art, photo, dark, moving, onLost }: Opti
       requestAnimationFrame(go);
     }),
     refresh,
-    reset: () => { now.zoom = 0; now.flow = 1; refresh(); },
+    reset: () => { now.zoom = 0; now.flow = 1; if (phone) { whole = false; knownWidth = 0; measure(); } refresh(); },
+    slow: () => level > 0,
     destroy,
   };
 }
