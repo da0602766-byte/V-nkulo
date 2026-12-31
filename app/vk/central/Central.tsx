@@ -15,6 +15,7 @@ import { k } from "../k";
 import { useParam, visit } from "../nav";
 import { closeSheets } from "../Sheet";
 import { moment } from "../time";
+import Live from "../Live";
 import Trip, { answer, type Respond, type TripSchedule } from "../Trip";
 import { Block, Btn, Chips, Empty, Ic, Note, Tabs, Wait } from "../ui";
 import { Art, communityColors, ministryLook } from "./art";
@@ -138,6 +139,7 @@ export default function Central({ communityId, communityName, communitySlug, per
     : <p className={k("mute")} style={{ padding: "6px 0 10px" }}>Nenhum evento marcado por enquanto.</p>;
 
   return <>
+    {tab === "mural" && <Live now={now} />}
     {tab === "mural" && !readOnly && has("fio") && <Peek canRegister={can("fio.register")} canAttend={can("requests.manage")} requestsEnabled={has("solicitacoes")} />}
     <div className={k("cover")}>{theme.bannerUrl ? <SafeImage className={k("cimg")} src={theme.bannerUrl} alt="" fetchPriority="high" /> : <Art c={colors} k={theme.cover} />}</div>
     <div className={k("prof")}>

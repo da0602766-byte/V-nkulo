@@ -1,12 +1,14 @@
 "use client";
 import { useEffect, useRef, useState, type ImgHTMLAttributes } from "react";
 import { imagePlaceholder, reportMediaFailure } from "../lib/media-feedback";
+import { localPhoto } from "../lib/google-photo";
 import { readLocalMedia } from "../lib/local-media";
 
 type Props = ImgHTMLAttributes<HTMLImageElement> & { fallbackName?: string; fallbackKind?: "avatar" | "image" };
 
 /** Keeps existing image geometry and retries automatically when the source changes. */
-export default function SafeImage(props: Props) {
+export default function SafeImage({ src, ...rest }: Props) {
+  const props: Props = { ...rest, src: typeof src === "string" ? localPhoto(src) : src };
   if (typeof props.src === "string" && props.src.startsWith("/local-media/")) return <LocalImage key={props.src} {...props} />;
   return <ImageWithFallback key={`${props.src}:${props.srcSet}`} {...props} />;
 }

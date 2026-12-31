@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { getD1 } from "../../db";
 import { getRuntimeEnv } from "../../db/runtime-env";
+import { isEmailConfigured } from "./email";
+import { CONFIRM_PREFIX } from "./email-confirmation-key";
 import type { AppUser } from "./access";
 
 const SESSION_COOKIE = "__Host-adote_session";
@@ -83,6 +85,8 @@ export async function createSession(userId: number, scope: 'member' | 'owner' = 
     .bind(userId)
     .first<{ senha_hash: string | null; email: string; criado_em: string; ativo: number }>();
   if (!password?.ativo || (scope === 'owner' && !isSystemOwnerAccount(password))) throw new Error('Sessão não autorizada.');
+  // Última barreira: conta nova só entra depois de confirmar o e-mail.
+  if (isEmailConfigured() && await db.prepare("SELECT 1 FROM configuracoes WHERE chave=?").bind(CONFIRM_PREFIX + userId).first()) throw new Error("Confirme seu e-mail para entrar.");
   if (!password?.senha_hash)
     throw new Error(
       "Não foi possível criar uma sessão segura para este cadastro.",

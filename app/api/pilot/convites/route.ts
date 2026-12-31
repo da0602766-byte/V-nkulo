@@ -1,5 +1,6 @@
 import { getD1 } from "../../../../db";
 import { canInviteAtLevel, INVITE_LEVEL_PREFIX, readInviteLevel } from "../../../lib/invite-level";
+import { emailProblem } from "../../../lib/email-check";
 import { normalizeEmail, sha256 } from "../../../lib/local-auth";
 import { requireTenantPermission } from "../../../lib/tenant";
 
@@ -47,6 +48,8 @@ export async function POST(request: Request) {
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return Response.json({ error: "Informe um e-mail válido." }, { status: 400 });
   }
+  const problem = await emailProblem(email);
+  if (problem) return Response.json({ error: problem }, { status: 400 });
   if (!['MEMBRO','LIDER','ADMIN_COMUNIDADE'].includes(papel) || (papel !== 'MEMBRO' && !access.context.isCommunityOwner && !access.context.isOwner)) {
     return Response.json(
       {

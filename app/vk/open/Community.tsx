@@ -13,6 +13,8 @@ import Page from "../page";
 import { say } from "../say";
 import Sheet from "../Sheet";
 import { Block, Btn, Ic, Icn, Item, Note, Slide, Tag } from "../ui";
+import { whenLabel } from "../../lib/live-services";
+import { LiveCard } from "../Live";
 import { PlaceLogo } from "./Directory";
 import { dayOf, fullDay, hourOf, monthOf, weekdayOf } from "./when";
 
@@ -28,7 +30,8 @@ export default function Community({ data, out, head, foot, back, canChat = false
   enter?: (path: string) => void | Promise<void>;
 }) {
   const { comunidade: place, historia: story, eventos, celulas, estado, pessoa } = data, colors = communityColors(place.paletteId), address = `/comunidades/${place.slug}`;
-  const [request, setRequest] = useState(estado.pedido), [going, setGoing] = useState(estado.inscrito), [open, setOpen] = useState<Open>(null);
+  const [request, setRequest] = useState(estado.pedido), [going, setGoing] = useState(estado.inscrito), [open, setOpen] = useState<Open>(null), [now, setNow] = useState(0);
+  useEffect(() => { const first = window.setTimeout(() => setNow(Date.now()), 0), timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => { window.clearTimeout(first); window.clearInterval(timer); }; }, []);
   useEffect(() => {
     // O link de um evento compartilhado abre direto no evento.
     const id = Number(/^#evento-(\d+)$/.exec(window.location.hash)?.[1] || 0);
@@ -54,6 +57,7 @@ export default function Community({ data, out, head, foot, back, canChat = false
   const paragraphs = story?.body.split(/\n\s*\n/).map((line) => line.trim()).filter(Boolean) || [], long = paragraphs.length > 1 || (paragraphs[0]?.length || 0) > 220 || Boolean(story?.mission);
   const event = open?.t === "evento" ? eventos.find((item) => item.id === open.id) : undefined;
   return <Page title={place.nome} back={back} action={cta()}>{head}<div className={k("pgc")}>
+    <LiveCard items={data.cultos || []} now={now} />
     <div className={k("cover")} style={{ background: colors[0] }}>{place.bannerUrl ? <SafeImage src={place.bannerUrl} alt="" /> : <Art c={colors} k={place.cover} />}</div>
     <div className={k("prof")}><div className={k("row between")} style={{ alignItems: "flex-end" }}><div className={k("logo")}><div style={{ background: colors[0] }}>{place.logoUrl ? <SafeImage src={place.logoUrl} alt="" /> : ini(place.nome)}</div></div>
       <span className={k("row")} style={{ gap: 8 }}><Btn c="s sml" i="share" onClick={() => setOpen({ t: "compartilhar" })}>Compartilhar</Btn><span className={k("deskact")}>{cta("sml")}</span></span></div>
@@ -62,6 +66,8 @@ export default function Community({ data, out, head, foot, back, canChat = false
       <p style={{ marginTop: 12, maxWidth: "56ch", fontSize: 16.5, lineHeight: 1.5, overflowWrap: "anywhere" } as CSSProperties}>{place.descricao || "Esta comunidade ainda está escrevendo a apresentação dela."}{paragraphs[0] && ` ${paragraphs[0].length > 220 ? `${paragraphs[0].slice(0, 200).trimEnd()}…` : paragraphs[0]}`}</p>
       {(story?.foundedYear || long) && <p className={k("mute sm row")} style={{ marginTop: 8, gap: 12 }}>{story?.foundedYear && <span>Desde {story.foundedYear}</span>}{long && <button type="button" className={k("link")} onClick={() => setOpen({ t: "historia" })}>Ler a nossa história</button>}</p>}</div>
     <div className={k("cols")}><div>
+      {data.cultos?.length > 0 && <Block t="Cultos ao vivo"><div className={k("list")}>{data.cultos.map((item) => <Item key={item.id} i="play" t={item.titulo} s={whenLabel(item)} href={item.link} />)}</div></Block>}
+      {data.pedir && <Block t="Precisa de cuidado?"><div className={k("two askc")}><a className={k("ct")} href={`${data.pedir}?tipo=oracao`}><Ic n="hands" s={30} /><span><b>Pedir oração</b><small>Não precisa de conta</small></span></a><a className={k("ct alt")} href={`${data.pedir}?tipo=visita`}><Ic n="walk" s={30} /><span><b>Pedir visita</b><small>Receba alguém em casa</small></span></a></div></Block>}
       <Block t="Próximos eventos">{eventos.length ? <div className={k("list")}>{eventos.map((item) => <button key={item.id} id={`evento-${item.id}`} type="button" className={k("item")} onClick={() => setOpen({ t: "evento", id: item.id })}><span className={k("date")}><span>{monthOf(item.iniciaEm)}</span><b>{dayOf(item.iniciaEm)}</b></span><span className={k("g")}><b className={k("b")}>{item.titulo}</b><span className={k("mute sm")}>{weekdayOf(item.iniciaEm)}, {hourOf(item.iniciaEm)}</span></span>{going.includes(item.id) ? <Tag c="ok">Você vai</Tag> : <Tag>Aberto</Tag>}</button>)}</div>
         : <p className={k("mute")}>Novos encontros em breve. Volte para acompanhar a programação.</p>}</Block>
       {celulas.length > 0 && <Block t="Células abertas"><button type="button" className={k("row card")} style={{ width: "100%", textAlign: "left" }} onClick={() => setOpen({ t: "celulas" })}><Ic n="circle3" s={24} /><span className={k("g")}><b className={k("b")}>{celulas.length === 1 ? "Uma célula recebe visitantes" : `${celulas.length} células recebem visitantes`}</b><span className={k("mute sm")} style={{ display: "block" }}>Veja o que a liderança liberou e peça para participar</span></span><Ic n="next" s={16} c="mute" /></button></Block>}

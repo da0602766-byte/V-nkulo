@@ -1,5 +1,6 @@
 import { releaseScheduledMinistries } from "../app/lib/ministry-release";
 import { runCalendarClock } from "../app/lib/calendar-reminders";
+import { deliverLiveNotices } from "../app/lib/live-clock";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
@@ -43,6 +44,7 @@ interface ExecutionContext {
 
 const MAX_API_BODY_BYTES = 1024 * 1024;
 const MAX_UPLOAD_BODY_BYTES = 7 * 1024 * 1024;
+const MAX_FEEDBACK_BODY_BYTES = 2 * 1024 * 1024;
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const OPTIMIZER_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 let nextOptimizerCheckAt = 0;
@@ -75,6 +77,7 @@ const worker = {
   scheduled(_controller: unknown, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runWithRuntimeEnv({ ...env, executionContext:ctx },()=>releaseScheduledMinistries(env.DB)));
     ctx.waitUntil(runWithRuntimeEnv({ ...env, executionContext:ctx },()=>runCalendarClock(env.DB)).catch(() => console.error("Lembretes do calendário não puderam ser entregues nesta volta.")));
+    ctx.waitUntil(runWithRuntimeEnv({ ...env, executionContext:ctx },()=>deliverLiveNotices(env.DB)).catch(() => console.error("Avisos de culto ao vivo não puderam ser entregues nesta volta.")));
     ctx.waitUntil(closeParkingReports(env.DB).then(() => deliverScheduledReports(env.DB)));
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -209,14 +212,14 @@ function withSecurityHeaders(response: Response, pathname: string) {
     pathname.startsWith("/api/auth/google/") || pathname.startsWith("/api/storage/") ||
     pathname.startsWith("/convite/") ||
     pathname.startsWith("/escala/") ||
-    pathname.startsWith("/redefinir-senha") || pathname.startsWith("/contratacao/") || pathname.startsWith("/cadastro-membro/")
+    pathname.startsWith("/redefinir-senha") || pathname.startsWith("/confirmar-email") || pathname.startsWith("/pedir/") || pathname.startsWith("/contratacao/") || pathname.startsWith("/cadastro-membro/")
   ) {
     headers.set("Referrer-Policy", "no-referrer");
   }
   if (
     pathname.startsWith("/api/") ||
     pathname === "/painel" ||
-    pathname === "/login" || pathname === "/log1" || pathname === "/vincular-cpf" || pathname.startsWith("/redefinir-senha") || pathname.startsWith("/proprietario") || pathname.startsWith("/contratacao/") || pathname.startsWith("/cadastro-membro/") ||
+    pathname === "/login" || pathname === "/log1" || pathname === "/vincular-cpf" || pathname.startsWith("/pedir/") || pathname.startsWith("/confirmar-email") || pathname.startsWith("/redefinir-senha") || pathname.startsWith("/proprietario") || pathname.startsWith("/contratacao/") || pathname.startsWith("/cadastro-membro/") ||
     pathname.startsWith("/convite/") ||
     pathname.startsWith("/escala/")
   ) {
@@ -255,6 +258,8 @@ function validateApiRequest(request: Request, url: URL) {
       ? 8 * 1024 * 1024
       : url.pathname === "/api/pilot/uploads"
       ? MAX_UPLOAD_BODY_BYTES
+      : url.pathname === "/api/feedback"
+      ? MAX_FEEDBACK_BODY_BYTES
       : MAX_API_BODY_BYTES;
   if (
     Number.isFinite(contentLength) &&

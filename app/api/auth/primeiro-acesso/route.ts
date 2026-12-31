@@ -5,6 +5,8 @@ import {
   normalizeEmail,
   validatePassword,
 } from "../../../lib/local-auth";
+import { getD1 } from "../../../../db";
+import { pendingConfirmation, sendConfirmation } from "../../../lib/email-confirmation";
 import { rateLimit } from "../../../lib/access-security";
 import { syncAuthAfterPasswordChange } from "../../../lib/supabase-auth-link";
 
@@ -55,6 +57,10 @@ export async function POST(request: Request) {
   }
 
   await syncAuthAfterPasswordChange(result.userId, password, "FIRST_ACCESS").catch(() => {});
+  if (await pendingConfirmation(getD1(), result.userId)) {
+    await sendConfirmation(result.userId);
+    return Response.json({ ok: true, redirect: "/login?motivo=confirmar_email" }, { headers: { "Cache-Control": "no-store" } });
+  }
   const session = await createSession(result.userId);
   return attachSessionCookie(
     Response.json(

@@ -11,7 +11,7 @@ import { sheetsOpen } from "./Sheet";
 export type Area = { id: string; t: string; i: AppIconName; g: string; n?: number; sig?: boolean; href?: string };
 
 /** Menu lateral do computador: as mesmas áreas, agrupadas como na prévia. */
-export function Rail({ areas, at, go, warm, children }: { areas: Area[]; at: string; go: (id: string) => void; warm?: (id: string) => void; children?: ReactNode }) {
+export function Rail({ areas, at, go, warm, foot, children }: { areas: Area[]; at: string; go: (id: string) => void; warm?: (id: string) => void; /** Conta e saída, sempre à vista no pé do menu. */ foot?: ReactNode; children?: ReactNode }) {
   const groups = [...new Set(areas.map((area) => area.g))];
   return <nav className={k("rail")} aria-label="Áreas" data-editor-key="menu-lateral">
     <div className={k("br")}><VinkuloMark size={30} />Vínkulo</div>
@@ -26,6 +26,7 @@ export function Rail({ areas, at, go, warm, children }: { areas: Area[]; at: str
       })}
     </section>)}
     {children}
+    {foot && <div className={k("railf")}>{foot}</div>}
   </nav>;
 }
 
@@ -79,12 +80,13 @@ export function Dock({ shortcuts, at, go, onCreate, onMenu, onHold, menuSignal, 
     <span className={k("slot")} ref={setDockSlot} />
     {!page.action && <button type="button" className={k("btn s")} onClick={onMenu}><span className={k("lbl")}><AppIcon name="grid" size={20} />Menu</span></button>}
   </nav>;
-  return <nav className={k("dock")} hidden={page.nodock} aria-label="Navegação principal" data-editor-key="barra-movel">
+  // Na raiz da área a barra mostra os atalhos: a ação da tela flutua logo acima dela.
+  return <>{page.action && !page.nodock && <div className={k("fab")} ref={setDockSlot} />}<nav className={k("dock")} hidden={page.nodock} aria-label="Navegação principal" data-editor-key="barra-movel">
     {shortcuts.slice(0, 2).map((area, slot) => shortcut(area, slot))}
     <button type="button" className={k("plus")} onClick={onCreate || onMenu} aria-label="Criar"><AppIcon name="plus" size={26} /></button>
     {shortcuts.slice(2, 3).map((area) => shortcut(area, 2))}
     <button type="button" className={k("t")} onClick={onMenu} aria-label={menuCount ? `Menu, ${menuCount} avisos` : "Menu"}><AppIcon name="grid" size={24} />{menuSignal && <i className={k("sig")} />}Menu</button>
-  </nav>;
+  </nav></>;
 }
 
 /** Miolo da página: recebe a transição entre telas. */

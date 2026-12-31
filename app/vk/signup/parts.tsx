@@ -6,6 +6,7 @@ import type { AppIconName } from "../../components/AppIcon";
 import type { CommunityModuleKey } from "../../lib/community-modules";
 import type { CommunityPaletteId } from "../../lib/community-theme";
 import { normalizeCpf, validBirthDate } from "../../lib/cpf";
+import { emailFormatProblem, emailSuggestion } from "../../lib/email-check";
 import { motionAllowed } from "../../lib/internal-motion";
 import { Art, communityColors } from "../central/art";
 import { HqT, ini } from "../face";
@@ -28,14 +29,13 @@ export const maskPhone = (value: string) => {
   const n = value.replace(/\D/g, "").slice(0, 11), cut = n.length > 10 ? 7 : 6;
   return n.length < 3 ? n : n.length < 8 ? `(${n.slice(0, 2)}) ${n.slice(2)}` : `(${n.slice(0, 2)}) ${n.slice(2, cut)}-${n.slice(cut)}`;
 };
-const mail = /^\S+@\S+\.\S+$/;
 /** Cada regra devolve o aviso, ou nada quando o campo está certo. O servidor confere tudo de novo. */
 export const RULES = {
   nome: (value: string) => value.trim().split(/\s+/).length > 1 && value.trim().length > 4 ? "" : "Escreva nome e sobrenome.",
   tel: (value: string) => /^[1-9]{2}\d{8,9}$/.test(value.replace(/\D/g, "")) ? "" : "Informe o celular com DDD.",
   nas: (value: string) => validBirthDate(value) ? "" : "Informe sua data de nascimento.",
   cpf: (value: string) => normalizeCpf(value) ? "" : "Confira os números do CPF.",
-  email: (value: string) => mail.test(value.trim()) ? "" : "Digite um e-mail válido.",
+  email: (value: string) => emailFormatProblem(value),
   senha: (value: string) => passwordRules(value).every(([, ok]) => ok) ? "" : "A senha ainda não cumpre as regras.",
   com: (value: string) => value.trim().length > 2 ? "" : "Escreva o nome da comunidade.",
   cid: (value: string) => value.trim().length > 1 ? "" : "Informe a cidade.",
@@ -46,6 +46,24 @@ export function Field({ id, label, error = "", ok = false, hint, side, ...input 
   return <label className={k("field")}><span>{label}</span><span className={k("fi", error && "ruim")}><input id={`c-${id}`} aria-invalid={Boolean(error) || undefined} aria-describedby={`er-${id}`} {...input} />{side || <i className={k("okk", ok && "sim")}><Ic n="check" s={15} /></i>}</span>
     <span className={k("er")} id={`er-${id}`} role="alert">{error}</span>{hint && <span className={k("mute sm")}>{hint}</span>}</label>;
 }
+/** E-mail com sugestão quando parece erro de digitação ("gmial.com"). */
+export function EmailField({ put, hint, ...props }: { put: (value: string) => void; value: string } & Omit<Parameters<typeof Field>[0], "side" | "value">) {
+  const better = emailSuggestion(props.value);
+  return <div><Field type="email" inputMode="email" autoComplete="email" maxLength={180} placeholder="voce@exemplo.com" hint={better ? undefined : hint} {...props} />{better && <button type="button" className={k("link")} onClick={() => { put(better); snd("toque"); }}>Você quis dizer {better}?</button>}</div>;
+}
+export type Place = { cidade: string; bairro: string; estado: string; logradouro: string };
+/** Busca o endereço quando o CEP fica completo. Sem resposta do serviço, a pessoa segue. */
+export function useCep(value: string) {
+  const digits = value.replace(/\D/g, ""), [found, setFound] = useState<{ cep: string; place?: Place; missing?: boolean }>({ cep: "" });
+  useEffect(() => {
+    if (digits.length !== 8) return;
+    const stop = new AbortController();
+    void fetch(`/api/public/cep/${digits}`, { signal: stop.signal }).then(async (response) => setFound(response.ok ? { cep: digits, place: await response.json() as Place } : { cep: digits, missing: response.status === 404 || response.status === 400 })).catch(() => undefined);
+    return () => stop.abort();
+  }, [digits]);
+  return found.cep === digits ? found : { cep: digits };
+}
+export const placeName = (place: Place) => [place.bairro, `${place.cidade}${place.estado ? ` - ${place.estado}` : ""}`].filter(Boolean).join(", ");
 export function PasswordField({ rules = true, ...props }: { rules?: boolean; value: string } & Omit<Parameters<typeof Field>[0], "side" | "ok">) {
   const [visible, setVisible] = useState(false);
   return <div><Field autoComplete="new-password" maxLength={256} {...props} type={visible ? "text" : "password"} side={<button type="button" className={k("ib")} aria-label={`${visible ? "Ocultar" : "Mostrar"} senha`} aria-pressed={visible} onClick={() => setVisible(!visible)}><Ic n={visible ? "olho" : "eye"} s={20} /></button>} />

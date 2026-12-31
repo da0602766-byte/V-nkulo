@@ -32,24 +32,24 @@ const COMPACT_ASSETS = new Set<ImagePurpose>([
 export async function prepareImageForUpload(file: File, purpose: ImagePurpose) {
   validateSourceImage(file);
   // Fotos frequentes precisam caber no feed e no avatar sem carregar megapixels
-  // desnecessários. Papéis de parede, logos e evidências mantêm seu perfil.
+  // desnecessários. Todo alvo fica abaixo do teto da rota em worker/index.ts. Papéis de parede, logos e evidências mantêm seu perfil.
   const profile = purpose === "profile-photo"
     ? { maximum: 512, targetBytes: 160 * 1024 }
     : purpose === "post-image"
       ? { maximum: 1920, targetBytes: 600 * 1024 }
       : LARGE_BACKGROUNDS.has(purpose)
-    ? { maximum: 4096, targetBytes: 7.8 * 1024 * 1024 }
+    ? { maximum: 4096, targetBytes: 4 * 1024 * 1024 }
     : COMPACT_ASSETS.has(purpose)
-      ? { maximum: 2048, targetBytes: 3 * 1024 * 1024 }
-      : { maximum: 3200, targetBytes: 6.4 * 1024 * 1024 };
+      ? { maximum: 2048, targetBytes: 2 * 1024 * 1024 }
+      : { maximum: 3200, targetBytes: (purpose === "feedback-evidence" ? 1.8 : 4) * 1024 * 1024 };
   const qualities = purpose === "profile-photo" || purpose === "post-image"
     ? [0.86, 0.8, 0.74, 0.68]
     : [0.96, 0.9, 0.84, 0.76, 0.68];
   const blob = await convertToWebp(file, profile.maximum, profile.targetBytes, qualities);
   return new File(
     [blob],
-    `${file.name.replace(/\.[^.]+$/, "") || "imagem"}.webp`,
-    { type: "image/webp", lastModified: Date.now() },
+    `${file.name.replace(/\.[^.]+$/, "") || "imagem"}.${blob.type === "image/jpeg" ? "jpg" : blob.type === "image/png" ? "png" : "webp"}`,
+    { type: blob.type, lastModified: Date.now() },
   );
 }
 
@@ -86,7 +86,11 @@ async function convertToWebp(
       maximumDimension,
       Math.round(maximumDimension * 0.82),
       Math.round(maximumDimension * 0.68),
+      Math.round(maximumDimension * 0.5),
+      Math.round(maximumDimension * 0.35),
     ];
+    // Navegador que não grava WebP devolve PNG: serve se couber; senão, JPEG sobre branco.
+    let format: "image/webp" | "image/jpeg" = "image/webp";
     for (const maximum of dimensions) {
       const scale = Math.min(1, maximum / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement("canvas");
@@ -98,7 +102,16 @@ async function convertToWebp(
       context.imageSmoothingQuality = "high";
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       for (const quality of qualities) {
-        const candidate = await canvasToBlob(canvas, quality);
+        let candidate = await canvasToBlob(canvas, quality, format);
+        if (candidate && format === "image/webp" && candidate.type !== "image/webp" && candidate.size > targetBytes) {
+          format = "image/jpeg";
+        }
+        if (format === "image/jpeg") {
+          context.globalCompositeOperation = "destination-over";
+          context.fillStyle = "#ffffff";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          candidate = await canvasToBlob(canvas, quality, format);
+        }
         if (!candidate) continue;
         if (!smallest || candidate.size < smallest.size) smallest = candidate;
         if (candidate.size <= targetBytes) return candidate;
@@ -113,8 +126,8 @@ async function convertToWebp(
   }
 }
 
-function canvasToBlob(canvas: HTMLCanvasElement, quality: number) {
+function canvasToBlob(canvas: HTMLCanvasElement, quality: number, format: string) {
   return new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/webp", quality),
+    canvas.toBlob(resolve, format, quality),
   );
 }

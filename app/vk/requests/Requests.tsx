@@ -12,12 +12,13 @@ import { Block, Btn, Chips, Empty, Ic, Icn, Item, Note, Seg, Swipe, Tag, Tog, Wa
 import CareSheet, { take } from "./Care";
 import Compose, { newDraft, started, type Draft } from "./Compose";
 import { ALL_STATUSES, statusName, type Pastor, type Row } from "./model";
+import OutsideSheet from "./Outside";
 import WhoSees from "./Readers";
 import { QUEUE_ALL, useRequests, type RequestStore } from "./store";
 import TrackSheet, { TrackCard } from "./Track";
 
 /** Pedidos: um lugar para pedir cuidado e, para quem atende, a fila de quem espera. */
-export default function Requests({ communityId }: { communityId: number }) {
+export default function Requests({ communityId, communityName }: { communityId: number; communityName: string }) {
   const store = useRequests();
   const { central, counts, mode, setMode } = store;
   const [draft, setDraft] = useState<Draft>(newDraft);
@@ -49,7 +50,7 @@ export default function Requests({ communityId }: { communityId: number }) {
 
   return <Page title="Pedidos">
     {central.canOperate ? <div style={{ maxWidth: 420, margin: "8px 0 16px" }}><Seg label="Escolher visão" items={["Meu espaço", "Atendimento"]} at={queue ? 1 : 0} go={(index) => setMode(index ? "queue" : "mine")} /></div> : <div style={{ height: 8 }} />}
-    {queue ? <Queue store={store} /> : <div className={k("cols")}><div>
+    {queue ? <Queue store={store} communityName={communityName} /> : <div className={k("cols")}><div>
       <div className={k("care", art && "foto")}>{art && <SafeImage src={art.url} alt={art.alt} />}<h1>Como podemos cuidar de você hoje?</h1><p>Você escolhe o que contar e sempre sabe quem vai ler.</p>
         <div className={k("two")}><button type="button" className={k("ct")} onClick={() => start("ORACAO")}><Ic n="hands" s={30} /><span><b>Oração</b><small>Vamos orar com você</small></span></button>
           <button type="button" className={k("ct alt")} onClick={() => start("VISITA")}><Ic n="walk" s={30} /><span><b>Visita</b><small>Receba alguém</small></span></button></div>
@@ -83,13 +84,13 @@ function PastorSheet({ pastor, onChat, onClose }: { pastor: Pastor; onChat: () =
 }
 
 const CHIP: Record<string, string> = { ORACAO: "oracao", VISITA: "visita", CONCLUIDOS: "ok" };
-function Queue({ store }: { store: RequestStore }) {
+function Queue({ store, communityName }: { store: RequestStore; communityName: string }) {
   const { counts, filters, setFilters, rows, fresh, queueError, search, setSearch, central } = store;
   const [openKey, setOpenKey] = useState("");
   const [kept, setKept] = useState<Row | null>(null);
   const [finding, setFinding] = useState(false);
   const [options, setOptions] = useState(false);
-  const [setup, setSetup] = useState(false);
+  const [setup, setSetup] = useState(false), [outside, setOutside] = useState(false);
   const pick = (category: string, unassigned = false) => setFilters({ ...filters, category, unassigned });
   const metrics: [string, number, boolean, () => void][] = [
     ["Urgente", counts.urgent, filters.category === "URGENTES", () => pick("URGENTES")],
@@ -107,13 +108,14 @@ function Queue({ store }: { store: RequestStore }) {
     <div className={k("pagehead")} style={{ paddingTop: 0, position: "relative" }}><h1>Atendimento</h1><p>Quem está esperando por cuidado agora.</p>
       <span className={k("row")} style={{ gap: 0, position: "absolute", right: -10, top: -5 }}><button type="button" className={k("ib")} aria-label="Buscar pedidos" aria-expanded={finding || Boolean(search)} onClick={() => { if (finding) setSearch(""); setFinding(!finding); }}><Ic n={finding ? "x" : "search"} /></button>
         <button type="button" className={k("ib")} aria-haspopup="dialog" aria-label={extra ? `Filtros, ${extra} em uso` : "Filtros"} onClick={() => setOptions(true)}><Ic n="filter" />{extra > 0 && <i className={k("badge")}>{extra}</i>}</button></span></div>
+    <button type="button" className={k("opt")} style={{ margin: "0 0 14px", maxWidth: 620 }} aria-haspopup="dialog" onClick={() => setOutside(true)}><Icn n="qr" c="v" /><span className={k("g")}><b className={k("b")}>Receber pedidos de fora</b><span className={k("mute sm")} style={{ display: "block" }}>Link e QR Code para quem não participa</span></span><Ic n="next" s={18} /></button>
     {finding && <label className={k("search narrow")} style={{ marginBottom: 14 }}><Ic n="search" /><input type="search" autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nome, pedido ou observação" aria-label="Buscar pedidos" /></label>}
     <div className={k("met")} role="group" aria-label="Resumo do atendimento">{metrics.map(([label, count, on, choose]) => <button key={label} type="button" className={on ? k("on") : undefined} aria-pressed={on} onClick={on ? () => pick("PENDENTES") : choose}><b className={k("num")}>{count}</b><span>{label}</span></button>)}</div>
     <Chips label="Filtros rápidos" at={CHIP[filters.category] || ""} go={(id) => { const next = Object.keys(CHIP).find((item) => CHIP[item] === id)!; pick(filters.category === next ? "PENDENTES" : next); }} items={[{ id: "oracao", t: "Orações", n: counts.prayers }, { id: "visita", t: "Visitas", n: counts.visits }, { id: "ok", t: "Concluídos", n: counts.completed }]} />
     {queueError && <div style={{ marginTop: 12, maxWidth: 760 }}><Note i="alert" c="bad">{queueError}{fresh ? " Esta é a última lista que carregou." : ""} <button type="button" className={k("link")} onClick={() => void store.refresh()}>Tentar de novo</button></Note></div>}
     <div className={k("narrow list")} style={{ marginTop: 12 }}>{!fresh ? !queueError && <Wait label="Buscando pedidos" /> : rows.length ? rows.map((row) => <Swipe key={row.key} c="li"
       r={{ t: row.owner ? "Já assumido" : "Assumir", i: "hands", go: () => { if (row.owner) say({ i: "info", t: `Já está com ${firstName(row.owner.nome)}` }); else if (!row.final) take(store, row).catch(sayError); } }} l={{ t: "Abrir", i: "next", go: () => open(row) }}>
-      <button type="button" className={k("item")} style={{ padding: "14px 0" }} aria-haspopup="dialog" onClick={() => open(row)}><Av p={row.person} z={48} /><span className={k("g")}><span className={k("row")} style={{ gap: 8 }}><b className={k("b cut")}>{row.title}</b>{row.urgent && !row.final && <Tag c="bad">Urgente</Tag>}</span>
+      <button type="button" className={k("item")} style={{ padding: "14px 0" }} aria-haspopup="dialog" onClick={() => open(row)}><Av p={row.person} z={48} /><span className={k("g")}><span className={k("row")} style={{ gap: 8 }}><b className={k("b cut")}>{row.title}</b>{row.urgent && !row.final && <Tag c="bad">Urgente</Tag>}{row.outside && <Tag c="v">De fora</Tag>}</span>
         <span className={k("mute sm")}>{row.person.nome} · {REQUEST_LOOK[row.category].label} · {requestAgo(row.date)}</span>
         <span className={k("sm")} style={{ color: `var(${row.overdue ? "--bad" : row.owner || row.final ? "--ink2" : "--act-text"})`, fontWeight: 600 }}>{row.final ? statusName(row.status) : `${row.overdue ? "Retorno atrasado · " : ""}${row.owner ? `Com ${firstName(row.owner.nome)}` : "Sem responsável"}`}</span></span><Ic n="next" s={18} c="mute" /></button></Swipe>)
       : <Empty i="check" t="Nada por aqui" s={filtered ? "Nenhum pedido neste filtro." : "Ninguém esperando agora."}>{filtered && <Btn c="s" onClick={clear}>Ver toda a fila</Btn>}</Empty>}</div>
@@ -121,6 +123,7 @@ function Queue({ store }: { store: RequestStore }) {
     {central.canManageRepositories && central.repositories.length > 0 && <div className={k("narrow list")} style={{ marginTop: 14 }}><Item i="flag" t="Quem recebe orações e visitas" s={central.repositories.map((item) => item.ministerio_nome).filter(Boolean).join(" e ") || "Sem ministério definido"} onClick={() => setSetup(true)} /></div>}
 
     {current && <CareSheet key={current.key} row={current} store={store} onClose={() => setOpenKey("")} />}
+    {outside && <OutsideSheet communityName={communityName} onClose={() => setOutside(false)} />}
     {setup && <SetupSheet store={store} onClose={() => setSetup(false)} />}
     {options && <Sheet t="Filtros" onClose={() => setOptions(false)} foot={<><Btn c="s" onClick={clear}>Limpar</Btn><Btn onClick={() => setOptions(false)}>Ver pedidos</Btn></>}><div className={k("stack")}>
       <label className={k("field")}><span>Situação</span><select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value, category: event.target.value ? "TODOS" : "PENDENTES" })}><option value="">Todas</option>{ALL_STATUSES.map((status) => <option key={status} value={status}>{status === "FINALIZADO" ? "Concluído" : statusName(status)}</option>)}</select></label>

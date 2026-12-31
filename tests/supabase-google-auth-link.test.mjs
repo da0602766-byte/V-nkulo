@@ -139,6 +139,7 @@ async function callbackFixture(options = {}) {
       readGoogleNativeHandoff: async () => ({ purpose: state.purpose, expires_at: new Date(Date.now() + 60_000).toISOString(), requested_user_id: 1 }),
       failGoogleNativeHandoff: async () => order.push("failed"), finishGoogleNativeHandoff: async () => order.push("handoff"),
     },
+    "../../../../lib/email-confirmation": { confirmByGoogle: async () => {} },
     "../../../../lib/access-security": { auditAccess: async (...args) => audits.push(args) },
     "../../../../lib/supabase-auth-link": { AuthLinkError: class extends Error {},
       linkAuthAfterVerifiedGoogleLogin: async (id, value) => {

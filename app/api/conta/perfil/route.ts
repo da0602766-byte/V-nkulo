@@ -1,4 +1,5 @@
 import { getD1 } from "../../../../db";
+import { googlePhoto } from "../../../lib/google-photo";
 import { getSessionUser } from "../../../lib/local-auth";
 import { getPilotLoginConfig } from "../../../lib/pilot-login-config";
 
@@ -18,8 +19,10 @@ function clean(value: unknown, maximum = 250) {
   return String(value ?? "").trim().slice(0, maximum);
 }
 
-function profilePhoto(value: unknown) {
+function profilePhoto(value: unknown, current: string | null) {
   const candidate = clean(value, 900);
+  // A foto do Google só continua se já era a da conta: por aqui não entra outra.
+  if (candidate && candidate === current && googlePhoto(candidate)) return candidate;
   return (
     /^\/api\/pilot\/uploads\/images\/profile-photo\/user-\d+\/[0-9a-f-]+\.(jpg|png|webp)$/i.test(candidate) ||
     /^\/api\/storage\/media\/[A-Za-z0-9_.-]+$/i.test(candidate) ||
@@ -102,9 +105,9 @@ export async function PATCH(request: Request) {
       : {};
   const db = getD1();
   const current = await db
-    .prepare("SELECT cadastro_dados FROM usuarios WHERE id = ? AND ativo = 1 LIMIT 1")
+    .prepare("SELECT cadastro_dados, foto_perfil FROM usuarios WHERE id = ? AND ativo = 1 LIMIT 1")
     .bind(user.id)
-    .first<{ cadastro_dados: string }>();
+    .first<{ cadastro_dados: string; foto_perfil: string | null }>();
   if (!current) return Response.json({ error: "Conta não encontrada." }, { status: 404 });
   const stored = parseStored(current.cadastro_dados);
   const privacy: Record<string, boolean> = {};
@@ -128,7 +131,7 @@ export async function PATCH(request: Request) {
   if (!nome) return Response.json({ error: "Nome é obrigatório." }, { status: 400 });
   const telefone = clean(fieldsPayload.telefone ?? payload.telefone, 40);
   const endereco = clean(fieldsPayload.endereco ?? payload.endereco, 300);
-  const fotoPerfil = profilePhoto(payload.fotoPerfil);
+  const fotoPerfil = profilePhoto(payload.fotoPerfil, current.foto_perfil);
   await db
     .prepare(
       `UPDATE usuarios

@@ -1,5 +1,6 @@
 import { getD1 } from "../../../../../db";
 import { GENERAL_REPOSITORY, ensureGeneralRequestItem, ensureRequestRepositorySuggestions, eventsFor, loadItemEvents, normalizeWhatsappNumber } from "../../../../lib/request-repositories";
+import { EXTERNAL_JOIN, REQUESTER_NAME, REQUESTER_OUTSIDE, REQUESTER_PHONE } from "../../../../lib/external-requests";
 import { notifyUser } from "../../../../lib/pilot-notifications";
 import { recordTenantAudit } from "../../../../lib/tenant-audit";
 import { requireTenantPermission } from "../../../../lib/tenant";
@@ -112,8 +113,8 @@ async function loadRepositoryItemsPage(db: ReturnType<typeof getD1>, input: {
       s.id AS solicitacao_id, s.tipo, s.titulo, s.descricao,
       s.status AS solicitacao_status, s.criado_em, s.atualizado_em,
       s.preferencia_contato, s.disponibilidade, s.data_preferencial, s.contato_autorizado,
-      u.nome AS solicitante_nome,
-      CASE WHEN s.contato_autorizado = 1 THEN COALESCE(u.telefone, '') ELSE '' END AS solicitante_telefone,
+      ${REQUESTER_NAME} AS solicitante_nome, ${REQUESTER_OUTSIDE},
+      CASE WHEN s.contato_autorizado = 1 THEN ${REQUESTER_PHONE} ELSE '' END AS solicitante_telefone,
       COALESCE(u.foto_perfil, '') AS solicitante_foto, COALESCE(uc.papel, 'MEMBRO') AS solicitante_papel,
       s.solicitante_id, COALESCE((SELECT sol.titulo FROM oficiais_comunidade sol WHERE sol.usuario_comunidade_id = uc.id), '') AS solicitante_titulo,
       ri.responsavel_usuario_id, COALESCE(responsavel.nome, '') AS responsavel_nome,
@@ -130,6 +131,7 @@ async function loadRepositoryItemsPage(db: ReturnType<typeof getD1>, input: {
      JOIN solicitacao_repositorios r ON r.id = ri.repositorio_id AND r.comunidade_id = ri.comunidade_id
      JOIN solicitacoes_comunidade s ON s.id = ri.solicitacao_id AND s.comunidade_id = ri.comunidade_id
      JOIN usuarios u ON u.id = s.solicitante_id
+     ${EXTERNAL_JOIN}
      LEFT JOIN usuario_comunidades uc ON uc.usuario_id = s.solicitante_id AND uc.comunidade_id = s.comunidade_id AND uc.status = 'ATIVO'
      LEFT JOIN usuarios responsavel ON responsavel.id = ri.responsavel_usuario_id
      LEFT JOIN usuario_comunidades ucResponsavel ON ucResponsavel.usuario_id = ri.responsavel_usuario_id
@@ -139,7 +141,7 @@ async function loadRepositoryItemsPage(db: ReturnType<typeof getD1>, input: {
      WHERE ri.comunidade_id = ? AND r.status = 'ATIVO' AND r.tipo IN ('ORACAO', 'VISITA') AND (? = 1 OR m.responsavel_usuario_id = ?)
        ${pastoralGuard(readPastoral)}
        AND (${REPO_CATEGORY_SQL[filters.category]})
-       AND (? = '' OR u.nome LIKE ? OR s.titulo LIKE ? OR s.descricao LIKE ?
+       AND (? = '' OR ${REQUESTER_NAME} LIKE ? OR s.titulo LIKE ? OR s.descricao LIKE ?
          OR COALESCE(responsavel.nome, '') LIKE ? OR COALESCE(ri.mensagem_atendimento, '') LIKE ?
          OR COALESCE(ri.resultado, '') LIKE ?)
        AND (? = '' OR ri.status = ?)

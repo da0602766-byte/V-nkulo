@@ -1,4 +1,5 @@
 import { createSystemNotification } from "./system-notifications";
+import { EXTERNAL_EMAIL } from "./external-account";
 import { accessHolderSql } from "./community-hierarchy.mjs";
 import { getCommunityHierarchy } from "./community-hierarchy-storage";
 
@@ -16,6 +17,8 @@ export async function notifyUser(
     createdBy: string;
   },
 ) {
+  // Quem pediu de fora não tem onde ler avisos: a resposta vai pelo telefone.
+  if (await db.prepare("SELECT 1 FROM usuarios WHERE id = ? AND email = ?").bind(input.userId, EXTERNAL_EMAIL).first()) return;
   await createSystemNotification(db, {
     tipo: "IMPORTANTE",
     titulo: input.title,

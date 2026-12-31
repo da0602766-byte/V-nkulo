@@ -48,7 +48,7 @@ test("papel de parede usa alta resolução e perde intensidade de cima para baix
     source("app/globals.css"),
   ]);
   assert.match(images, /maximum: 4096/);
-  assert.match(images, /targetBytes: 7\.8 \* 1024 \* 1024/);
+  assert.match(images, /targetBytes: 4 \* 1024 \* 1024/);
   assert.match(styles, /transparent 26%/);
   assert.match(styles, /var\(--pilot-bg\) 82%/);
   assert.match(styles, /var\(--community-wallpaper-image\) center top/);

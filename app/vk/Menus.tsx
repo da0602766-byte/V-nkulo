@@ -173,7 +173,7 @@ export function AccountSheet({ me, email, role, community, communities, switchin
 }
 
 export function LeaveSheet({ close, before }: { close: () => void; before: () => void }) {
-  return <Sheet t="Sair da conta?" onClose={close} foot={<><Btn c="s" onClick={close}>Continuar</Btn>
+  return <Sheet t="Sair da conta?" mid onClose={close} foot={<><Btn c="s" onClick={close}>Continuar</Btn>
     <form action="/api/auth/logout" method="post" style={{ flex: 1, display: "flex" }} onSubmit={before}><button type="submit" className={k("btn bad w")}><span className={k("lbl")}><Ic n="sair" s={20} />Sair</span></button></form></>}>
     <p style={{ color: "var(--ink2)" }}>Você vai precisar entrar de novo para abrir a sua comunidade. Os avisos em segundo plano deste aparelho param.</p>
     <div style={{ marginTop: 12 }}><Icn n="lock" c="v" /></div>

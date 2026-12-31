@@ -39,7 +39,7 @@ test('avisos de entrada alcançam gestores reais e proprietário local, sem ADMI
     const owner=await createPilotUser(db,{nome:'Proprietário local',email:'owner@test.invalid',senha:'Ficticia123',memberships:[]});
     db.prepare('UPDATE comunidades SET proprietario_usuario_id=? WHERE id=1').run(owner);
     const sent=[];
-    const notifications=await moduleAt('app/lib/pilot-notifications.ts',{'./community-hierarchy.mjs':hierarchy,'./community-hierarchy-storage':{getCommunityHierarchy:async()=>null},'./system-notifications':{createSystemNotification:async(_db,input)=>sent.push(input)},'./local-auth':{findSystemOwnerAccount:async()=>null}});
+    const notifications=await moduleAt('app/lib/pilot-notifications.ts',{'./external-account':{EXTERNAL_EMAIL:'pedidos-de-fora@conta-tecnica.invalid'},'./community-hierarchy.mjs':hierarchy,'./community-hierarchy-storage':{getCommunityHierarchy:async()=>null},'./system-notifications':{createSystemNotification:async(_db,input)=>sent.push(input)},'./local-auth':{findSystemOwnerAccount:async()=>null}});
     await notifications.notifyCommunityManagers(d1,{communityId:1,communityName:'Fictícia',applicantName:'Pessoa fictícia',requestId:1,createdBy:'teste'});
     assert.deepEqual(sent.map(n=>n.usuarioId).sort(),[pastor,owner].sort());
     assert.ok(!sent.some(n=>n.usuarioId===legacy));

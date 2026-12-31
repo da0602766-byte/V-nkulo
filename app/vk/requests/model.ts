@@ -6,7 +6,7 @@ export type RequestStatus = "ABERTA" | "EM_ANALISE" | "CONCLUIDA";
 export type CommunityRequest = {
   id: number; tipo: RequestType; titulo: string; descricao: string;
   visibilidade: "PASTORAL" | "GESTORES" | "PRIVADA"; status: RequestStatus;
-  criado_em: string; atualizado_em: string; solicitante_id: number; solicitante_nome: string; solicitante_foto: string;
+  criado_em: string; atualizado_em: string; solicitante_id: number; externo?: number; solicitante_nome: string; solicitante_foto: string;
   solicitante_papel: string; solicitante_titulo: string; solicitante_telefone?: string; publico_resumo: string; is_mine: number;
   repositorio_item_id: number | null; operacional_status: string | null;
   prioridade: "NORMAL" | "URGENTE"; responsavel_nome: string; responsavel_foto: string; responsavel_titulo: string; responsavel_usuario_id: number | null;
@@ -19,7 +19,7 @@ export type CareEvent = { id: number; tipo: string; mensagem: string; visivel_me
 export type RepositoryItem = {
   id: number; solicitacao_id: number; repositorio_id: number; tipo: "ORACAO" | "VISITA";
   item_status: string; titulo: string; descricao: string;
-  solicitante_id: number; solicitante_nome: string; solicitante_foto: string; solicitante_papel: string; solicitante_titulo: string;
+  solicitante_id: number; externo?: number; solicitante_nome: string; solicitante_foto: string; solicitante_papel: string; solicitante_titulo: string;
   solicitante_telefone: string; criado_em: string; atualizado_em: string;
   responsavel_usuario_id: number | null; responsavel_nome: string; responsavel_funcao: string; responsavel_foto: string;
   proximo_retorno_em: string | null; visita_agendada_em: string | null;
@@ -46,13 +46,14 @@ export type Audience = {
 export type Row = {
   key: string; requestId: number; itemId: number | null; category: RequestType; pastoral: boolean; mine: boolean;
   title: string; text: string; person: Face; date: string; status: string; urgent: boolean; overdue: boolean; final: boolean;
+  /** Pedido de quem não tem conta: a resposta vai pelo telefone. */ outside: boolean;
   owner: Face | null; next: string | null; visit: string | null; phone: string; phoneAllowed: boolean;
   contact: string; availability: string; preferred: string | null; audience: string;
   testimony: string; shareable: boolean; published: boolean; events: CareEvent[];
 };
-type Shared = Pick<RepositoryItem, "titulo" | "descricao" | "criado_em" | "prioridade" | "responsavel_usuario_id" | "responsavel_nome" | "responsavel_foto" | "proximo_retorno_em" | "visita_agendada_em" | "preferencia_contato" | "disponibilidade" | "data_preferencial" | "contato_autorizado" | "solicitante_id" | "solicitante_nome" | "solicitante_foto" | "solicitante_papel" | "solicitante_titulo">;
+type Shared = Pick<RepositoryItem, "titulo" | "descricao" | "criado_em" | "prioridade" | "responsavel_usuario_id" | "responsavel_nome" | "responsavel_foto" | "proximo_retorno_em" | "visita_agendada_em" | "preferencia_contato" | "disponibilidade" | "data_preferencial" | "contato_autorizado" | "solicitante_id" | "externo" | "solicitante_nome" | "solicitante_foto" | "solicitante_papel" | "solicitante_titulo">;
 const common = (item: Shared, ownerTitle: string) => ({
-  title: item.titulo, text: item.descricao, date: item.criado_em, urgent: item.prioridade === "URGENTE",
+  outside: item.externo === 1, title: item.titulo, text: item.descricao, date: item.criado_em, urgent: item.prioridade === "URGENTE",
   person: face({ nome: item.solicitante_nome, foto: item.solicitante_foto, papel: item.solicitante_papel, titulo: item.solicitante_titulo, id: item.solicitante_id }),
   owner: item.responsavel_usuario_id ? face({ nome: item.responsavel_nome, foto: item.responsavel_foto, titulo: ownerTitle, papel: ownerTitle, id: item.responsavel_usuario_id }) : null,
   next: item.proximo_retorno_em, visit: item.visita_agendada_em, phoneAllowed: Boolean(item.contato_autorizado),
@@ -97,7 +98,7 @@ export const EVENT_NAMES: Record<string, [string, AppIconName]> = {
   TENTATIVA_CONTATO: ["Tentativa de contato", "lock"], REGISTRO_VISITA: ["Visita registrada", "lock"], ORACAO_ATENDIDA: ["Oração atendida", "eye"],
 };
 export const CONTACT_NAMES: Record<string, string> = { SISTEMA: "Prefere resposta pelo Vínkulo", WHATSAPP: "Prefere WhatsApp", TELEFONE: "Prefere ligação" };
-export const told = (name: string) => `${firstName(name)} foi avisado(a)`;
+export const told = (row: Pick<Row, "outside" | "person">) => row.outside ? `Avise ${firstName(row.person.nome)} pelo telefone` : `${firstName(row.person.nome)} foi avisado(a)`;
 
 /** Valor de um campo de data e hora local, a partir do que o servidor guarda. */
 export const localValue = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);

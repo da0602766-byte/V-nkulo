@@ -21,6 +21,7 @@ import Continuity from "./Continuity";
 import Entries from "./Entries";
 import Hierarchy from "./Hierarchy";
 import Leaders from "./Leaders";
+import LiveServices from "./Live";
 import type { Levels } from "./Ladder";
 import Look from "./Look";
 import Messages from "./Messages";
@@ -67,7 +68,7 @@ export default function Board({ active, name, theme, areas, onTheme, onName, onP
   const lines: Record<SectionId, string> = {
     entradas: summary?.entradas ? `${summary.entradas} esperando resposta` : summary ? "Tudo respondido" : "Quem quer participar", acessos: summary?.convites ? `${summary.convites} ${summary.convites === 1 ? "convite ativo" : "convites ativos"}` : summary ? "Nenhum convite ativo" : "Chame quem ainda não está aqui",
     hierarquia: "O que cada nível pode fazer", lideranca: summary?.lideres ? `${summary.lideres} ${summary.lideres === 1 ? "pessoa" : "pessoas"} com hierarquia` : "Quem conduz a comunidade",
-    aparencia: "Cores, capa e identidade", destaque: summary ? summary.destaque ? "1 destaque no ar" : "Nenhum destaque" : "O que aparece na Central", publica: "O que visitantes enxergam",
+    aparencia: "Cores, capa e identidade", destaque: summary ? summary.destaque ? "1 destaque no ar" : "Nenhum destaque" : "O que aparece na Central", publica: "O que visitantes enxergam", aovivo: "Horários e link do YouTube",
     relatorios: "Confirmações, células e presença", modulos: summary?.estacionamento === false && (active.modules as string[]).includes("parking") ? "Estacionamento pausado" : "Todos ativos", offline: "Usar sem internet",
     assinatura: summary?.convidado ? "Um projeto espera o seu aceite" : "Plano e responsável pelo projeto", privacidade: "Conteúdo interno protegido", auditoria: "Quem mudou o quê", continuidade: summary?.continuidade ? "Solicitação em análise" : "Pausar ou encerrar",
   };
@@ -82,7 +83,7 @@ export default function Board({ active, name, theme, areas, onTheme, onName, onP
   const top = (levels: Levels) => owner.any || can("officials.manage") ? highestAssignableLevel(active, levels as Parameters<typeof highestAssignableLevel>[1]) : 0;
   const screen = at === "entradas" ? <Entries now={now} onChanged={refresh} /> : at === "acessos" ? <Access now={now} owner={owner} top={top} onChanged={refresh} /> : at === "hierarquia" ? <Hierarchy now={now} />
     : at === "lideranca" ? <Leaders now={now} canPeople={areas.includes("pessoas") && can("people.view")} canCharts={can("pastoral.panel.view")} onChanged={refresh} />
-      : at === "aparencia" ? <Look members={summary?.membros ?? null} onTheme={onTheme} onName={onName} /> : at === "destaque" ? <Messages now={now} theme={theme} onChanged={refresh} /> : at === "publica" ? <Public />
+      : at === "aparencia" ? <Look members={summary?.membros ?? null} onTheme={onTheme} onName={onName} /> : at === "destaque" ? <Messages now={now} theme={theme} onChanged={refresh} /> : at === "publica" ? <Public /> : at === "aovivo" ? <LiveServices />
         : at === "relatorios" ? <Reports preferenceKey={`${active.comunidadeId}:${active.userId}`} canSchedule={active.isCommunityOwner} areas={areas} />
           : at === "modulos" ? <Modules modules={active.modules as string[]} canPark={can("parking.configure")} onParking={(on) => { onParking(on); refresh(); }} /> : at === "offline" ? <Offline /> : at === "assinatura" ? <Plan />
             : at === "privacidade" ? <Privacy /> : at === "auditoria" ? <History now={now} /> : at === "continuidade" ? <Continuity me={active.userId} onChanged={refresh} /> : null;

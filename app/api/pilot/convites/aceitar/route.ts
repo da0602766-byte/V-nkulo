@@ -1,6 +1,9 @@
 import { getD1 } from '../../../../../db';
 import { hashPassword,normalizeEmail,sha256,validatePassword,verifyPassword } from '../../../../lib/local-auth';
 import { normalizeCpf } from '../../../../lib/cpf';
+import { isEmailConfigured } from '../../../../lib/email';
+import { pendingValue,sendConfirmationLater } from '../../../../lib/email-confirmation';
+import { CONFIRM_PREFIX } from '../../../../lib/email-confirmation-key';
 import { privateHash,rateLimit,secureToken } from '../../../../lib/access-security';
 import { acceptedInviteLevel,INVITE_LEVEL_PREFIX,inviteTitle,readInviteLevel } from '../../../../lib/invite-level';
 
@@ -19,12 +22,13 @@ export async function POST(request:Request){
  if(identity&&identity.usuario_id!==user?.id)return Response.json({error:'Não foi possível concluir o vínculo com estes dados.'},{status:409});
  const nivel=await acceptedInviteLevel(db,invite.comunidade_id,Number(invite.criado_por),readInviteLevel(invite.nivel));
  const papel=invite.papel!=='ADMIN_COMUNIDADE'&&nivel>=4?'PASTOR':invite.papel;
- const password=user?null:await hashPassword(senha);const claim=secureToken();
+ const password=user?null:await hashPassword(senha);const claim=secureToken(),confirmar=isEmailConfigured();
  try{const results=await db.batch([
   db.prepare(`UPDATE convites_comunidade SET status='ACEITO',uso_chave=?,usado_em=CURRENT_TIMESTAMP WHERE id=? AND status='PENDENTE' AND datetime(expira_em)>CURRENT_TIMESTAMP
     AND EXISTS(SELECT 1 FROM comunidades WHERE id=comunidade_id AND status='ATIVA')`).bind(claim,invite.id),
   db.prepare(`INSERT INTO usuarios(nome,email,perfil,permissoes,senha_hash,senha_salt,ativo) SELECT ?,?,'ACOMPANHANTE','',?,?,1 FROM convites_comunidade WHERE id=? AND uso_chave=? AND ? IS NULL`)
    .bind(nome,email,password?.hash||null,password?.salt||null,invite.id,claim,user?.id||null),
+  ...(!user&&confirmar?[db.prepare(`INSERT OR REPLACE INTO configuracoes(chave,valor,atualizado_por) SELECT '${CONFIRM_PREFIX}'||u.id,?,'sistema' FROM usuarios u JOIN convites_comunidade i ON i.id=? AND i.uso_chave=? WHERE lower(u.email)=?`).bind(pendingValue(false),invite.id,claim,email)]:[]),
   db.prepare(`UPDATE convites_comunidade SET usado_por=(SELECT id FROM usuarios WHERE lower(email)=?) WHERE id=? AND uso_chave=?`).bind(email,invite.id,claim),
   db.prepare(`INSERT INTO identidades_cpf(usuario_id,cpf_hash,finais) SELECT usado_por,?,? FROM convites_comunidade WHERE id=? AND uso_chave=?
     AND NOT EXISTS(SELECT 1 FROM identidades_cpf WHERE usuario_id=usado_por)`).bind(cpfHash,cpf.slice(-2),invite.id,claim),
@@ -35,6 +39,11 @@ export async function POST(request:Request){
     JOIN usuario_comunidades uc ON uc.usuario_id=i.usado_por AND uc.comunidade_id=i.comunidade_id WHERE i.id=? AND i.uso_chave=? AND changes()=1`).bind(inviteTitle(nivel),invite.criado_por,invite.id,claim)]:[]),
   db.prepare(`INSERT INTO auditoria_piloto(comunidade_id,usuario_id,evento,resultado,metadados) SELECT comunidade_id,usado_por,'CONVITE_MEMBRO_ACEITO','SUCESSO',? FROM convites_comunidade WHERE id=? AND uso_chave=?`).bind(JSON.stringify({conviteId:invite.id,papel,nivel}),invite.id,claim),
  ]);if(!results[0].meta.changes)return Response.json({error:'Este convite não está mais disponível.'},{status:409});
+ if(!user&&confirmar){
+  const created=await db.prepare('SELECT id FROM usuarios WHERE lower(email)=?').bind(email).first<{id:number}>();
+  if(created)await sendConfirmationLater(created.id);
+  return Response.json({ok:true,redirect:'/login',confirmar:true,message:'Falta confirmar seu e-mail. Abra o link que enviamos e depois entre com CPF e senha.'},{status:201});
+ }
  return Response.json({ok:true,redirect:'/login',message:'Cadastro concluído. Entre com CPF e senha.'},{status:201});
  }catch{return Response.json({error:'Não foi possível concluir. Confira os dados ou solicite à comunidade a revisão do limite do plano.'},{status:409});}
 }

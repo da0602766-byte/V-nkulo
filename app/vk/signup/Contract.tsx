@@ -14,7 +14,7 @@ import { sayError } from "../say";
 import Sheet from "../Sheet";
 import { snd } from "../sound";
 import { Btn, Empty, Ic, Icn, Note, Slide, Tag } from "../ui";
-import { AREA_KEYS, AREAS, BackButton, Consent, Field, Heading, PasswordField, ProjectCard, refuse, RULES, SignupFrame, Thread, useStages } from "./parts";
+import { AREA_KEYS, AREAS, BackButton, Consent, EmailField, Field, Heading, PasswordField, ProjectCard, refuse, RULES, SignupFrame, Thread, useStages } from "./parts";
 
 type Stage = "plano" | "com" | "hie" | "acesso" | "rev";
 const ORDER: Stage[] = ["plano", "com", "hie", "acesso", "rev"], REQUIRED: Record<Stage, string[]> = { plano: ["pl"], com: ["com", "cid"], hie: [], acesso: ["email", "senha", "cpf"], rev: ["ac"] };
@@ -80,7 +80,7 @@ export default function Contract({ token, plans, expiresAt, owner, level }: { to
     <Heading t="Quem pode fazer o quê?" s="Escolha um ponto de partida e ajuste cada nível. Quem está acima também pode o que está abaixo." />{editor}</SignupFrame>;
   if (stage === "acesso") return <SignupFrame {...frame} foot={foot}>
     <Heading t="Crie o seu acesso" s="Já tem conta no Vínkulo? Use o mesmo e-mail, CPF e senha." />
-    <div className={k("stack")} style={{ gap: 14 }}><Field label="E-mail" type="email" inputMode="email" autoComplete="email" maxLength={180} placeholder="voce@exemplo.com" {...text("email")} />
+    <div className={k("stack")} style={{ gap: 14 }}><EmailField label="E-mail" hint="Você confirma por um link quando a comunidade for ativada." put={(email) => put({ email })} {...text("email")} />
       <PasswordField id="senha" label="Senha" placeholder="Crie uma senha" value={data.senha} error={errors.senha} onChange={(event) => put({ senha: event.target.value })} />
       <Field label="Repita o CPF" inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" hint="Precisa ser o mesmo da solicitação." {...text("cpf")} /></div></SignupFrame>;
 

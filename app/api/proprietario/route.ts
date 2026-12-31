@@ -1,3 +1,4 @@
+import { EXTERNAL_EMAIL } from '../../lib/external-account';
 import { deleteUserAccount } from "../../lib/delete-user-account";
 import { getD1 } from "../../../db";
 import { getRuntimeEnv } from "../../../db/runtime-env";
@@ -130,7 +131,7 @@ export async function GET(request?: Request) {
             FROM usuario_comunidades uc
             JOIN comunidades c ON c.id = uc.comunidade_id
             WHERE uc.usuario_id = u.id AND uc.status = 'ATIVO'), '') AS comunidades_nomes
-         FROM usuarios u ORDER BY u.nome LIMIT 300`,
+         FROM usuarios u WHERE u.email<>'${EXTERNAL_EMAIL}' ORDER BY u.nome LIMIT 300`,
       )
       .all<Record<string, unknown>>() : Promise.resolve(emptyRows),
     includes("audit") ? db

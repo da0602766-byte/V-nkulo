@@ -30,7 +30,7 @@ import { WELCOME } from "../vk/welcome";
 import Central from "../vk/central/Central";
 import { SideHighlight } from "../vk/central/Highlight";
 import type { FeedItem as FeedPost } from "../vk/central/feed";
-import { face, ini, type Face } from "../vk/face";
+import { Av, face, ini, type Face } from "../vk/face";
 import { accessFrom } from "../vk/Hier";
 import { Dock, Rail, Top, View as Stage, type Area } from "../vk/Frame";
 import { k } from "../vk/k";
@@ -44,7 +44,7 @@ import { closeSheets } from "../vk/Sheet";
 import { useNewSignal } from "../vk/signals";
 import { snd } from "../vk/sound";
 import Toasts from "../vk/Toasts";
-import { Btn, Empty, Head } from "../vk/ui";
+import { Btn, Empty, Head, Ic } from "../vk/ui";
 
 const moduleLoading = moduleWait("Carregando esta área…");
 const Account = dynamic(() => import("../vk/account/Account"), { loading: moduleLoading });
@@ -596,6 +596,7 @@ function PilotDashboardContent({
     hasArea("solicitacoes") && { i: "hands", t: "Fazer um pedido", s: "Oração, visita ou apoio", run: () => openView("solicitacoes", { event: "vinkulo:new-request" }) },
     hasArea("eventos") && { i: "cal", t: "Novo compromisso", s: can("events.manage") ? "Seu ou da comunidade" : "No seu calendário", run: () => openView("eventos", { event: "vinkulo:new-event" }) },
     can("schedules.manage") && hasArea("ministerios") && { i: "flag", t: "Nova escala", s: "Escolher o ministério e montar a equipe", run: () => openView("ministerios", { event: "vinkulo:new-schedule" }) },
+    can("cells.manage") && hasArea("celulas") && { i: "circle3", t: "Nova célula", s: "Quem lidera, dia e lugar", run: () => openView("celulas", { event: "vinkulo:new-cell" }) },
     hasArea("celulas") && active.papel !== "MEMBRO" && { i: "circle3", t: "Relatório da célula", s: "Presença do último encontro", run: () => openView("celulas", { event: "vinkulo:new-cell-report" }) },
     can("visitors.create") && hasArea("visitantes") && { i: "sprout", t: "Novo visitante", s: "Abrir o cadastro de visitante", run: () => openView("visitantes", { event: "vinkulo:new-visitor" }) },
     hasArea("estacionamento") && (can("parking.view")
@@ -652,7 +653,9 @@ function PilotDashboardContent({
       <CloseDetailsOnOutside />
       {switching && <VinkuloLoading label="Entrando na comunidade…" />}
       <div className={k("app")}>
-        <Rail areas={areas} at={visibleView} go={(id) => openView(id as View)} warm={(id) => preloadWorkspace(id)}>
+        <Rail areas={areas} at={visibleView} go={(id) => openView(id as View)} warm={(id) => preloadWorkspace(id)}
+          foot={<><button type="button" className={k("railme")} onClick={() => setSheet("account")} aria-label={`${me.nome}: conta e aparência`}><Av p={me} z={36} /><span className={k("g")}><b className={k("b cut")}>{me.nome}</b><span className={k("mute sm cut")}>{roleText}</span></span></button>
+            <button type="button" className={k("ib")} onClick={() => setSheet("leave")} aria-label="Sair da conta" title="Sair da conta"><Ic n="sair" s={20} /></button></>}>
           {systemOwner && <div className="vk-old pilot-dashboard" data-ui-version="v2" data-area="editorial"><EditorialSidebarSchedule onOpen={() => navigateDocument("/proprietario?tab=editorial")} /></div>}
           {visibleView === "inicio" && <SideHighlight key={active.comunidadeId} communityId={active.comunidadeId} />}
         </Rail>
@@ -698,7 +701,7 @@ function PilotDashboardContent({
                 {visibleView === "visitantes" && <Visitors key={`${active.comunidadeId}:${active.userId}`} communityId={active.comunidadeId} userId={active.userId} userName={userName} permissions={active.permissions} area={visitors} />}
                 {visibleView === "eventos" && <Page title="Calendário"><Calendar key={active.comunidadeId} slug={active.comunidadeSlug} canChat={canChat} can={{ manage: can("events.manage"), answer: can("events.rsvp"), park: hasArea("estacionamento"), schedules: hasArea("ministerios") }} /></Page>}
                 {visibleView === "ministerios" && <Ministries key={active.comunidadeId} preferenceKey={`${active.comunidadeId}:${active.userId}`} permissions={active.permissions} communityName={communityName} userId={active.userId} canPeople={allowedMenu.some((item) => item.id === "pessoas")} canChat={canChat} />}
-                {visibleView === "solicitacoes" && <Requests key={active.comunidadeId} communityId={active.comunidadeId} />}
+                {visibleView === "solicitacoes" && <Requests key={active.comunidadeId} communityId={active.comunidadeId} communityName={communityName} />}
                 {visibleView === "celulas" && <Cells key={active.comunidadeId} canChat={canChat} />}
                 {visibleView === "estacionamento" && <Parking key={active.comunidadeId} operates={active.permissions.includes("parking.view")} reports={active.permissions.includes("parking.view") && active.permissions.includes("reports.view")} />}
                 {visibleView === "mensagens" && <Chat key={active.comunidadeId} target={chatTargetUserId} sequence={chatOpenSequence} canPeople={hasArea("pessoas")} onOpened={clearChatTarget} onReading={handleReadingChat} />}
@@ -708,7 +711,7 @@ function PilotDashboardContent({
                 {visibleView === "membro" && <Page title={INNER_VIEWS.membro!.t} back={() => leave({ view: INNER_VIEWS.membro!.back })}><Head t={INNER_VIEWS.membro!.t} s={INNER_VIEWS.membro!.s} />
                   <MyArea key={active.comunidadeId} permissions={active.permissions} access={active.hierarchy?.access} />
                   <Bonds key={`membro:${active.comunidadeId}`} communityId={active.comunidadeId} onNotices={openNotices} /></Page>}
-                {visibleView === "comunidades" && <Explore activeId={active.comunidadeId} canChat={canChat} onSwitch={switchCommunity} />}
+                {visibleView === "comunidades" && <Explore activeId={active.comunidadeId} home={communityName} onHome={() => openView("inicio")} canChat={canChat} onSwitch={switchCommunity} />}
                 {visibleView === "conta" && <Page title={INNER_VIEWS.conta!.t} back={() => leave({ view: INNER_VIEWS.conta!.back })}><Head t={INNER_VIEWS.conta!.t} s={INNER_VIEWS.conta!.s} />{ANDROID_OFFLINE_AVAILABLE && <div className="vk-old pilot-dashboard"><OfflineModeEntry /></div>}<Account person={me} keys={active.hierarchy?.access || accessFrom(active.permissions)} onSaved={setIdentity} /></Page>}
               </WorkspaceErrorBoundary>}
             </WorkspaceDeck>}

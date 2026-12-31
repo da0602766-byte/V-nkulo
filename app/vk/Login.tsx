@@ -3,11 +3,13 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type P
 import StableLink from "../components/StableLink";
 import VinkuloMark from "../components/VinkuloMark";
 import { navigateDocument } from "../lib/document-navigation";
+import { emailFormatProblem } from "../lib/email-check";
 import { motionAllowed } from "../lib/internal-motion";
 import { brandName, ThemeButton } from "./open/Open";
 import { k } from "./k";
 import { buzz } from "./nav";
-import { sayError } from "./say";
+import { say, sayError } from "./say";
+import { EmailField } from "./signup/parts";
 import Sheet from "./Sheet";
 import { snd } from "./sound";
 import Toasts from "./Toasts";
@@ -30,11 +32,12 @@ export function PeopleV() {
 
 export const maskCpf = (value: string) => value.replace(/\D/g, "").slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
 
-async function post(address: string, body: Record<string, string>) {
-  const response = await fetch(address, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin", signal: AbortSignal.timeout(20000) })
+type Pending = { email: string; trocar: boolean; enviado: boolean };
+async function post(address: string, body: Record<string, string>, method = "POST") {
+  const response = await fetch(address, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin", signal: AbortSignal.timeout(20000) })
     .catch((error: Error) => { throw new Error(error.name === "TimeoutError" ? "A conexão demorou. Tente novamente." : "Sem conexão. Verifique sua internet e tente novamente."); });
-  const result = await response.json().catch(() => ({ error: "Não foi possível conectar. Tente novamente." })) as { error?: string; redirect?: string };
-  if (!response.ok) throw new Error(result.error || "Não foi possível concluir.");
+  const result = await response.json().catch(() => ({ error: "Não foi possível conectar. Tente novamente." })) as { error?: string; redirect?: string; confirmar?: Pending; email?: string };
+  if (!response.ok) throw new Error(result.error || "Não foi possível concluir.", { cause: result.confirmar });
   return result;
 }
 
@@ -53,7 +56,7 @@ const LINKS = {
 export default function Login({ initialMessage = "", returnTo = "", siteName: name = "Vínkulo" }: { initialMessage?: string; returnTo?: string; siteName?: string }) {
   const siteName = brandName(name);
   const [recovering, setRecovering] = useState(false), [sent, setSent] = useState(false), [message, setMessage] = useState(initialMessage), [cpf, setCpf] = useState(""), [password, setPassword] = useState(""), [visible, setVisible] = useState(false);
-  const [state, setState] = useState<"" | "load" | "done">(""), [ready, setReady] = useState(false), [typing, setTyping] = useState(false), [leaving, setLeaving] = useState(false), [sheet, setSheet] = useState<"" | "ajuda" | "novo" | keyof typeof LINKS>("");
+  const [state, setState] = useState<"" | "load" | "done">(""), [ready, setReady] = useState(false), [typing, setTyping] = useState(false), [leaving, setLeaving] = useState(false), [pending, setPending] = useState<Pending | null>(null), [sheet, setSheet] = useState<"" | "ajuda" | "novo" | keyof typeof LINKS>("");
   const form = useRef<HTMLFormElement>(null), secret = useRef<HTMLInputElement>(null), busy = useRef(false);
   useEffect(() => {
     let second = 0;
@@ -82,7 +85,10 @@ export default function Login({ initialMessage = "", returnTo = "", siteName: na
       setState("done"); buzz([8, 40, 14]);
       try { sessionStorage.setItem(WELCOME, "1"); } catch { /* sem armazenamento, só não há a saudação */ }
       window.setTimeout(() => { snd("entrar"); setLeaving(true); window.setTimeout(() => navigateDocument(target), motionAllowed() ? 620 : 0); }, motionAllowed() ? 430 : 0);
-    } catch (error) { fail((error as Error).message); }
+    } catch (error) {
+      const cause = (error as Error).cause as Pending | undefined;
+      if (cause?.email) { busy.current = false; setState(""); setPending(cause); } else fail((error as Error).message);
+    }
   }
   const turn = () => { setRecovering(!recovering); setSent(false); setMessage(""); };
   const follow = (event: PointerEvent<HTMLElement>) => {
@@ -108,9 +114,37 @@ export default function Login({ initialMessage = "", returnTo = "", siteName: na
       <footer className={k("xs mute")}><a href="/termos">Termos de uso</a> · <a href="/privacidade">Privacidade</a></footer></section></div>
     {sheet === "ajuda" && <Sheet t="Precisa de ajuda?" onClose={close} foot={<Btn c="s" i="info" onClick={() => { close(); requestAnimationFrame(() => window.dispatchEvent(new Event("vinkulo:open-help"))); }}>Falar com a equipe</Btn>}><div className={k("list")}>{([["lock", "Esqueci a senha", "Toque em “Esqueci minha senha” e informe o CPF."], ["people", "Meu CPF não é aceito", "Fale com a liderança: o cadastro pode estar com outro número."], ["shield", "Sua segurança", "O Vínkulo nunca pede sua senha por mensagem."]] as const).map(([icon, title, text]) => <div key={title} className={k("item")}><Icn n={icon} s={20} /><span className={k("g")}><b className={k("b")}>{title}</b><span className={k("mute sm")}>{text}</span></span></div>)}</div></Sheet>}
     {sheet === "novo" && <Sheet t="Primeira vez aqui?" onClose={close}><div className={k("list")}><Item i="link" ic="v" t="Recebi um convite" s="Abra o link que sua comunidade enviou para criar a conta" onClick={() => setSheet("convite")} /><Item i="chave" ic="v" t="Já tinha uma conta" s="Vincule seu CPF ao cadastro antigo" href="/vincular-cpf" /><Item i="sala" ic="v" t="Quero criar uma comunidade" s="Seja o responsável pelo projeto" href="/log1" /><Item i="card" ic="v" t="Tenho um link de contratação" s="Escolha o plano e crie seu acesso" onClick={() => setSheet("contrato")} /></div></Sheet>}
+    {pending && <ConfirmSheet start={pending} cpf={cpf} senha={password} onClose={() => setPending(null)} />}
     {(sheet === "convite" || sheet === "contrato") && <LinkSheet key={sheet} kind={sheet} onBack={() => setSheet("novo")} onClose={close} />}
     <Toasts />
   </main>;
+}
+
+/** Senha certa, mas o e-mail da conta nova ainda não foi confirmado. */
+function ConfirmSheet({ start, cpf, senha, onClose }: { start: Pending; cpf: string; senha: string; onClose: () => void }) {
+  const [now, setNow] = useState(start), [email, setEmail] = useState(""), [fixing, setFixing] = useState(false);
+  const again = async (): Promise<false> => {
+    try { await post("/api/auth/login", { cpf, senha }); } catch (error) {
+      const cause = (error as Error).cause as Pending | undefined;
+      if (!cause?.email) throw error;
+      setNow(cause);
+      if (!cause.enviado) throw error;
+      say({ i: "send", t: "Link enviado", s: `Confira ${cause.email} e a caixa de spam` });
+      return false;
+    }
+    navigateDocument("/painel");
+    return false;
+  };
+  const change = async (): Promise<false> => {
+    const result = await post("/api/auth/confirmar-email", { cpf, senha, email: email.trim() }, "PATCH");
+    setNow({ ...now, email: result.email || email, enviado: true }); setFixing(false); say({ i: "check", t: "E-mail corrigido", s: "O link novo já foi enviado" });
+    return false;
+  };
+  if (fixing) return <Sheet mid t="Corrigir o e-mail" stepKey="corrigir" onBack={() => setFixing(false)} onClose={onClose} foot={<Btn i="send" disabled={Boolean(emailFormatProblem(email))} run={change}>Salvar e enviar o link</Btn>}><EmailField id="novo-email" label="E-mail certo" value={email} put={setEmail} onChange={(event) => setEmail(event.target.value)} /></Sheet>;
+  return <Sheet mid t="Falta confirmar seu e-mail" stepKey="confirmar" onClose={onClose} foot={<Btn i="send" run={again}>{now.enviado ? "Já confirmei ou quero outro link" : "Tentar enviar de novo"}</Btn>}>
+    <p>{now.enviado ? <>Enviamos um link para <b>{now.email}</b>. Toque nele para liberar a sua conta.</> : <>Não conseguimos enviar o link para <b>{now.email}</b> agora.</>}</p>
+    <p className={k("mute sm")} style={{ margin: "10px 0" }}>Pode levar alguns minutos. Se não achar, olhe a caixa de spam. Vale sempre o link mais recente.</p>
+    {now.trocar && <button type="button" className={k("link")} onClick={() => setFixing(true)}>Este e-mail está errado</button>}</Sheet>;
 }
 
 function LinkSheet({ kind, onBack, onClose }: { kind: keyof typeof LINKS; onBack: () => void; onClose: () => void }) {

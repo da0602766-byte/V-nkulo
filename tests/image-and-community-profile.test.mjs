@@ -19,7 +19,7 @@ test("imagens aceitam originais maiores e são convertidas automaticamente", () 
   assert.match(clientImage, /50 \* 1024 \* 1024/);
   assert.match(clientImage, /maximum: 4096/);
   assert.match(clientImage, /\[0\.96, 0\.9, 0\.84, 0\.76, 0\.68\]/);
-  assert.match(clientImage, /canvas\.toBlob\(resolve, "image\/webp"/);
+  assert.match(clientImage, /canvas\.toBlob\(resolve, format, quality/);
   assert.match(clientImage, /file\.type === "image\/svg\+xml"/);
   assert.match(upload, /8 \* 1024 \* 1024/);
   assert.match(nativeUpload, /saveImageOutsidePlatform\(file, purpose, resourceId\)/);

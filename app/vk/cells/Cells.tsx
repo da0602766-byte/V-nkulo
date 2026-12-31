@@ -35,19 +35,29 @@ export default function Cells({ canChat }: { canChat: boolean }) {
     return () => window.removeEventListener("vinkulo:new-cell-report", start);
   }, []);
 
+  const [creating, setCreating] = useState(false), canCreate = useRef({ ready: false, can: false });
+  useEffect(() => { canCreate.current = { ready: store.ready, can: store.canManage }; });
+  useEffect(() => {
+    const start = (event: Event) => {
+      if (!canCreate.current.ready) return;
+      event.preventDefault();
+      if (canCreate.current.can) setCreating(true);
+    };
+    window.addEventListener("vinkulo:new-cell", start);
+    return () => window.removeEventListener("vinkulo:new-cell", start);
+  }, []);
+
   if (!store.ready) return <Page title="Células"><Head t="Células" />{store.error ? <Empty i="alert" t="Não deu para carregar" s={store.error}><Btn c="s" onClick={store.retry}>Tentar de novo</Btn></Empty> : <Wait label="Carregando células" />}</Page>;
   if (cell) return <Cell key={cell.id} store={store} cell={cell} canChat={canChat} start={report === cell.id} onBack={() => { setReport(0); leave({ celula: null, relatorio: null, data: null, aba: manage ? "gestao" : null }); }} />;
-  return <Page title="Células" action={manage && store.canManage ? <CreateButton store={store} /> : null}>
+  return <Page title="Células" action={manage && store.canManage ? <CreateButton onClick={() => setCreating(true)} /> : null}>
     {operates && <div style={{ maxWidth: 420, margin: "8px 0 4px" }}><Seg label="Escolher visão" items={["Participar", "Gestão"]} at={manage ? 1 : 0} go={(index) => visit({ aba: index ? "gestao" : null, celula: null }, "none", true)} /></div>}
     {id > 0 && <p className={k("mute")} role="status" style={{ padding: "12px 0 0" }}>Essa célula não está mais disponível.</p>}
-    {manage ? <Manage store={store} mine={mine} /> : <Join store={store} />}
+    {manage ? <Manage store={store} mine={mine} onCreate={() => setCreating(true)} /> : <Join store={store} />}
+    {creating && <CreateSheet store={store} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); openCell(id); }} />}
     {picking && <PickSheet cells={mine.filter((item) => item.ativo)} onClose={() => setPicking(false)} onPick={(item) => { setPicking(false); setReport(item.id); openCell(item.id); }} />}
   </Page>;
 }
-function CreateButton({ store }: { store: Store }) {
-  const [open, setOpen] = useState(false);
-  return <><Btn i="plus" onClick={() => setOpen(true)}>Criar célula</Btn>{open && <CreateSheet store={store} onClose={() => setOpen(false)} onCreated={(id) => { setOpen(false); openCell(id); }} />}</>;
-}
+const CreateButton = ({ onClick }: { onClick: () => void }) => <Btn i="plus" onClick={onClick}>Criar célula</Btn>;
 
 function Join({ store }: { store: Store }) {
   const all = store.cells.filter((cell) => cell.ativo);
@@ -71,19 +81,19 @@ function Join({ store }: { store: Store }) {
   </>;
 }
 
-function Manage({ store, mine }: { store: Store; mine: CellType[] }) {
+function Manage({ store, mine, onCreate }: { store: Store; mine: CellType[]; onCreate: () => void }) {
   const [only, setOnly] = useState<HealthId | "">(""), [term, setTerm] = useState("");
   const active = mine.filter((cell) => cell.ativo), archived = mine.filter((cell) => !cell.ativo), state = new Map(active.map((cell) => [cell.id, health(cell, store.now)]));
   const list = active.filter((cell) => (!only || state.get(cell.id) === only) && matches(cell, term));
   const asking = mine.flatMap((cell) => cell.solicitacoes.map((item) => ({ cell, item }))), people = active.reduce((sum, cell) => sum + cell.membros_total + Number(cell.visitantes_ativos || 0), 0);
   return <>
-    <Head t="Gestão de células" s={`${plural(active.length, "célula", "células")}, ${plural(people, "pessoa", "pessoas")}, ${plural(asking.length, "pedido", "pedidos")} para entrar`}>{store.canManage && <span className={k("deskact")}><CreateButton store={store} /></span>}</Head>
+    <Head t="Gestão de células" s={`${plural(active.length, "célula", "células")}, ${plural(people, "pessoa", "pessoas")}, ${plural(asking.length, "pedido", "pedidos")} para entrar`}>{store.canManage && <span className={k("deskact")}><CreateButton onClick={onCreate} /></span>}</Head>
     <div className={k("met")}>{(Object.keys(HEALTH) as HealthId[]).map((id) => <button key={id} type="button" className={only === id ? k("on") : undefined} aria-pressed={only === id} onClick={() => { buzz(6); setOnly(only === id ? "" : id); }}><b className={k("num")}>{active.filter((cell) => state.get(cell.id) === id).length}</b><span>{HEALTH[id][1]}</span></button>)}</div>
     {asking.length > 0 && <Joining store={store} items={asking} />}
     <Block t="Presença nas últimas 6 semanas">
       {active.length > 6 && <label className={k("search narrow")} style={{ marginBottom: 8 }}><Ic n="search" s={20} /><input type="search" value={term} aria-label="Buscar célula, líder ou bairro" placeholder="Célula, líder ou bairro" onChange={(event) => setTerm(event.target.value)} /></label>}
       <div className={k("narrow list")}>{list.map((cell) => { const id = state.get(cell.id); return <button key={cell.id} type="button" className={k("item")} style={{ padding: "14px 0" }} onClick={() => openCell(cell.id)}><span className={k("g")}><b className={k("b")}>{cell.nome}</b><span className={k("mute sm")}>{leaderFace(cell).nome} · {whenText(cell)}</span>{id && <Tag c={HEALTH[id][0]} style={{ display: "inline-flex", marginTop: 8 }}><Ic n={HEALTH[id][2]} s={14} />{HEALTH[id][1]}</Tag>}</span><Spark bars={weekly(cell, store.now)} /></button>; })}</div>
-      {!list.length && <Empty i="circle3" t={active.length ? "Nenhuma célula assim" : "Nenhuma célula ainda"} s={active.length ? "Escolha outra situação ou mude a busca." : store.canManage ? "Crie a primeira e escolha quem lidera." : "As células que você lidera aparecem aqui."} />}
+      {!list.length && <Empty i="circle3" t={active.length ? "Nenhuma célula assim" : "Nenhuma célula ainda"} s={active.length ? "Escolha outra situação ou mude a busca." : store.canManage ? "Crie a primeira e escolha quem lidera." : "As células que você lidera aparecem aqui."}>{!active.length && store.canManage && <CreateButton onClick={onCreate} />}</Empty>}
       {active.length > 0 && <p className={k("mute sm")} style={{ marginTop: 12 }}>Uma célula sem relatório por 60 dias é arquivada sozinha.</p>}</Block>
     {archived.length > 0 && <Block t="Arquivadas"><div className={k("narrow list")}>{archived.map((cell) => <button key={cell.id} type="button" className={k("item")} onClick={() => openCell(cell.id)}><span className={k("g")}><b className={k("b")}>{cell.nome}</b><span className={k("mute sm")}>{leaderFace(cell).nome}</span></span><Ic n="next" s={18} c="mute" /></button>)}</div></Block>}
   </>;

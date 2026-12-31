@@ -11,7 +11,7 @@ export function openArea(view: string, event?: string) {
 export const CONFIRMED_ACTIONS = [
   "vinkulo:new-schedule", "vinkulo:new-event", "vinkulo:new-request",
   "vinkulo:new-visit-request", "vinkulo:new-thread-entry", "vinkulo:new-publication",
-  "vinkulo:new-note", "vinkulo:new-cell-report", "vinkulo:new-chat", "vinkulo:parking-action",
+  "vinkulo:new-note", "vinkulo:new-cell-report", "vinkulo:new-cell", "vinkulo:new-chat", "vinkulo:parking-action",
 ];
 let pending = 0;
 export function cancelAction() { window.clearTimeout(pending); }

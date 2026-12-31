@@ -40,6 +40,7 @@ export default async function LoginPage({
     cookie_ausente:
       "O navegador não manteve a sessão. Tente novamente; se continuar, permita cookies para este site.",
     sessao_invalida: "Sua sessão não é mais válida. Entre novamente.",
+    confirmar_email: "Senha criada. Abra o link que enviamos ao seu e-mail para confirmar a conta e depois entre.",
     sessao_expirada: "Sua sessão expirou. Entre novamente.",
     usuario_ausente:
       "Este cadastro não está mais disponível. Fale com o administrador.",

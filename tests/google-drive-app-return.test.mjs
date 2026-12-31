@@ -21,6 +21,7 @@ async function callback({feature,native=true,error='',email='owner@test.com',ses
   const loadedModule=await load('app/api/auth/google/callback/route.ts',{
     '../../../../../db':{getD1:()=>({prepare:()=>({bind:()=>({first:async()=>({email:'owner@test.com',ativo:1}),run:async()=>calls.push('preference')})})})},
     '../../../../lib/local-auth':{getSessionUser:async()=>session?{id:7,email:'owner@test.com'}:null,normalizeEmail:s=>s.toLowerCase(),createSession:async()=>{throw Error('must preserve app session');},attachSessionCookie:()=>{throw Error('no browser login');}},
+    '../../../../lib/email-confirmation':{confirmByGoogle:async()=>{}},
     '../../../../lib/access-security':{auditAccess:async()=>{}},
     '../../../../lib/supabase-auth-link':{AuthLinkError:Error,linkAuthAfterVerifiedGoogleLogin:async()=>{throw Error('Drive is not login');}},
     '../../../../lib/google-integration':{readGoogleState:async()=>state,exchangeGoogleCode:async()=>({id_token:'token'}),verifyGoogleIdentity:async()=>({sub:'google-id',email}),saveGoogleConnection:async()=>calls.push('saved')},

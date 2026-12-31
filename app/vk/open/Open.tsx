@@ -45,11 +45,11 @@ export function ThemeButton({ storageId = "" }: { storageId?: string }) {
 }
 
 /** Topo de quem visita: marca, aparência e entrar. Com sessão, a conta. */
-export function OpenTop({ siteName: name, visitor, returnTo = "", canEdit = false }: { siteName: string; visitor: Visitor; returnTo?: string; canEdit?: boolean }) {
+export function OpenTop({ siteName: name, visitor, returnTo = "", canEdit = false, home = true }: { siteName: string; visitor: Visitor; returnTo?: string; canEdit?: boolean; /** Falso onde a pessoa ainda não tem para onde voltar. */ home?: boolean }) {
   const [account, setAccount] = useState(false), siteName = brandName(name);
   return <header className={k("pub")} data-editor-key="cabecalho-publico"><StableLink className={k("row")} href="/" aria-label={`${siteName}: início`} style={{ gap: 9, minHeight: 44 }}><VinkuloMark size={30} /><b className={k("d")} style={{ fontSize: 19 }}>{siteName}</b></StableLink>
     <span className={k("row")} style={{ gap: 4 }}>{canEdit && <span id="global-editor-toolbar-slot" className="global-editor-toolbar-slot" aria-label="Aparência" />}<ThemeButton storageId={visitor?.email} />
-      {visitor ? <button type="button" className={k("ib")} aria-label="Minha conta" onClick={() => setAccount(true)}><Av p={{ id: visitor.id, nome: visitor.nome, foto: visitor.foto }} z={36} /></button>
+      {visitor ? <>{home && <button type="button" className={k("btn s sml")} aria-label="Minha comunidade" onClick={() => navigateDocument("/painel")}><span className={k("lbl")}><Ic n="home" s={18} />Minha comunidade</span></button>}<button type="button" className={k("ib")} aria-label="Minha conta" onClick={() => setAccount(true)}><Av p={{ id: visitor.id, nome: visitor.nome, foto: visitor.foto }} z={36} /></button></>
         : <Btn c="k sml" onClick={() => navigateDocument(`/login${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`)}>Entrar</Btn>}</span>
     {account && visitor && <Sheet t="Minha conta" onClose={() => setAccount(false)}>
       <div className={k("row")} style={{ gap: 12, marginBottom: 14 }}><Av p={{ id: visitor.id, nome: visitor.nome, foto: visitor.foto }} z={52} /><span className={k("g")}><b className={k("b")} style={{ display: "block" }}>{visitor.nome}</b><span className={k("mute sm")} style={{ overflowWrap: "anywhere" }}>{visitor.email}</span></span></div>

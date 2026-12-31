@@ -1,3 +1,4 @@
+import "./helpers/offline-checks.mjs";
 import { cpfLoginRequest } from './helpers/cpf-login.mjs';
 import assert from "node:assert/strict";
 import test from "node:test";

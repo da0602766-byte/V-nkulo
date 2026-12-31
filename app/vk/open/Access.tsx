@@ -94,6 +94,16 @@ export function NewPassword({ token }: { token: string }) {
     <p className={k("lgm")} role="alert">{gate.message}</p><Submit state={gate.state}>Salvar senha</Submit><Back /></form></Gate>;
 }
 
+/** O link do e-mail abre aqui; a confirmação só acontece no toque. */
+export function ConfirmEmail({ token }: { token: string }) {
+  const [done, setDone] = useState(false);
+  const gate = useGate({}, {}, () => ask("/api/auth/confirmar-email", { body: { token }, fallback: "Não foi possível confirmar agora. Tente novamente." }), () => setDone(true));
+  if (!token) return <Gate><Title t="Este link está incompleto" s="Abra o endereço inteiro que chegou no seu e-mail." /><GoIn>Voltar para a entrada</GoIn></Gate>;
+  if (done) return <Gate a b><Title t="E-mail confirmado" s="Sua conta está liberada. Entre com CPF e senha." /><GoIn /></Gate>;
+  return <Gate a={gate.state === "load"}><form method="post" noValidate onSubmit={gate.submit}><Title t="Confirme que este e-mail é seu" s="É o último passo para liberar a sua conta." />
+    <p className={k("lgm")} role="alert">{gate.message}</p><Submit state={gate.state}>Confirmar meu e-mail</Submit><Back /></form></Gate>;
+}
+
 export function AcceptInvite({ token, community, email, level, role }: { token: string; community: string; email: string; level: number; role: string }) {
   const [consent, setConsent] = useState(false), [done, setDone] = useState("");
   const gate = useGate({ nome: "", email: "", cpf: "", senha: "", aceite: "" }, { nome: RULES.nome, email: RULES.email, cpf: RULES.cpf, senha: RULES.senha, aceite: () => consent ? "" : "Aceite os termos para continuar." },

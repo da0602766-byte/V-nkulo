@@ -1,5 +1,10 @@
 import { normalizeCpf,validBirthDate } from '../../../../lib/cpf';
 import { privateHash, rateLimit, secureToken } from '../../../../lib/access-security';
+import { lookupCep } from "../../../../lib/cep";
+import { isEmailConfigured } from "../../../../lib/email";
+import { emailProblem } from "../../../../lib/email-check";
+import { pendingValue, sendConfirmationLater } from "../../../../lib/email-confirmation";
+import { CONFIRM_PREFIX } from "../../../../lib/email-confirmation-key";
 import { getD1 } from "../../../../../db";
 import { getMemberRegistrationForm } from "../../../../lib/member-registration";
 import { hashPassword, validatePassword } from "../../../../lib/local-auth";
@@ -86,6 +91,14 @@ export async function POST(request: Request, context: Context) {
   }
   if (!acceptedTerms) return Response.json({ error: "Aceite os Termos de Uso e a Política de Privacidade." }, { status: 400 });
 
+  // Cada CPF tem poucas chances por vez, para ninguém testar números alheios aqui.
+  if (!await rateLimit(request, 'member-cpf', cpf, 6)) return Response.json({error:'Muitas tentativas. Aguarde 15 minutos.'},{status:429});
+  const [emailIssue, place] = await Promise.all([emailProblem(email), lookupCep(cep)]);
+  if (emailIssue) return Response.json({ error: emailIssue }, { status: 400 });
+  if (place.state === "missing" || place.state === "invalid") return Response.json({ error: "Este CEP não existe. Confira os números." }, { status: 400 });
+  const cpfHash = await privateHash('cpf', cpf);
+  if (await db.prepare("SELECT 1 FROM identidades_cpf WHERE cpf_hash=?").bind(cpfHash).first()) return Response.json({ error: "Não foi possível criar a conta com estes dados. Se você já usa o Vínkulo, entre com CPF e senha." }, { status: 409 });
+
   const existingUser = await db.prepare("SELECT id FROM usuarios WHERE email = ? LIMIT 1").bind(email).first<{ id: number }>();
   if (existingUser) return Response.json({ error: "Já existe uma conta com este e-mail. Entre com sua conta ou use outro e-mail." }, { status: 409 });
 
@@ -113,7 +126,7 @@ export async function POST(request: Request, context: Context) {
 
   const passwordData = await hashPassword(senha);
   const marker = JSON.stringify({ origem: 'LINK_CADASTRO_MEMBROS', operacao: secureToken() });
-  const cpfHash = await privateHash('cpf', cpf);
+  const confirm = isEmailConfigured();
   try {
     const result = await db.batch([
       db.prepare(`INSERT INTO usuarios(nome,email,perfil,permissoes,senha_hash,senha_salt,titulo_eclesiastico,ativo,cadastro_dados)
@@ -123,6 +136,7 @@ export async function POST(request: Request, context: Context) {
         WHERE l.id=? AND c.id=? AND l.status='ATIVO' AND datetime(l.abre_em)<=CURRENT_TIMESTAMP AND datetime(l.fecha_em)>CURRENT_TIMESTAMP AND l.usos<l.max_usos`)
         .bind(fullName,email,passwordData.hash,passwordData.salt,marker,ministry.id,registration.id,community.id),
       db.prepare(`INSERT INTO identidades_cpf(usuario_id,cpf_hash,finais) SELECT id,?,? FROM usuarios WHERE email=? AND cadastro_dados=?`).bind(cpfHash,cpf.slice(-2),email,marker),
+      ...(confirm ? [db.prepare(`INSERT OR REPLACE INTO configuracoes(chave,valor,atualizado_por) SELECT '${CONFIRM_PREFIX}'||id,?,'sistema' FROM usuarios WHERE email=? AND cadastro_dados=?`).bind(pendingValue(true),email,marker)] : []),
       db.prepare(`INSERT INTO usuario_comunidades(usuario_id,comunidade_id,papel,status) SELECT id,?,'MEMBRO','ATIVO' FROM usuarios WHERE email=? AND cadastro_dados=?`).bind(community.id,email,marker),
       db.prepare(`INSERT INTO cadastros_membros_temporarios(link_id,comunidade_id,ministerio_id,nome_completo,email,cpf,cep,data_nascimento,uncao,foto_url,ministerio_dados,status)
         SELECT ?,?,?,?,?,?,?,?,?,?,?,'PENDENTE' WHERE EXISTS(SELECT 1 FROM usuarios WHERE email=? AND cadastro_dados=?)`)
@@ -132,7 +146,11 @@ export async function POST(request: Request, context: Context) {
       db.prepare(`INSERT INTO auditoria_piloto(comunidade_id,usuario_id,evento,resultado,metadados) SELECT ?,id,'CADASTRO_POR_LINK','SUCESSO',? FROM usuarios WHERE email=? AND cadastro_dados=?`).bind(community.id,JSON.stringify({linkId:registration.id}),email,marker),
     ]);
     if (!result[0].meta.changes) return Response.json({error:'O link não está mais disponível.'},{status:409});
-    return Response.json({submitted:true,accountCreated:true,membershipCreated:true,redirect:'/login'},{status:201,headers:{'Cache-Control':'no-store'}});
+    if (confirm) {
+      const created = await db.prepare("SELECT id FROM usuarios WHERE email=? AND cadastro_dados=?").bind(email,marker).first<{id:number}>();
+      if (created) await sendConfirmationLater(created.id);
+    }
+    return Response.json({confirmar:confirm,submitted:true,accountCreated:true,membershipCreated:true,redirect:'/login'},{status:201,headers:{'Cache-Control':'no-store'}});
   } catch {
     return Response.json({error:'Não foi possível concluir. Confira seus dados ou solicite à comunidade a revisão dos limites.'},{status:409});
   }

@@ -17,9 +17,9 @@ export const closeSheets = () => [...open].reverse().forEach((sheet) => sheet.cl
  * Folha que sobe da base ao alcance do polegar e vira painel lateral no
  * computador. `foot` fica fixo; `step` anima a troca de etapa na direção certa.
  */
-export default function Sheet({ t, children, foot, onClose, onBack, step, steps, stepKey, x, full = false, pop = false, busy = false, label }: {
+export default function Sheet({ t, children, foot, onClose, onBack, step, steps, stepKey, x, full = false, pop = false, mid = false, busy = false, label }: {
   t: ReactNode; children: ReactNode; foot?: ReactNode; onClose: () => void; onBack?: () => void;
-  step?: number; steps?: number; stepKey?: string | number; x?: ReactNode; full?: boolean; pop?: boolean; busy?: boolean; label?: string;
+  step?: number; steps?: number; stepKey?: string | number; x?: ReactNode; full?: boolean; pop?: boolean; /** Pergunta curta: no computador abre no meio da tela. */ mid?: boolean; busy?: boolean; label?: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -89,7 +89,7 @@ export default function Sheet({ t, children, foot, onClose, onBack, step, steps,
   if (!layer) return null;
   return createPortal(<div ref={root}>
     <div className={k("scrim", pop && "pop")} onClick={() => { if (!busy) onClose(); }} />
-    <div ref={panel} className={k("sheet", full && "full", pop && "pop")} role="dialog" aria-modal="true" aria-busy={busy || undefined} aria-label={label || (typeof t === "string" ? t : undefined)} tabIndex={-1}>
+    <div ref={panel} className={k("sheet", full && "full", pop && "pop", mid && "mid")} role="dialog" aria-modal="true" aria-busy={busy || undefined} aria-label={label || (typeof t === "string" ? t : undefined)} tabIndex={-1}>
       <div className={k("grab")} aria-hidden="true" onPointerDown={drag} />
       <header>
         {onBack && <button type="button" className={k("ib")} style={{ marginLeft: -12 }} disabled={busy} onClick={onBack} aria-label="Etapa anterior"><AppIcon name="back" /></button>}

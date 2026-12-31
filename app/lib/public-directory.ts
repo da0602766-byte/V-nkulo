@@ -1,3 +1,6 @@
+import { openOutsideLink, readOutsideLink } from "./external-requests";
+import { getLiveConfig } from "./live-clock";
+import type { LiveService } from "./live-services";
 import { getD1 } from "../../db";
 import { getPublishedCommunityStory, type CommunityStory } from "./community-story";
 import { getCommunityJoinState, getPublicCommunities, getPublicCommunityBySlug, getPublicCommunityCells, getPublicCommunityEvents, type PublicCommunity, type PublicCommunityCell, type PublicCommunityEvent } from "./pilot-data";
@@ -10,6 +13,10 @@ export type DirectoryData = { comunidades: DirectoryCard[]; agenda: DirectoryEve
 export type CommunityPageData = {
   comunidade: Place & { telefone: string }; historia: CommunityStory | null; eventos: PublicCommunityEvent[]; celulas: PublicCommunityCell[];
   estado: { participa: boolean; pedido: string | null; inscrito: number[] }; pessoa: { nome: string; email: string } | null;
+  /** Endereço para pedir oração ou visita sem conta, quando a comunidade liberou. */
+  pedir: string | null;
+  /** Cultos que a comunidade transmite, só quando ela escolheu mostrar aqui. */
+  cultos: LiveService[];
 };
 const place = ({ id, nome, slug, descricao, cidade, horarios, logoUrl, bannerUrl, paletteId, cover }: PublicCommunity): Place => ({ id, nome, slug, descricao, cidade, horarios, logoUrl, bannerUrl, paletteId, cover });
 
@@ -40,17 +47,19 @@ export async function readCommunityPage(slug: string, user: { id: number; nome: 
   const community = await getPublicCommunityBySlug(slug);
   if (!community) return null;
   const shown = await getPublicPage(community.id);
-  const [eventos, celulas, state, historia] = await Promise.all([
+  const [eventos, celulas, state, historia, link, live] = await Promise.all([
     shown.eventos ? getPublicCommunityEvents(community.id) : [],
     shown.celulas ? getPublicCommunityCells(community.id) : [],
     getCommunityJoinState(user?.id || null, community.id),
     getPublishedCommunityStory(community.id),
+    readOutsideLink(getD1(), community.id).then((item) => item?.ativo && item.publica ? openOutsideLink(getD1(), item.token) : null).catch(() => null),
+    getLiveConfig(getD1(), community.id).catch(() => ({ publica: false, itens: [] as LiveService[] })),
   ]);
   const going = user && eventos.length
     ? (await getD1().prepare("SELECT evento_id FROM confirmacoes_evento WHERE usuario_id = ? AND comunidade_id = ? AND status = 'CONFIRMADO'").bind(user.id, community.id).all<{ evento_id: number }>()).results.map((row) => Number(row.evento_id)) : [];
   return {
     comunidade: { ...place(community), telefone: shown.contato ? shown.telefone : "" }, historia, eventos, celulas,
     estado: { participa: state.isMember, pedido: state.requestStatus, inscrito: going.filter((id) => eventos.some((event) => event.id === id)) },
-    pessoa: user ? { nome: user.nome, email: user.email } : null,
+    pessoa: user ? { nome: user.nome, email: user.email } : null, pedir: link ? `/pedir/${link.link.token}` : null, cultos: live.publica ? live.itens.filter((item) => item.ativo) : [],
   };
 }

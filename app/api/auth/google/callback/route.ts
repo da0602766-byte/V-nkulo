@@ -1,4 +1,5 @@
 import { getD1 } from "../../../../../db";
+import { confirmByGoogle } from "../../../../lib/email-confirmation";
 import { attachSessionCookie, createSession, getSessionUser, normalizeEmail } from "../../../../lib/local-auth";
 import { auditAccess } from "../../../../lib/access-security";
 import { AuthLinkError, linkAuthAfterVerifiedGoogleLogin } from "../../../../lib/supabase-auth-link";
@@ -76,6 +77,7 @@ export async function GET(request: Request) {
       }
     }
     await saveGoogleConnection(userId, identity, tokens, state.purpose === "drive");
+    await confirmByGoogle(userId, identity.email);
     if (state.purpose === "drive") {
       await auditAccess("GOOGLE_DRIVE_CONNECTED", userId, { channel: nativeHandoff ? "android" : "web" }).catch(() => {});
     }

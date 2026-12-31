@@ -1,5 +1,6 @@
 import { getD1 } from '../../../../../db';
 import { normalizeCpf } from '../../../../lib/cpf';
+import { emailProblem } from '../../../../lib/email-check';
 import { privateHash, rateLimit, secureToken } from '../../../../lib/access-security';
 import { readContractLink, requestPlans } from '../../../../lib/contracting';
 import { parseHierarchyLevels } from '../../../../lib/community-hierarchy.mjs';
@@ -32,6 +33,7 @@ export async function POST(request:Request,context:Context) {
   if(existing && (!existing.ativo || (existing.cpf_hash && existing.cpf_hash!==row.cpf_hash) || !existing.senha_salt || !await verifyPassword(senha,existing.senha_salt,existing.senha_hash))) return Response.json({error:'Não foi possível confirmar as credenciais do responsável.'},{status:401});
   const identity=await db.prepare('SELECT usuario_id FROM identidades_cpf WHERE cpf_hash=?').bind(row.cpf_hash).first<{usuario_id:number}>();
   if(identity && identity.usuario_id!==existing?.id) return Response.json({error:'Não foi possível confirmar as credenciais do responsável.'},{status:409});
+  if(!existing){const problem=await emailProblem(email);if(problem)return Response.json({error:problem},{status:400});}
   const password=existing ? null : await hashPassword(senha);
   const claim=secureToken();
   const results=await db.batch([

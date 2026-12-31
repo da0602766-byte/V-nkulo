@@ -1,4 +1,5 @@
 import { getD1 } from '../../../../../db';
+import { cleanupExternalContacts } from '../../../../lib/external-requests';
 import { requireTenantPermission } from '../../../../lib/tenant';
 import { canManageRequests, canReadPastoral } from '../../../../lib/request-access';
 
@@ -27,5 +28,6 @@ export async function DELETE(request: Request) {
     db.prepare(`INSERT INTO auditoria_piloto(comunidade_id,usuario_id,evento,resultado,metadados) SELECT ?,?,'SOLICITACAO_EXCLUIDA','SUCESSO',? WHERE EXISTS(SELECT 1 FROM solicitacoes_comunidade s WHERE ${permitted})`).bind(community,user,JSON.stringify({solicitacaoId:id}),...bindings),
     db.prepare(`DELETE FROM solicitacoes_comunidade WHERE id IN (SELECT s.id FROM solicitacoes_comunidade s WHERE ${permitted})`).bind(...bindings),
   ]);
+  await cleanupExternalContacts(db);
   return results[1].meta.changes?Response.json({ok:true}):Response.json({error:'O pedido já foi excluído.'},{status:409});
 }

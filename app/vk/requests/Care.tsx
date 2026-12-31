@@ -16,13 +16,13 @@ const person = (item: Assignee) => face({ id: item.id, nome: item.nome, foto: it
 
 export async function take(store: RequestStore, row: Row) {
   await store.care(row, "ASSUMIR_ITEM");
-  say({ i: "hands", t: "Você assumiu este pedido", s: told(row.person.nome), l: "Desfazer", f: () => { store.care(row, "DEVOLVER_ITEM").catch(sayError); } });
+  say({ i: "hands", t: "Você assumiu este pedido", s: told(row), l: "Desfazer", f: () => { store.care(row, "DEVOLVER_ITEM").catch(sayError); } });
 }
 
 /** Um pedido na mão de quem cuida: ler, assumir, responder, registrar e concluir. */
 export default function CareSheet({ row, store, onClose }: { row: Row; store: RequestStore; onClose: () => void }) {
   const [view, setView] = useState<View>("");
-  const [kind, setKind] = useState(0);
+  const [kind, setKind] = useState(row.outside ? 1 : 0);
   const [record, setRecord] = useState("NOTA_INTERNA");
   const [text, setText] = useState("");
   const look = REQUEST_LOOK[row.category], people = canCare(row, store.central.assignees), close = () => setView("");
@@ -48,13 +48,14 @@ export default function CareSheet({ row, store, onClose }: { row: Row; store: Re
     <div className={k("row")}><Av p={row.person} z={56} /><span className={k("g")}><h2>{row.title}</h2><span className={k("mute sm")}>{row.person.nome} · {look.label} · {requestAgo(row.date)}</span></span></div>
     <p style={{ margin: "16px 0", fontSize: 17, lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{row.text}</p>
     <div className={k("row")} style={{ flexWrap: "wrap", gap: 8 }}><Tag c={row.final ? "ok" : "v"}>{statusName(row.status, Boolean(row.owner))}</Tag>{row.urgent && !row.final && <Tag c="bad">Urgente</Tag>}
-      {row.phone ? <a className={k("tag ok")} href={`tel:${row.phone.replace(/[^\d+]/g, "")}`}><Ic n="phone" s={14} />{row.phone}</a> : <Tag><Ic n="lock" s={14} />{row.phoneAllowed ? "Sem telefone no perfil" : "Telefone não autorizado"}</Tag>}
+      {row.phone ? <a className={k("tag ok")} href={`tel:${row.phone.replace(/[^\d+]/g, "")}`}><Ic n="phone" s={14} />{row.phone}</a> : <Tag><Ic n="lock" s={14} />{row.phoneAllowed ? "Sem telefone no perfil" : row.outside ? "Sem telefone" : "Telefone não autorizado"}</Tag>}
       {CONTACT_NAMES[row.contact] && <Tag>{CONTACT_NAMES[row.contact]}</Tag>}{row.preferred && <Tag><Ic n="cal" s={14} />{requestWhen(row.preferred)}</Tag>}{row.availability && <Tag><Ic n="clock" s={14} />{row.availability}</Tag>}</div>
+    {row.outside && <div style={{ marginTop: 12 }}><Note i="link">Esta pessoa pediu pelo link e não usa o Vínkulo. {row.phone ? "Fale com ela pelo telefone." : "Ela não deixou telefone."}</Note>{row.phone && <a className={k("btn s w")} style={{ marginTop: 10 }} href={`https://wa.me/${row.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer"><span className={k("lbl")}><Ic n="chat" s={20} />Chamar no WhatsApp</span></a>}</div>}
     {row.audience && <div style={{ marginTop: 12 }}><Note i="eye">{row.audience}</Note></div>}
     <div className={k("list")} style={{ marginTop: 14 }}>{lines.map(([icon, label, value, to, late]) => <button key={label} type="button" className={k("item")} style={{ minHeight: 60 }} aria-haspopup={to === "urgent" ? undefined : "dialog"} onClick={() => (to === "urgent" ? urgent() : setView(to))}>
       <span className={k("icn")} style={{ width: 40, height: 40, borderRadius: 13 }}><Ic n={icon} s={20} /></span><span className={k("g")}><span className={k("mute sm")}>{label}</span><b className={k("b")} style={late ? { color: "var(--bad)" } : undefined}>{value}</b></span><Ic n="next" s={18} c="mute" /></button>)}</div>
     <h3 style={{ margin: "22px 0 10px" }}>Registrar</h3>
-    <Seg label="Quem lê" items={["Para o membro", "Nota interna"]} at={kind} go={setKind} />
+    {!row.outside && <Seg label="Quem lê" items={["Para o membro", "Nota interna"]} at={kind} go={setKind} />}
     {kind === 1 && <div className={k("chips wrapc")} style={{ marginTop: 10 }} role="group" aria-label="Tipo de nota">{([["NOTA_INTERNA", "Anotação"], ["TENTATIVA_CONTATO", "Tentei contato"], ...(row.category === "VISITA" ? [["REGISTRO_VISITA", "Fiz a visita"]] : [])] as [string, string][]).map(([id, label]) => <button key={id} type="button" className={k("chip", record === id && "on")} aria-pressed={record === id} onClick={() => setRecord(id)}>{label}</button>)}</div>}
     <div className={k("ev", kind ? "int" : "pub")} style={{ margin: "10px 0 0" }}><div className={k("row sm b")} style={{ gap: 7 }}><Ic n={kind ? "lock" : "eye"} s={17} />{kind ? "Só a equipe autorizada lê" : `${first(row.person.nome)} vai receber e ler`}</div>
       <textarea aria-label="Escreva o registro" rows={2} maxLength={2000} value={text} onChange={(event) => setText(event.target.value)} style={{ width: "100%", border: 0, background: "none", outline: 0, resize: "none", marginTop: 8 }} placeholder={!kind ? "Escreva uma mensagem de cuidado" : record === "TENTATIVA_CONTATO" ? "Como foi a tentativa?" : record === "REGISTRO_VISITA" ? "Como foi a visita?" : "Anote algo para a equipe"} />
@@ -66,7 +67,7 @@ export default function CareSheet({ row, store, onClose }: { row: Row; store: Re
   </Sheet>
     {view === "who" && <WhoSheet row={row} people={people} store={store} onClose={close} />}
     {view === "date" && <DateSheet title="Próximo retorno" value={row.next} onClose={close} clear={row.next ? "Tirar lembrete" : ""} save={async (value) => { await store.care(row, "AJUSTAR_ITEM", { proximoRetornoEm: value }); say({ i: "clock", t: value ? "Lembrete marcado" : "Lembrete retirado" }); }} />}
-    {view === "visit" && <DateSheet title="Quando é a visita?" value={row.visit} days onClose={close} save={async (value) => { await update({ visitaAgendadaEm: value, status: ["ABERTO", "AGUARDANDO_CONTATO", "EM_PROCESSO"].includes(row.status) ? "VISITA_AGENDADA" : row.status }); say({ i: "cal", t: "Visita marcada", s: told(row.person.nome) }); }} />}
+    {view === "visit" && <DateSheet title="Quando é a visita?" value={row.visit} days onClose={close} save={async (value) => { await update({ visitaAgendadaEm: value, status: ["ABERTO", "AGUARDANDO_CONTATO", "EM_PROCESSO"].includes(row.status) ? "VISITA_AGENDADA" : row.status }); say({ i: "cal", t: "Visita marcada", s: told(row) }); }} />}
     {view === "status" && <StatusSheet row={row} onClose={close} save={update} />}
     {view === "story" && <StorySheet row={row} actor={store.central.currentActor.id} store={store} save={update} onClose={close} />}
     {view === "delete" && <Sheet t="Excluir este pedido?" onClose={close} foot={<><Btn c="s" onClick={close}>Manter pedido</Btn><Hold i="trash" onDone={() => { close(); onClose(); store.remove(row.requestId); }}>Segure para excluir</Hold></>}><p>“{row.title}”, de {row.person.nome}, some com todo o histórico, para a equipe e para quem pediu.</p></Sheet>}
@@ -117,9 +118,9 @@ function StatusSheet({ row, save, onClose }: { row: Row; save: (change: Record<s
   const list = statusesOf(row.category);
   const [status, setStatus] = useState(list.includes(row.status) ? row.status : "EM_ACOMPANHAMENTO");
   const [text, setText] = useState("");
-  return <Sheet t="Situação" onClose={onClose} foot={<Btn run={async () => { await save({ status, mensagemAtendimento: text.trim() }); return () => { onClose(); say({ i: "check", t: "Situação atualizada", s: told(row.person.nome) }); }; }}>Salvar</Btn>}>
+  return <Sheet t="Situação" onClose={onClose} foot={<Btn run={async () => { await save({ status, mensagemAtendimento: text.trim() }); return () => { onClose(); say({ i: "check", t: "Situação atualizada", s: told(row) }); }; }}>Salvar</Btn>}>
     <div className={k("stack")} role="radiogroup" aria-label="Situação">{list.map((id) => <Opt key={id} on={status === id} go={() => setStatus(id)}><b className={k("b g")}>{statusName(id)}</b></Opt>)}</div>
-    <label className={k("field")} style={{ marginTop: 16 } as CSSProperties}><span>Mensagem para {first(row.person.nome)} <span className={k("mute")}>(opcional)</span></span><textarea maxLength={2000} value={text} placeholder="Ex.: marcamos a visita para sábado, às 15h." onChange={(event) => setText(event.target.value)} /></label>
+    {!row.outside && <label className={k("field")} style={{ marginTop: 16 } as CSSProperties}><span>Mensagem para {first(row.person.nome)} <span className={k("mute")}>(opcional)</span></span><textarea maxLength={2000} value={text} placeholder="Ex.: marcamos a visita para sábado, às 15h." onChange={(event) => setText(event.target.value)} /></label>}
     {!row.owner && <div style={{ marginTop: 12 }}><Note i="hands">O pedido passa a ficar com você.</Note></div>}
   </Sheet>;
 }

@@ -70,7 +70,7 @@ test("encoding failures release the bitmap and never upload oversized photos", a
   const env = imageEnvironment(t, { bytes: 700 * 1024 });
   await assert.rejects(prepareImageForUpload(photo(), "post-image"), /Não foi possível otimizar/);
   assert.equal(env.closed, true);
-  assert.equal(env.frames.length, 3);
+  assert.equal(env.frames.length, 5);
   assert.ok(env.frames.every(frame => frame.width <= 1920));
 });
 

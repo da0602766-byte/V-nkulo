@@ -9,6 +9,8 @@ import { say, sayError } from "../say";
 import Sheet from "../Sheet";
 import { cap, moment } from "../time";
 import { Btn, Chips, Ic, Note, Seg, Tog } from "../ui";
+import CropSheet, { type Cropped } from "./Crop";
+import { shape } from "./Photo";
 import { extraTitle, REACTIONS } from "./Post";
 import { postLinks, type EventItem, type FeedItem } from "./feed";
 
@@ -17,11 +19,12 @@ const CHANNELS = [["feed", "Só no mural"], ["both", "Mural e lateral"], ["sideb
 const MAX = 3000;
 type Channel = (typeof CHANNELS)[number][0];
 export type Draft = {
-  text: string; title: string; image: string; alt: string; audience: 0 | 1; teams: number[]; category: string; links: string; event: number;
+  text: string; title: string; image: string; /** Largura e altura, para o mural mostrar a foto inteira. */ size: { w: number; h: number }; alt: string; audience: 0 | 1; teams: number[]; category: string; links: string; event: number;
   comments: boolean; moment: boolean; channel: Channel;
 };
-export const blankDraft = (): Draft => ({ text: "", title: "", image: "", alt: "", audience: 0, teams: [], category: "COMUNIDADE", links: "", event: 0, comments: true, moment: false, channel: "feed" });
-const draftOf = (post: FeedItem): Draft => ({ ...blankDraft(), text: post.conteudo || post.resumo, title: extraTitle(post), image: post.imagem_url || "", alt: post.imagem_alt || "", category: post.categoria, links: postLinks(post.links_json).join("\n"), comments: post.comentarios_habilitados !== 0 });
+const NO_SIZE = { w: 0, h: 0 };
+export const blankDraft = (): Draft => ({ text: "", title: "", image: "", size: NO_SIZE, alt: "", audience: 0, teams: [], category: "COMUNIDADE", links: "", event: 0, comments: true, moment: false, channel: "feed" });
+const draftOf = (post: FeedItem): Draft => ({ ...blankDraft(), text: post.conteudo || post.resumo, title: extraTitle(post), image: post.imagem_url || "", size: { w: Number(post.imagem_width) || 0, h: Number(post.imagem_height) || 0 }, alt: post.imagem_alt || "", category: post.categoria, links: postLinks(post.links_json).join("\n"), comments: post.comentarios_habilitados !== 0 });
 /** Sem título escrito, a primeira frase vira o título usado nos avisos e no link. */
 export const titleFrom = (text: string) => { const line = text.trim().split(/\n/)[0].trim(), end = line.search(/[.!?](\s|$)/), phrase = end > 7 ? line.slice(0, end) : line; return phrase.length > 90 ? `${phrase.slice(0, 88).replace(/\s+\S*$/, "")}…` : phrase; };
 
@@ -41,6 +44,7 @@ export default function PublishSheet({ me, communityName, edit, draft, setDraft,
   const [sending, setSending] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [teams, setTeams] = useState<{ id: number; nome: string }[] | null>(null);
+  const [framing, setFraming] = useState<File | null>(null), original = useRef<File | null>(null);
   const field = useRef<HTMLTextAreaElement>(null), file = useRef<HTMLInputElement>(null);
   const latest = useRef(value);
   useEffect(() => { latest.current = value; });
@@ -53,12 +57,26 @@ export default function PublishSheet({ me, communityName, edit, draft, setDraft,
     return () => controller.abort();
   }, [teams, value.audience]);
 
-  async function upload(picked?: File | null) {
+  /** Toda imagem passa pelo enquadramento antes de ir para o mural. */
+  function pick(picked?: File | null) {
     if (!picked) return;
-    if (!picked.type.startsWith("image/")) { sayError("Escolha um arquivo de imagem."); return; }
+    if (!picked.type.startsWith("image/") || picked.type === "image/svg+xml") { sayError("Escolha uma foto em JPG, PNG ou WebP."); return; }
+    original.current = picked; setFraming(picked);
+  }
+  /** Reabre a foto original; numa edição, parte da imagem já publicada. */
+  async function reframe() {
+    if (original.current) { setFraming(original.current); return; }
     setSending(true);
-    try { const saved = await saveImageOutsidePlatform(picked, "post-image"); (edit ? setLocal : setDraft)({ ...latest.current, image: saved.url }); }
-    catch (cause) { sayError(cause); } finally { setSending(false); }
+    try {
+      const response = await fetch(value.image), blob = response.ok ? await response.blob() : null;
+      if (!blob?.type.startsWith("image/")) throw new Error("Esta imagem não abriu para ajuste. Escolha a foto de novo.");
+      setFraming(new File([blob], "imagem", { type: blob.type }));
+    } catch (cause) { sayError(cause); } finally { setSending(false); }
+  }
+  async function use({ file: chosen, w, h }: Cropped) {
+    const saved = await saveImageOutsidePlatform(chosen, "post-image");
+    (edit ? setLocal : setDraft)({ ...latest.current, image: saved.url, size: { w, h } });
+    setFraming(null);
   }
   function pull(id: number) {
     const event = events.find((item) => item.id === id);
@@ -69,7 +87,7 @@ export default function PublishSheet({ me, communityName, edit, draft, setDraft,
   const text = value.text.trim(), ready = text.length > 2 && !sending && (value.audience === 0 || value.teams.length > 0);
 
   const save = (status: "PUBLICADA" | "RASCUNHO") => async () => {
-    const body = { titulo: value.title.trim() || titleFrom(text), conteudo: text, categoria: value.category, status, comentariosHabilitados: value.comments, imagemUrl: value.image, imagemAlt: value.alt.trim(), links: value.links.split(/\r?\n/).map((link) => link.trim()).filter(Boolean) };
+    const body = { titulo: value.title.trim() || titleFrom(text), conteudo: text, categoria: value.category, status, comentariosHabilitados: value.comments, imagemUrl: value.image, imagemWidth: value.size.w, imagemHeight: value.size.h, imagemAlt: value.alt.trim(), links: value.links.split(/\r?\n/).map((link) => link.trim()).filter(Boolean) };
     if (edit) {
       await ask(`/api/pilot/publicacoes/${edit.id}`, { method: "PATCH", body, fallback: "Não foi possível salvar." });
       return () => { onClose(); void onDone(null); say({ i: "check", t: status === "RASCUNHO" ? "Voltou para rascunho" : "Publicação atualizada" }); };
@@ -86,29 +104,31 @@ export default function PublishSheet({ me, communityName, edit, draft, setDraft,
     };
   };
 
+  if (framing) return <CropSheet file={framing} onUse={use} onBack={() => setFraming(null)} onClose={() => setFraming(null)} />;
+
   if (preview) return <Sheet full t="Como vai aparecer" stepKey="previa" onClose={onClose} onBack={() => setPreview(false)} foot={<Btn i="send" run={save("PUBLICADA")} disabled={!ready}>{edit ? "Salvar" : "Publicar"}</Btn>}>
     <article className={k("post")} style={{ paddingTop: 0 }}><div className={k("row")}><Av p={me} z={44} /><div className={k("g")}><b className={k("b")}>{me.nome}</b><HqL p={me} x="agora" /></div></div>
       {value.title.trim() && <h3 style={{ marginTop: 12 }}>{value.title}</h3>}<p className={k("ptx")} style={{ marginTop: 12 }}>{text}</p>
-      {value.image && <div className={k("pic")}><span className={k("fot")}><SafeImage src={value.image} alt={value.alt} /></span></div>}
+      {value.image && <div className={k("pic")} style={shape(value.size)}><span className={k("fot")}><SafeImage src={value.image} alt={value.alt} /></span></div>}
       <div className={k("acts")} aria-hidden="true"><button type="button" tabIndex={-1}><Ic n={REACTIONS[0].i} s={21} />Amém <span className={k("num")}>0</span></button><button type="button" tabIndex={-1}><Ic n="chat" s={21} /><span className={k("num")}>0</span></button></div></article>
     <div style={{ marginTop: 16 }}><Note i={value.audience ? "flag" : "people"}>{value.audience ? `Vai para ${(teams || []).filter((team) => value.teams.includes(team.id)).map((team) => team.nome).join(", ")}.` : `Vai para toda a comunidade ${communityName}.`}</Note></div>
   </Sheet>;
 
   return <Sheet full t={edit ? "Editar publicação" : "Nova publicação"} stepKey="escrever" onClose={onClose} onBack={undefined} busy={sending}
     foot={<Btn i="send" run={save("PUBLICADA")} disabled={!ready}>{edit ? "Salvar" : "Publicar"}</Btn>}>
-    <div data-drag={dragging || undefined} className={k("pub")} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true); } }} onDragLeave={() => setDragging(false)}
-      onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDragging(false); void upload(event.dataTransfer.files[0]); }}>
+    <div data-drag={dragging || undefined} className={k("escreve")} onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(true); } }} onDragLeave={() => setDragging(false)}
+      onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDragging(false); pick(event.dataTransfer.files[0]); }}>
       <div className={k("row")} style={{ marginBottom: 12 }}><Av p={me} z={42} /><span className={k("g")}><b className={k("b")} style={{ display: "block" }}>{me.nome}</b><span className={k("mute sm")}>Mural da comunidade</span></span></div>
       <textarea ref={field} className={k("po")} maxLength={MAX} placeholder="O que você quer contar para a comunidade?" aria-label="Texto da publicação" value={value.text} onChange={(event) => set({ text: event.target.value })}
-        onPaste={(event) => { const picked = [...event.clipboardData.files].find((item) => item.type.startsWith("image/")); if (picked) { event.preventDefault(); void upload(picked); } }} />
+        onPaste={(event) => { const picked = [...event.clipboardData.files].find((item) => item.type.startsWith("image/")); if (picked) { event.preventDefault(); pick(picked); } }} />
       {value.text.length > MAX - 200 && <p className={k("mute sm")} aria-live="polite">{MAX - value.text.length} caracteres restantes</p>}
-      {value.image && <div className={k("pic rise")} style={{ height: 190, borderRadius: 20, overflow: "hidden" }}><span className={k("fot")}><SafeImage src={value.image} alt="Imagem escolhida" /></span></div>}
+      {value.image && <div className={k("pic pubpic")} style={shape(value.size)}><span className={k("fot")}><SafeImage key={value.image} src={value.image} alt="Imagem escolhida" /></span><button type="button" className={k("btn k sml")} disabled={sending} onClick={() => void reframe()}><span className={k("lbl")}><Ic n="edit" s={17} />Mover ou cortar</span></button></div>}
       <div className={k("lab")} style={{ margin: "14px 0 8px" }}>Imagem</div>
       <div className={k("row")} style={{ gap: 10 }}>
         {value.image && <span className={k("th on")}><SafeImage src={value.image} alt="" /></span>}
         <button type="button" className={k("th nova")} disabled={sending} onClick={() => file.current?.click()} aria-label={value.image ? "Trocar a imagem" : "Escolher uma imagem"}>{sending ? <i className={k("gir")} /> : <Ic n={value.image ? "swap" : "img"} />}</button>
-        {value.image && <button type="button" className={k("th nova")} onClick={() => set({ image: "", alt: "" })} aria-label="Tirar a imagem"><Ic n="trash" /></button>}
-        <input ref={file} type="file" accept="image/*" hidden onChange={(event) => { const picked = event.target.files?.[0]; event.target.value = ""; void upload(picked); }} />
+        {value.image && <button type="button" className={k("th nova")} onClick={() => { original.current = null; set({ image: "", size: NO_SIZE, alt: "" }); }} aria-label="Tirar a imagem"><Ic n="trash" /></button>}
+        <input ref={file} type="file" accept="image/*" hidden onChange={(event) => { const picked = event.target.files?.[0]; event.target.value = ""; pick(picked); }} />
       </div>
       {value.image && <label className={k("field")} style={{ marginTop: 14 }}><span>O que aparece na imagem</span><input maxLength={180} value={value.alt} onChange={(event) => set({ alt: event.target.value })} placeholder="Para quem usa leitor de tela" /></label>}
       {!edit && <><div className={k("lab")} style={{ margin: "18px 0 8px" }}>Quem pode ver</div>

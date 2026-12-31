@@ -10,6 +10,7 @@ test('exclusão usa D1 real: consulta sem UNION excessivo, remoção atômica e 
   const mf = new Miniflare(convertV4MiniflareOptions({modules:true,compatibilityDate:'2026-05-15',cf:false,d1Databases:['DB'],script:`
     function isSystemOwnerAccount(user){return user.id===1;} function scheduleWebPushDelivery(){}
     ${await compile('../app/lib/account-deletion-recipients.ts')}
+    ${await compile('../app/lib/email-confirmation-key.ts')}
     ${await compile('../app/lib/delete-user-account.ts')}
     export default {fetch(request,env){return deleteUserAccount(env.DB,1,Number(new URL(request.url).searchParams.get('id')||2));}}
   `}));

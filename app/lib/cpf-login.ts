@@ -3,6 +3,7 @@ import { attachSessionCookie, createFirstAccessToken, createSession, isSystemOwn
 import { normalizeCpf } from './cpf';
 import { privateHash, rateLimit, auditAccess } from './access-security';
 import { safeRelativeReturnPath } from './safe-return-path';
+import { maskEmail, pendingConfirmation, sendConfirmation } from './email-confirmation';
 import { AuthLinkError, linkAuthAfterVerifiedLogin } from './supabase-auth-link';
 
 export async function loginWithCpf(request: Request, owner: boolean) {
@@ -24,6 +25,14 @@ export async function loginWithCpf(request: Request, owner: boolean) {
   if (!user?.ativo || !valid || (user.bloqueado_ate && Date.parse(user.bloqueado_ate)>Date.now()) || (owner && !isSystemOwnerAccount(user))) {
     await auditAccess(owner ? 'LOGIN_PROPRIETARIO' : 'LOGIN_CPF', null, {}, null, 'NEGADO');
     return fail();
+  }
+  const pending = await pendingConfirmation(db, user.id);
+  if (pending) {
+    const state = await sendConfirmation(user.id), email = maskEmail(user.email);
+    await auditAccess('LOGIN_CPF', user.id, {motivo:'EMAIL_PENDENTE'}, null, 'NEGADO');
+    const message = state === 'failed' ? 'Falta confirmar seu e-mail, mas o envio falhou agora. Tente de novo em alguns minutos.'
+      : `Falta confirmar seu e-mail. Abra o link que enviamos para ${email}.`;
+    return form ? fail(403, message) : Response.json({error:message,confirmar:{email,trocar:pending.trocar===true,enviado:state!=='failed'}},{status:403,headers:{'Cache-Control':'no-store'}});
   }
   await db.prepare('UPDATE usuarios SET tentativas_login=0,bloqueado_ate=NULL WHERE id=?').bind(user.id).run();
   let redirect = owner ? '/proprietario' : safeRelativeReturnPath(payload.returnTo, '/painel');

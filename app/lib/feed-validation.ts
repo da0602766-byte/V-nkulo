@@ -30,6 +30,9 @@ export function parseFeedPostPayload(payload: unknown) {
   const imagemUrl = safePostImage(body.imagemUrl);
   const imagemAlt = clean(body.imagemAlt, 180);
   const links = parsePostLinks(body.links);
+  // Só servem para reservar o espaço da foto; fora do normal, ficam sem valor.
+  const width = Number(body.imagemWidth), height = Number(body.imagemHeight);
+  const sized = [width, height].every((side) => Number.isInteger(side) && side > 0 && side <= 20000);
 
   if (!titulo || !conteudo) {
     return { error: "Título e conteúdo são obrigatórios." } as const;
@@ -52,8 +55,8 @@ export function parseFeedPostPayload(payload: unknown) {
     imagemUrl,
     imagemThumbnailUrl: imagemUrl,
     imagemAlt,
-    imagemWidth: 0,
-    imagemHeight: 0,
+    imagemWidth: imagemUrl && sized ? width : 0,
+    imagemHeight: imagemUrl && sized ? height : 0,
     links,
     linksJson: JSON.stringify(links),
   } as const;
