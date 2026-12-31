@@ -42,8 +42,8 @@ export default function Team({ store, ministry, tab: asked, goTab, now, userId, 
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {ministry.banner_url ? <img src={ministry.banner_url} alt="" /> : <Ic n={look.i} s={170} c="bigi" />}
       <div className={k("row between")}><Tag>{lead ? `${lead} lidera` : "Sem liderança definida"}</Tag><button type="button" className={k("ib")} aria-pressed={favorite} aria-label={`Favoritar ${ministry.nome}`} onClick={onFavorite}><Ic n="star" c={favorite ? "fav" : undefined} /></button></div>
-      <div><h1>{ministry.nome}</h1><p style={{ marginTop: 4, opacity: .85 }}>{plural(ministry.total_integrantes, "integrante", "integrantes")}{next ? ` · próxima escala ${nextText(next.inicia_em).toLowerCase()}` : " · sem escala marcada"}</p></div></div>
-    <div className={k("row")} style={{ gap: 12 }}><div className={k("g")} style={{ minWidth: 0 }}><Tabs label={`Áreas de ${ministry.nome}`} items={tabs} at={tab} go={goTab} /></div>{plan && <span className={k("deskact")}><Btn c="sml" i="plus" onClick={() => onPlan()}>Nova escala</Btn></span>}</div>
+      <div className={k("row between")} style={{ gap: 16 }}><div><h1>{ministry.nome}</h1><p style={{ marginTop: 4, opacity: .85 }}>{plural(ministry.total_integrantes, "integrante", "integrantes")}{next ? ` · próxima escala ${nextText(next.inicia_em).toLowerCase()}` : " · sem escala marcada"}</p></div>{plan && <span className={k("deskact")}><Btn c="sml" i="plus" onClick={() => onPlan()}>Nova escala</Btn></span>}</div></div>
+    <Tabs label={`Áreas de ${ministry.nome}`} items={tabs} at={tab} go={goTab} />
     <div key={tab} className={k("narrow rise")} style={{ paddingTop: 16 }}>
       {tab === "painel" && <>
         {ministry.status === "INATIVO" && <p className={k("mute")} style={{ marginBottom: 14 }}>Este ministério está pausado. Reative em Ajustes para montar escalas.</p>}
@@ -135,7 +135,7 @@ function Groups({ store, ministry, manage }: { store: Store; ministry: Ministry;
   const [open, setOpen] = useState<Group | "nova" | null>(null);
   const photo = (id: number) => { const person = ministry.voluntarios.find((item) => item.id === id); return person && face({ nome: person.nome, foto: person.foto_perfil, id: person.usuario_id, titulo: person.titulo_oficial }); };
   return <>{store.teams.length ? <div className={k("stack")}>{store.teams.map((team, index) => { const inside = <><span className={k("icn")} style={{ background: TINTS[index % 4][0], color: TINTS[index % 4][1] }}><Ic n="people" /></span><span className={k("g")}><b className={k("b")}>{team.nome}</b><span className={k("mute sm")} style={{ display: "block" }}>{plural(team.membros.length, "integrante", "integrantes")}</span></span><Avs list={team.membros.slice(0, 3).map((item) => photo(item.voluntario_id) || face(item))} z={34} /></>;
-    return manage ? <button key={team.id} type="button" className={k("card row")} onClick={() => setOpen(team)}>{inside}</button> : <div key={team.id} className={k("card row")}>{inside}</div>; })}</div>
+    return manage ? <button key={team.id} type="button" className={k("card row")} style={{ textAlign: "left", width: "100%" }} onClick={() => setOpen(team)}>{inside}</button> : <div key={team.id} className={k("card row")}>{inside}</div>; })}</div>
     : <Empty i="people" t="Nenhuma equipe montada" s={manage ? "Separe quem costuma servir junto. Depois é só tocar para montar a escala." : "Quando a liderança separar as equipes, elas aparecem aqui."} />}
     {manage && <div style={{ marginTop: 14 }}><Btn c="s w" i="plus" onClick={() => setOpen("nova")}>Nova equipe</Btn></div>}
     {open && <GroupSheet store={store} ministry={ministry} team={open === "nova" ? null : open} onClose={() => setOpen(null)} />}</>;

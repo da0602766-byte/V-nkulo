@@ -34,10 +34,3 @@ test("líderes, pastores, responsáveis e proprietário recebem permissão de te
   assert.match(route, /permissions\.includes\([\s\S]*?community\.theme\.manage/);
 });
 
-test("gestores de tema sem permissão de perfil não alteram dados institucionais", async () => {
-  const editor = await source("app/components/CommunityThemeEditor.tsx");
-
-  assert.match(editor, /setCanEditProfile\(Boolean\(communityResult\.canEdit\)\)/);
-  assert.match(editor, /if \(canEditProfile\) \{[\s\S]*?fetch\("\/api\/pilot\/comunidades"/);
-  assert.match(editor, /\{canEditProfile && \(/);
-});

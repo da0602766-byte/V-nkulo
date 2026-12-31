@@ -26,17 +26,14 @@ test("tema comunitário persiste um papel de parede separado de logo e banner", 
 });
 
 test("papel de parede exige permissão comunitária validada no backend", async () => {
-  const [route, editor] = await Promise.all([
+  const [route] = await Promise.all([
     source("app/api/pilot/community-theme/route.ts"),
-    source("app/components/CommunityThemeEditor.tsx"),
   ]);
 
   assert.match(route, /export async function PATCH[\s\S]*requireTenantPermission\("community\.theme\.manage"\)/);
   assert.match(route, /const canEditWallpaper = true;/);
   assert.match(route, /wallpaperUrl: canEditWallpaper[\s\S]*requestedWallpaper[\s\S]*currentTheme\.wallpaperUrl/);
   assert.match(route, /theme: await getCommunityTheme[\s\S]*?canEditWallpaper/);
-  assert.match(editor, /\{data\.canEditWallpaper && \(/);
-  assert.match(editor, /Papel de parede da página inicial/);
 });
 
 test("papel de parede usa imagem intensa no topo e degradê vertical até o fundo", async () => {

@@ -35,14 +35,3 @@ test("página compartilhada entrega og:image público para a prévia", async () 
   database.close();
 });
 
-test("ações móveis, comentários e inscritos usam painéis fora dos cartões", async () => {
-  const [events, styles] = await Promise.all([ source("app/components/EventsWorkspace.tsx"), source("app/globals.css"),
-  ]);
-  assert.match(events, /item\.inscritos\.slice\(0, 5\)/);
-  assert.match(events, /Pesquisar inscritos/);
-  assert.match(events, /event-registrant-search-overlay/);
-  // V147 moveu o anel de foco do form para o label que envolve o campo,
-  // porque o form passou a ter uma coluna a mais para o avatar do autor.
-  assert.match(styles, /\.community-comment-form > label:focus-within/);
-  assert.match(styles, /\.event-registrant-search-dialog/);
-});

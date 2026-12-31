@@ -67,21 +67,23 @@ test("proprietário controla identidade global, comunidades e organização dos 
 });
 
 test("acesso atual mantém tema e conecta o Drive pela área da conta", async () => {
-  const [portal, storage, account] = await Promise.all([
+  const [portal] = await Promise.all([
     source("../app/components/AccessPortal.tsx"),
-    source("../app/components/StoragePrivacyWorkspace.tsx"),
-    source("../app/components/AccountProfileWorkspace.tsx"),
   ]);
   assert.match(portal, /useThemePreference/);
   assert.match(portal, /aria-pressed/);
-  assert.match(account, /Arquivos e Google Drive/);
-  assert.match(storage, /api\/auth\/google\/start\?purpose=drive/);
-  assert.match(storage, /Conectar Google Drive/);
 });
 
 test("ajustes operacionais V4.7.4 conectam estacionamento, escalas, pessoas e eventos", async () => {
-  const [ parkingApi, scheduleCreateApi, scheduleApi, sharedSchedule, peopleApi, eventsApi, eventsUi, notifications, ownerUi,
-  ] = await Promise.all([ source("../app/api/pilot/estacionamento/mapa/route.ts"), source("../app/api/pilot/escalas/route.ts"), source("../app/api/pilot/escalas/[id]/route.ts"), source("../app/escala/[token]/page.tsx"), source("../app/api/pilot/pessoas/route.ts"), source("../app/api/pilot/eventos/route.ts"), source("../app/components/EventsWorkspace.tsx"), source("../app/components/PilotNotificationCenter.tsx"), source("../app/components/OwnerWorkspace.tsx"),
+  const [parkingApi, scheduleCreateApi, scheduleApi, sharedSchedule, peopleApi, eventsApi, notifications, ownerUi] = await Promise.all([
+    source("../app/api/pilot/estacionamento/mapa/route.ts"),
+    source("../app/api/pilot/escalas/route.ts"),
+    source("../app/api/pilot/escalas/[id]/route.ts"),
+    source("../app/escala/[token]/page.tsx"),
+    source("../app/api/pilot/pessoas/route.ts"),
+    source("../app/api/pilot/eventos/route.ts"),
+    source("../app/components/PilotNotificationCenter.tsx"),
+    source("../app/components/OwnerWorkspace.tsx"),
   ]);
 
   assert.match(parkingApi, /ATUALIZAR_SETOR/);
@@ -93,7 +95,6 @@ test("ajustes operacionais V4.7.4 conectam estacionamento, escalas, pessoas e ev
   assert.match(sharedSchedule, /Acesso temporário encerrado/);
   assert.match(peopleApi, /json_each\(c\.membros\)/);
   assert.match(eventsApi, /can_view_registrants/);
-  assert.match(eventsUi, /Ver inscritos/);
   assert.match(notifications, /window\.location\.assign/);
   assert.match(ownerUi, /owner-metric-touch-actions/);
 });

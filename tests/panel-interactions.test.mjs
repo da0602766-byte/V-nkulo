@@ -133,3 +133,28 @@ test('folha: abre com o foco nela, fecha com Esc e devolve o foco a quem abriu',
   sheet.close();assert.deepEqual(calls,['folha','fechar','quem abriu'],'enquanto envia, Esc não fecha');
   assert.notEqual(lab.document.body.style.overflow,'hidden');
 });
+
+const replyAll=async(lab,from,{items=[],status=200}={})=>{for(const request of lab.requests.slice(from)){
+  const data=status>=400?{error:'Calendário indisponível'}:/tarefas/.test(request.url)?{itens:[],responsaveis:[],usuarioId:1,lidera:false,limitado:false}:/lembretes/.test(request.url)?{itens:{},lista:[],man:true,conf:true,mud:true}:/eventos/.test(request.url)?{eventos:[]}:{itens:items,limitado:false};
+  await request.reply(data,status);}await settle();};
+const entry=(id,titulo)=>({id:`agenda-${id}`,camada:'PESSOAL',origemId:id,titulo,descricao:'',local:'',iniciaEm:'2026-12-30T15:00:00.000Z',terminaEm:'2026-12-30T16:00:00.000Z',status:'PLANEJADO',visibilidade:'PRIVADO',versao:1});
+
+test('calendário: a falha passageira guarda o que está na tela; o acesso retirado apaga na hora',async()=>{
+  const lab=screen(),{useCalendar}=lab.open('vk/calendar/store'),store=lab.mount(useCalendar),view=()=>store.render('2026-12-30',null,false);
+  view();await lab.wait();await replyAll(lab,0,{items:[entry(1,'Consulta particular')]});
+  assert.deepEqual(Array.from(view().items,item=>item.id),['agenda-1']);
+  let from=lab.requests.length;void view().refresh();await replyAll(lab,from,{status:503});
+  assert.equal(view().error,'Calendário indisponível');assert.equal(view().items.length,1);
+  from=lab.requests.length;void view().refresh();await replyAll(lab,from,{status:403});
+  assert.deepEqual([view().items.length,view().all.length,view().ready],[0,0,false]);
+  store.close();
+});
+
+test('calendário: trocar de mês cancela a leitura anterior e ignora a resposta atrasada',async()=>{
+  const lab=screen(),{useCalendar}=lab.open('vk/calendar/store'),store=lab.mount(useCalendar);
+  store.render('2026-12-30',null,false);await lab.wait();const old=lab.requests.length;assert.ok(old>=4);
+  store.render('2026-06-15',null,false);await lab.wait();
+  await replyAll(lab,old,{items:[entry(2,'Junho')]});
+  for(const request of lab.requests.slice(0,old))await request.reply({itens:[entry(3,'Dezembro')],eventos:[]});
+  assert.deepEqual(Array.from(store.render('2026-06-15',null,false).items,item=>item.id),['agenda-2']);store.close();
+});

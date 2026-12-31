@@ -4,14 +4,6 @@ import test from "node:test";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("event actions use an independent menu and expose both opening times", async () => {
-  const workspace = await read("app/components/EventsWorkspace.tsx");
-  assert.match(workspace, /actionMenuId/);
-  assert.match(workspace, /aria-expanded=\{actionMenuId === item\.id\}/);
-  assert.match(workspace, /Escalas disponíveis em/);
-  assert.match(workspace, /Reservas do estacionamento em/);
-});
-
 test("parking reservations use the published event without requiring personal confirmation", async () => {
   const availability = (await read("app/api/pilot/estacionamento/disponibilidade/route.ts")) + (await read("app/lib/parking-context.ts"));
   const reservations = await read("app/api/pilot/estacionamento/reservas/route.ts");

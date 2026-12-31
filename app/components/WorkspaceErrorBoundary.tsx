@@ -2,6 +2,8 @@
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { isModuleLoadError } from "../lib/module-load-error";
+import { k } from "../vk/k";
+import { Empty } from "../vk/ui";
 
 export default class WorkspaceErrorBoundary extends Component<
   { children: ReactNode; resetKey: string },
@@ -25,22 +27,10 @@ export default class WorkspaceErrorBoundary extends Component<
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return (
-      <section className="workspace-inline-error" role="alert">
-        <span aria-hidden="true">↻</span>
-        <div>
-          <p className="pilot-kicker">MÓDULO PRESERVADO</p>
-          <h1>Esta área não conseguiu carregar.</h1>
-          {this.state.reloadRequired ? (
-            <p>Não foi possível carregar os arquivos desta área. A página pode estar em uma versão anterior. Salve o que estiver editando em outras áreas antes de atualizar.</p>
-          ) : (
-            <p>O menu e a comunidade ativa continuam disponíveis. Tente novamente sem perder o restante da navegação.</p>
-          )}
-        </div>
-        <button type="button" onClick={() => this.state.reloadRequired ? window.location.reload() : this.setState({ failed: false, reloadRequired: false })}>
-          {this.state.reloadRequired ? "Atualizar página" : "Tentar novamente"}
-        </button>
-      </section>
-    );
+    const stale = this.state.reloadRequired;
+    return <section role="alert"><Empty i={stale ? "swap" : "alert"} t={stale ? "O Vínkulo foi atualizado" : "Esta área não abriu"}
+      s={stale ? "Atualize a página para abrir esta área. Se deixou algo pela metade em outra, salve antes." : "O resto continua funcionando. Tente de novo."}>
+      <button type="button" className={k("btn")} onClick={() => stale ? window.location.reload() : this.setState({ failed: false, reloadRequired: false })}>{stale ? "Atualizar página" : "Tentar novamente"}</button>
+    </Empty></section>;
   }
 }

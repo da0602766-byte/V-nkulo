@@ -19,14 +19,9 @@ test("denúncia fica nos três pontos e abre a publicação no contexto correto"
   assert.match(owner, /#publicacao-/);
 });
 
-test("agenda pública exige aprovação e votação reconcilia em tempo real", () => {
+test("agenda pública exige aprovação", () => {
   const agenda = read("app/api/pilot/agenda/route.ts");
-  const calendar = read("app/components/AgendaCalendar.tsx");
-  const events = read("app/components/EventsWorkspace.tsx");
   assert.match(agenda, /approvalStatus = publico && !canApprove \? "PENDENTE"/);
-  assert.match(calendar, /Aprovar publicação/);
-  assert.match(events, /setEvents\(\(current\) => current\.map/);
-  assert.match(events, /3_000/);
 });
 
 test("gestão, visitantes, notificações e mensagens seguem o novo layout", () => {

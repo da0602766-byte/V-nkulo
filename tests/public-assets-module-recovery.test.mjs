@@ -48,7 +48,7 @@ test('module error recovery reloads only by explicit action, and ordinary errors
     setState(value) { this.state = { ...this.state, ...value }; }
   }
   const { default: Boundary } = load('app/components/WorkspaceErrorBoundary.tsx', {
-    react: { Component }, 'react/jsx-runtime': { jsx, jsxs: jsx }, '../lib/module-load-error': moduleError,
+    react: { Component }, 'react/jsx-runtime': { jsx, jsxs: jsx }, '../lib/module-load-error': moduleError, '../vk/k': { k: String }, '../vk/ui': { Empty: 'div' },
   }, { window: { location: { reload: () => reloads++ } } });
   const boundary = new Boundary({ resetKey: 'one', children: 'Atual' });
   boundary.state = Boundary.getDerivedStateFromError(new Error('Failed to fetch dynamically imported module'));
@@ -67,6 +67,14 @@ test('module error recovery reloads only by explicit action, and ordinary errors
   boundary.props = { resetKey: 'two', children: 'Atual' };
   boundary.componentDidUpdate({ resetKey: 'one' });
   assert.equal(boundary.state.reloadRequired, false);
+});
+
+test('a screen that fails to load hands the failure over instead of waiting forever', () => {
+  const { moduleWait } = load('app/vk/module-wait.tsx', { 'react/jsx-runtime': { jsx, jsxs: jsx }, './ui': { Wait: 'espera' } });
+  const Loading = moduleWait('Abrindo'), failure = new Error('Failed to fetch dynamically imported module');
+  assert.equal(Loading({ error: null }).type, 'espera');
+  assert.throws(() => Loading({ error: failure }), (error) => error === failure);
+  for (const path of ['app/components/PilotDashboard.tsx', 'app/vk/parking/More.tsx']) assert.doesNotMatch(source(path), /loading: \(\) => <Wait/);
 });
 
 test('route-level error recovery provides the same safe action', () => {

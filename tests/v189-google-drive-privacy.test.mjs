@@ -81,12 +81,10 @@ test("chat grava direto no banco do sistema e nunca mais no Drive", async () => 
 });
 
 test("interface explica destino e deixa anexos de publicação sob demanda", async () => {
-  const [privacy, storage] = await Promise.all([ read("app/privacidade/page.tsx"), read("app/components/StoragePrivacyWorkspace.tsx"),
+  const [privacy] = await Promise.all([
+    read("app/privacidade/page.tsx"),
   ]);
   assert.match(privacy, /não mantém cópia do conteúdo/i);
-  assert.match(storage, /O conteúdo compartilhado segue disponível na comunidade/);
-  assert.match(storage, /Carregar os mais recentes automaticamente/);
-  assert.match(storage, /O download manual está sempre disponível/);
   const actions = await read("app/components/FileSaveActions.tsx");
   assert.match(actions, /run\("download"\)/);
   assert.match(actions, /Baixar no aparelho/);

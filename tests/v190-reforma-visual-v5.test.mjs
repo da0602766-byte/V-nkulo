@@ -204,34 +204,6 @@ test("o badge da célula não vaza estilo para a linha de saúde", async () => {
   assert.doesNotMatch(styles, /^\.cell-row-copy-v4 small \{/m);
 });
 
-test("configurações têm navegação por assunto em vez de uma página só", async () => {
-  const admin = await read("app/components/CommunityAdminWorkspace.tsx");
-  assert.match(admin, /community-settings-nav-v5/);
-  for (const secao of ["atalhos", "aparencia", "acessos", "modulos", "privacidade", "solicitacoes"]) {
-    assert.ok(admin.includes(`"${secao}" as const`), `seção ${secao} ausente`);
-  }
-  // Cada bloco só aparece na sua seção.
-  assert.match(admin, /visitedSections\.includes\("aparencia"\) && canManageCommunity/);
-  assert.match(admin, /hidden=\{secaoAtiva !== "aparencia"\}/);
-  assert.match(admin, /<CommunityThemeEditor active=\{secaoAtiva === "aparencia"\}/);
-  assert.match(admin, /secaoAtiva === "solicitacoes" && canManageRequests/);
-  const styles = await read("app/globals.css");
-  assert.match(styles, /\.community-settings-nav-v5 button\.active/);
-});
-
-test("o convite mora na seção Acessos, não flutuando acima das abas", async () => {
-  const dashboard = await read("app/components/PilotDashboard.tsx");
-  const admin = await read("app/components/CommunityAdminWorkspace.tsx");
-  assert.doesNotMatch(
-    dashboard.slice(dashboard.indexOf('visibleView === "comunidade"'), dashboard.indexOf("<CommunityAdminWorkspace")),
-    /invite-generator/,
-  );
-  assert.match(admin, /accessSlot\?: React\.ReactNode;/);
-  assert.match(admin, /hidden=\{secaoAtiva !== "acessos"\}/);
-  // Acessos precisa existir quando só há convite, sem link de cadastro.
-  assert.match(admin, /canManageRegistrationLinks \|\| Boolean\(accessSlot\)/);
-});
-
 test("o fio devolve o resumo do dia e a página o exibe", async () => {
   const route = await read("app/api/pilot/fio/route.ts");
   assert.match(route, /const resumo = \{/);

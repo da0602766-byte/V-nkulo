@@ -19,6 +19,7 @@ import { incomingChatArrivals, type ChatArrivalConversation } from "../lib/chat-
 import OfflineModeEntry from "./OfflineModeEntry";
 import { ANDROID_OFFLINE_AVAILABLE } from "../lib/android-offline-availability";
 import WorkspaceErrorBoundary from "./WorkspaceErrorBoundary";
+import { moduleWait } from "../vk/module-wait";
 import WorkspaceDeck from "./WorkspaceDeck";
 import { useWorkspaceDraftNavigation, WorkspaceDrafts } from "./WorkspaceDrafts";
 import TemporaryAccessWatcher from "./TemporaryAccessWatcher";
@@ -43,9 +44,9 @@ import { closeSheets } from "../vk/Sheet";
 import { useNewSignal } from "../vk/signals";
 import { snd } from "../vk/sound";
 import Toasts from "../vk/Toasts";
-import { Btn, Empty, Head, Wait } from "../vk/ui";
+import { Btn, Empty, Head } from "../vk/ui";
 
-const moduleLoading = () => <Wait label="Carregando esta área…" />;
+const moduleLoading = moduleWait("Carregando esta área…");
 const Account = dynamic(() => import("../vk/account/Account"), { loading: moduleLoading });
 const Bonds = dynamic(() => import("../vk/account/Bonds"), { loading: moduleLoading });
 const Board = dynamic(() => import("../vk/manage/Board"), { loading: moduleLoading });

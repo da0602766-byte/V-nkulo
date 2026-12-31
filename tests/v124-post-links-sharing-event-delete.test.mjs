@@ -28,11 +28,11 @@ test("migração preserva publicações antigas e cria lista de links vazia", as
   database.close();
 });
 
-test("eventos e checklists possuem exclusão confirmada, auditada e isolada", async () => {
-  const [eventsUi, eventsRoute, diaconiaRoute] = await Promise.all([ source("app/components/EventsWorkspace.tsx"), source("app/api/pilot/eventos/[id]/route.ts"), source("app/api/pilot/diaconia/route.ts"),
+test("eventos e checklists possuem exclusão auditada e isolada", async () => {
+  const [eventsRoute, diaconiaRoute] = await Promise.all([
+    source("app/api/pilot/eventos/[id]/route.ts"),
+    source("app/api/pilot/diaconia/route.ts"),
   ]);
-  assert.match(eventsUi, /Excluir definitivamente o evento/);
-  assert.match(eventsUi, /method: "DELETE"/);
   assert.match(eventsRoute, /requireTenantPermission\("events\.manage"\)/);
   assert.match(eventsRoute, /WHERE id = \? AND comunidade_id = \?/);
   assert.match(eventsRoute, /EVENTO_EXCLUIDO_DEFINITIVAMENTE/);

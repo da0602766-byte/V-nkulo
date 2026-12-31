@@ -4,12 +4,6 @@ import test from "node:test";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("event actions use blocking, scroll-safe overlays", async () => {
-  const events = await read("app/components/EventsWorkspace.tsx");
-  assert.match(events, /event-action-overlay/);
-  assert.match(events, /document\.body\.style\.overflow = "hidden"/);
-});
-
 test("publication comments and composer controls are compact and readable", async () => {
   const styles = await read("app/globals.css");
   assert.match(styles, /\.community-comment-body p\s*\{[^}]*overflow-wrap:\s*anywhere/s);

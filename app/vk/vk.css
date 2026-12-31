@@ -34,7 +34,7 @@ html:has(.vk-app){scrollbar-gutter:stable;view-transition-name:none;background:v
 .vk-stack{display:grid;gap:12px}.vk-stack>*{min-width:0}.vk-cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ---------- estrutura ---------- */
-.vk-app{min-height:100dvh}
+.vk-app,.vk-solo{min-height:100dvh}
 .vk-rail{display:none}
 .vk-top{position:sticky;top:0;z-index:20;height:58px;padding:0 16px;display:flex;align-items:center;gap:10px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(16px);view-transition-name:top;border-bottom:1px solid transparent;transition:border-color .2s}
 .vk-top.vk-on{border-color:var(--line)}

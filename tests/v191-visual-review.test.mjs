@@ -12,21 +12,6 @@ test("Início deixa o Fio na aba própria e simplifica o cabeçalho", async () =
   assert.doesNotMatch(dashboard, /<small>Informações da comunidade<\/small>/);
 });
 
-test("Agenda mantém ações juntas e editor sem faixa duplicada", async () => {
-  const [agenda, events] = await Promise.all([
-    read("app/components/AgendaCalendar.tsx"),
-    read("app/components/EventsWorkspace.tsx"),
-  ]);
-
-  assert.match(agenda, /aria-label="Visualização do calendário"/);
-  assert.match(agenda, /aria-label="Filtrar origem"/);
-  assert.match(agenda, /className="vp-side-form"/);
-  assert.match(agenda, /aoCriarEvento&&<option value="EVENTO"/);
-  assert.match(agenda, /aoCriarEvento\?\.\(calendarDay\(reference\)\)/);
-  assert.match(events, /className="event-form-actions"/);
-  assert.match(events, />\s*Fechar\s*<\/button>/);
-});
-
 test("Gestão oferece edição de setores no editor de cenário", async () => {
   const editor = await read("app/components/parking/ParkingSceneEditor.tsx");
   assert.match(editor, /<ParkingInspectorPanel/);

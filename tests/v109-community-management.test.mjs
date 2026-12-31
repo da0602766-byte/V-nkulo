@@ -4,11 +4,10 @@ import test from "node:test";
 
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("Gestão da comunidade centraliza painéis sem retirar as permissões individuais", async () => {
-  const [workspace, tenant] = await Promise.all([source("app/components/CommunityAdminWorkspace.tsx"), source("app/lib/tenant.ts")]);
-  assert.match(workspace, /CENTRAL DA COMUNIDADE/);
-  assert.match(workspace, /managementItems\.map/);
-  assert.match(workspace, /canManageRequests/);
+test("as permissões consideram quem é dono da comunidade e as de continuidade", async () => {
+  const [tenant] = await Promise.all([
+    source("app/lib/tenant.ts"),
+  ]);
   assert.match(tenant, /isCommunityOwner/);
   assert.match(tenant, /continuityPermissions/);
   assert.match(tenant, /isCommunityOwner \|\| user\.system_owner/);

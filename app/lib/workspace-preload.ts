@@ -1,19 +1,18 @@
 // Preload code only, never private API data. React's dynamic import consumes
 // the same module promise when the user enters the workspace.
 const loaders: Record<string, () => Promise<unknown>> = {
-  conta: () => import("../components/AccountProfileWorkspace"),
-  comunidade: () => import("../components/CommunityAdminWorkspace"),
-  continuidade: () => import("../components/CommunityLifecycleWorkspace"),
+  conta: () => import("../vk/account/Account"),
+  comunidade: () => import("../vk/manage/Board"),
   fio: () => import("../vk/fio/Fio"),
-  eventos: () => import("../components/EventsWorkspace"),
-  lider: () => import("../components/LeadershipWorkspace"),
-  redes: () => import("../components/NetworkWorkspace"),
+  eventos: () => import("../vk/calendar/Calendar"),
+  redes: () => import("../vk/account/Networks"),
   estacionamento: () => import("../vk/parking/Parking"),
   pessoas: () => import("../vk/people/People"),
   mensagens: () => import("../vk/chat/Chat"),
   solicitacoes: () => import("../vk/requests/Requests"),
   ministerios: () => import("../vk/ministry/Ministries"),
   celulas: () => import("../vk/cells/Cells"),
+  visitantes: () => import("../vk/visitors/Visitors"),
 };
 const pending = new Map<string, Promise<unknown>>();
 export function preloadWorkspace(view: string) {

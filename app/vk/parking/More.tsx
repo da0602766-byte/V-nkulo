@@ -7,6 +7,7 @@ import { k } from "../k";
 import { leave, visit } from "../nav";
 import Page from "../page";
 import { say } from "../say";
+import { moduleWait } from "../module-wait";
 import Sheet from "../Sheet";
 import { Block, Btn, Chips, Empty, Head, Hold, Ic, Item, Note, Tag, Wait } from "../ui";
 import { CarRow, type Area } from "./Gate";
@@ -15,7 +16,7 @@ import Scan from "./Scan";
 import { BookingSheet, levelTag, OccurrenceSheet } from "./Sheets";
 import type { Gate } from "./store";
 
-const Editor = dynamic(() => import("./Editor"), { loading: () => <Wait label="Abrindo o editor" /> });
+const Editor = dynamic(() => import("./Editor"), { loading: moduleWait("Abrindo o editor") });
 const BASE = "/api/pilot/estacionamento", SIZE = 40;
 export const AREA_TITLE: Record<Area, string> = { mapa: "Editor do mapa", historico: "Histórico", reservas: "Reservas", ocorrencias: "Ocorrências", relatorios: "Relatórios de plantão", equipe: "Equipe e configuração" };
 

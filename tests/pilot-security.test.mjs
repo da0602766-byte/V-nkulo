@@ -319,7 +319,19 @@ test("Ministérios, Diaconia, uploads e Aparência mantêm os novos bloqueios", 
 });
 
 test("comunidades novas exigem solicitação ao proprietário, ficha rígida e automação editorial interna", async () => {
-  const [communities, publicData, creationConfig, seals, leadership, editorApi, editorUi, dashboard, mobileNav, peopleApi, accountUi, themes, styles] = await Promise.all([ readFile(new URL("../app/api/pilot/comunidades/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/lib/pilot-data.ts", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/community-creation-config/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/community-pastoral-seals/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/components/LeadershipWorkspace.tsx", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/editorial/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/components/EditorialAutomationWorkspace.tsx", import.meta.url), "utf8"), readFile(new URL("../app/components/PilotDashboard.tsx", import.meta.url), "utf8"), readFile(new URL("../app/components/PublicHeader.tsx", import.meta.url), "utf8"), readFile(new URL("../app/api/pilot/pessoas/route.ts", import.meta.url), "utf8"), readFile(new URL("../app/components/LoginCustomizationWorkspace.tsx", import.meta.url), "utf8"), readFile(new URL("../app/lib/community-theme.ts", import.meta.url), "utf8"), readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+  const [communities, publicData, creationConfig, seals, editorApi, editorUi, dashboard, mobileNav, peopleApi, accountUi, themes, styles] = await Promise.all([
+    readFile(new URL("../app/api/pilot/comunidades/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/lib/pilot-data.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/pilot/community-creation-config/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/pilot/community-pastoral-seals/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/pilot/editorial/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/EditorialAutomationWorkspace.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/PilotDashboard.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/PublicHeader.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/pilot/pessoas/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/LoginCustomizationWorkspace.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/lib/community-theme.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
   assert.match(communities, /solicitacoes_criacao_comunidade/);
   assert.match(communities, /'PENDENTE'/);
@@ -332,7 +344,6 @@ test("comunidades novas exigem solicitação ao proprietário, ficha rígida e a
   assert.match(creationConfig, /system_owner/);
   assert.match(seals, /substituído pela aprovação exclusiva do proprietário/);
   assert.doesNotMatch(seals, /SELO_PASTORAL_APROVADO/);
-  assert.doesNotMatch(leadership, /Comunidades aguardando validação/);
   assert.match(editorApi, /EDITORIAL_PUBLICACAO_MANUAL/);
   assert.match(editorApi, /automaticEnabled/);
   assert.match(editorApi, /sensitive_topics_blocked/);
@@ -355,11 +366,10 @@ test("comunidades novas exigem solicitação ao proprietário, ficha rígida e a
 });
 
 test("padrão global evita divergência, dá acesso total ao proprietário e restringe gráficos pastorais", async () => {
-  const [tenant, migration, dashboardApi, leadership, shell, ownerApi, ownerPage] = await Promise.all([
+  const [tenant, migration, dashboardApi, shell, ownerApi, ownerPage] = await Promise.all([
     readFile(new URL("../app/lib/tenant.ts", import.meta.url), "utf8"),
     readFile(new URL("../drizzle/0035_thick_stark_industries.sql", import.meta.url), "utf8"),
     readFile(new URL("../app/api/pilot/pastoral-dashboard/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/LeadershipWorkspace.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/PilotDashboard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/api/proprietario/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/components/OwnerWorkspace.tsx", import.meta.url), "utf8"),
@@ -372,8 +382,6 @@ test("padrão global evita divergência, dá acesso total ao proprietário e res
   assert.match(dashboardApi, /acessos_painel_pastoral/);
   assert.match(dashboardApi, /Somente quem criou a comunidade/);
   assert.match(dashboardApi, /WHERE comunidade_id = \?/);
-  assert.match(leadership, /Indicadores pastorais/);
-  assert.match(leadership, /Gerenciar acesso de outros pastores/);
   assert.match(shell, /WorkspaceErrorBoundary/);
   assert.match(ownerApi, /COMUNIDADE_CRIADA_PELO_PROPRIETARIO/);
   assert.match(ownerApi, /ALTERAR_STATUS_COMUNIDADE/);
@@ -510,16 +518,3 @@ test("rota legada de menores não volta ao repositório", async () => {
   }
 });
 
-// Hidratação (Etapa 7 do script de otimização, 08/09/2026).
-//
-// `new Date()` ou `Date.now()` no corpo da renderização de um componente de
-// cliente produz valores diferentes no servidor e no cliente — na virada do dia
-// ou do minuto, a hidratação quebra e o React descarta a árvore inteira. O
-// projeto já tinha adotado o padrão certo em `DayThreadWorkspace`: a hora vem
-// de estado, acertada num efeito. Este teste estende a mesma exigência aos dois
-// componentes onde o padrão faltava.
-test("relógios da agenda e do ministério atual são inicializados no cliente", async () => {
-  const agenda = await readFile(new URL("../app/components/AgendaCalendar.tsx", import.meta.url), "utf8");
-  assert.match(agenda, /const \[today,setToday\]=useState\(''\)/);
-  assert.match(agenda, /setNow\(Date.now\(\)\);setToday\(calendarDay\(new Date\(\)\)\)/);
-});

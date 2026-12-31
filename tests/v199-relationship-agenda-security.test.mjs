@@ -54,7 +54,3 @@ test("refinamentos de agenda isolam respostas, indisponibilidade e metas", async
   assert.doesNotMatch(route, /\.bind\(usuarioId \? \[/);
 });
 
-test("o Calendário leva ao Fio do dia", async () => {
-  const agenda = await source("app/components/AgendaCalendar.tsx");
-  assert.match(agenda, /href="\/painel\?view=fio"/);
-});

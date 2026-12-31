@@ -36,17 +36,12 @@ test("conectar o Drive grava a conexão e recusa Conta Google já vinculada", as
   assert.match(integration, /já está vinculada a outro cadastro/);
 });
 
-test("a tela de conta comprova a permissão concedida ao Drive", async () => {
-  const [workspace, api] = await Promise.all([
-    read("app/components/StoragePrivacyWorkspace.tsx"),
+test("a conta recebe a permissão concedida ao Drive e quando foi dada", async () => {
+  const [api] = await Promise.all([
     read("app/api/storage/preferences/route.ts"),
   ]);
   assert.match(api, /scopes: connection\.scopes/);
   assert.match(api, /connectedAt: connection\.connected_at/);
-  assert.match(workspace, /storage-google-evidence/);
-  assert.match(workspace, /Permissões concedidas/);
-  assert.match(workspace, /drive\.file/);
-  assert.match(workspace, /function describeScopes/);
 });
 
 test("o cadastro público é fechado e o login encaminha interessados ao LOG1", async () => {
@@ -61,19 +56,15 @@ test("o cadastro público é fechado e o login encaminha interessados ao LOG1", 
 });
 
 test("toda ação com o Google termina em um aviso animado", async () => {
-  const [toast, css, portal, storage, appReturn, sharedToast, sharedCss] = await Promise.all([
-    read("app/components/GoogleStatusToast.tsx"),
+  const [css, portal, appReturn, sharedToast, sharedCss] = await Promise.all([
     read("app/globals.css"),
     read("app/components/AccessPortal.tsx"),
-    read("app/components/StoragePrivacyWorkspace.tsx"),
     read("app/components/GoogleAppReturn.tsx"),
     read("app/components/TransientFeedback.tsx"),
     read("app/transient-feedback.css"),
   ]);
 
   // Google usa a mesma fila temporária das abas; foco pausa a saída.
-  assert.match(toast, /<TransientFeedback/);
-  assert.match(toast, /5500 : 9000/);
   assert.match(sharedToast, /onFocusCapture/);
   assert.match(sharedToast, /entry.tone === "error" \? "alert" : "status"/);
   assert.match(sharedCss, /@keyframes app-toast-enter/);
@@ -97,11 +88,6 @@ test("toda ação com o Google termina em um aviso animado", async () => {
   // Google remains available through Drive; the login now uses CPF.
   assert.match(portal, /<CpfField/);
   assert.match(portal, /role="alert"/);
-  assert.match(storage, /title: "Abrindo a Conta Google"/);
-  assert.match(storage, /<GoogleStatusToast state=\{googleToast\}/);
-  assert.match(storage, /title: "Google Drive conectado"/);
-  assert.match(storage, /title: "Google Drive desconectado"/);
-  assert.match(storage, /title: "Não foi possível conectar o Drive"/);
 
   // A tela de retorno do Android anima o próprio ícone em vez de repetir o texto.
   assert.doesNotMatch(appReturn, /GoogleStatusToast/);
