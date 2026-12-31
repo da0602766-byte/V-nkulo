@@ -3,6 +3,7 @@ import { attachSessionCookie, createFirstAccessToken, createSession, isSystemOwn
 import { normalizeCpf } from './cpf';
 import { privateHash, rateLimit, auditAccess } from './access-security';
 import { safeRelativeReturnPath } from './safe-return-path';
+import { loginPlace } from './login-place';
 import { maskEmail, pendingConfirmation, sendConfirmation } from './email-confirmation';
 import { AuthLinkError, linkAuthAfterVerifiedLogin } from './supabase-auth-link';
 
@@ -17,10 +18,10 @@ export async function loginWithCpf(request: Request, owner: boolean) {
   if (!await rateLimit(request, 'login', cpf || 'invalid', 8)) return fail(429,'Muitas tentativas. Aguarde 15 minutos e tente novamente.');
   if (!cpf || !senha || senha.length > 256) return fail();
   const db = getD1();
-  const user = await db.prepare(`SELECT u.id,u.email,u.criado_em,u.ativo,u.senha_hash,u.senha_salt,u.bloqueado_ate,
+  const user = await db.prepare(`SELECT u.id,u.nome,u.perfil,u.email,u.criado_em,u.ativo,u.senha_hash,u.senha_salt,u.bloqueado_ate,
     EXISTS(SELECT 1 FROM redefinicoes_senha r WHERE r.usuario_id=u.id AND r.usado=0 AND r.token_hash LIKE 'first:%') AS primeiro
     FROM identidades_cpf i JOIN usuarios u ON u.id=i.usuario_id WHERE i.cpf_hash=? LIMIT 1`)
-    .bind(await privateHash('cpf',cpf)).first<{id:number;email:string;criado_em:string;ativo:number;senha_hash:string|null;senha_salt:string|null;bloqueado_ate:string|null;primeiro:number}>();
+    .bind(await privateHash('cpf',cpf)).first<{id:number;nome:string;perfil:string;email:string;criado_em:string;ativo:number;senha_hash:string|null;senha_salt:string|null;bloqueado_ate:string|null;primeiro:number}>();
   const valid = await verifyPassword(senha, user?.senha_salt || '0'.repeat(32), user?.senha_hash || '0'.repeat(64));
   if (!user?.ativo || !valid || (user.bloqueado_ate && Date.parse(user.bloqueado_ate)>Date.now()) || (owner && !isSystemOwnerAccount(user))) {
     await auditAccess(owner ? 'LOGIN_PROPRIETARIO' : 'LOGIN_CPF', null, {}, null, 'NEGADO');
@@ -50,5 +51,7 @@ export async function loginWithCpf(request: Request, owner: boolean) {
       { reason: error instanceof AuthLinkError ? error.code : 'UNAVAILABLE' }, null, 'ERRO').catch(() => {});
   }
   await auditAccess(owner ? 'LOGIN_PROPRIETARIO' : 'LOGIN_CPF', user.id);
-  return attachSessionCookie(form ? new Response(null,{status:303,headers:{Location:new URL(redirect,request.url).toString(),'Cache-Control':'no-store'}}) : Response.json({ok:true,redirect}),session);
+  // Nome e comunidade só saem daqui com a senha certa; a tela usa para abrir a porta na igreja da pessoa.
+  const pessoa = form || owner ? null : { nome: user.nome.trim().split(/\s+/)[0]?.slice(0, 40) || '', igreja: await loginPlace({ id: user.id, perfil: user.perfil, system_owner: false }) };
+  return attachSessionCookie(form ? new Response(null,{status:303,headers:{Location:new URL(redirect,request.url).toString(),'Cache-Control':'no-store'}}) : Response.json({ok:true,redirect,...(pessoa ? {pessoa} : {})},{headers:{'Cache-Control':'no-store'}}),session);
 }

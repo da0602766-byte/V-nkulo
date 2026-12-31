@@ -59,7 +59,11 @@ export function createAppServer({worker,env,publicOrigin,proxyKey,assets}) {
       const cookies=response.headers.getSetCookie();
       if(cookies.length)res.setHeader('Set-Cookie',cookies);
       if(req.method==='HEAD'||!response.body){await response.body?.cancel();res.end();return;}
-      await pipeline(Readable.fromWeb(response.body),res);
+      const source=Readable.fromWeb(response.body);
+      // Quem fecha a página antes da resposta deixa a leitura sem dono: sem isto, o tempo esgotado do Drive derruba o servidor.
+      source.on('error',()=>{});
+      if(res.destroyed){source.destroy();return;}
+      await pipeline(source,res);
     }catch(e){if(!res.destroyed)fail(res,e.status===413?413:500);}
   });
   async function scheduled(){

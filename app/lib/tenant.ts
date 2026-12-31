@@ -178,6 +178,14 @@ export async function listTenantMemberships(
   }));
 }
 
+/** A comunidade em que a pessoa vai entrar: a última escolhida neste aparelho ou a primeira dela. */
+export async function memberCommunity(user: Pick<AppUser, "id" | "perfil" | "system_owner">) {
+  const memberships = await listTenantMemberships(user);
+  if (memberships.length < 2) return memberships[0] ?? null;
+  const selected = await readCommunityCookie((await cookies()).get(ACTIVE_COMMUNITY_COOKIE)?.value);
+  return memberships.find((item) => item.membershipId === selected?.membershipId) ?? memberships[0];
+}
+
 export async function getActiveTenantContext(
   user: Pick<AppUser, "id" | "perfil" | "system_owner">,
   options: {communityId?:number; attachDrive?:boolean} = {},

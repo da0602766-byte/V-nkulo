@@ -1,13 +1,22 @@
 "use client";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from "react";
+import SafeImage from "../components/SafeImage";
 import StableLink from "../components/StableLink";
 import VinkuloMark from "../components/VinkuloMark";
+import { doorPhoto } from "../lib/cover-photo";
 import { navigateDocument } from "../lib/document-navigation";
 import { emailFormatProblem } from "../lib/email-check";
 import { motionAllowed } from "../lib/internal-motion";
-import { brandName, ThemeButton } from "./open/Open";
+import type { LoginPlace } from "../lib/login-place";
+import { getMotionSnapshot, setMotionPreference, subscribeMotion } from "../lib/motion-preference";
+import { subscribeThemePreference } from "../lib/theme-preference";
+import { ini } from "./face";
 import { k } from "./k";
+import { doorSeen, knownRaw, markDoorSeen, parseKnown, saveKnown, watchKnown } from "./login/known";
+import type { Threads } from "./login/threads";
 import { buzz } from "./nav";
+import { brandName, ThemeButton } from "./open/Open";
+import Pic from "./Pic";
 import { say, sayError } from "./say";
 import { EmailField } from "./signup/parts";
 import Sheet from "./Sheet";
@@ -36,10 +45,18 @@ type Pending = { email: string; trocar: boolean; enviado: boolean };
 async function post(address: string, body: Record<string, string>, method = "POST") {
   const response = await fetch(address, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin", signal: AbortSignal.timeout(20000) })
     .catch((error: Error) => { throw new Error(error.name === "TimeoutError" ? "A conexão demorou. Tente novamente." : "Sem conexão. Verifique sua internet e tente novamente."); });
-  const result = await response.json().catch(() => ({ error: "Não foi possível conectar. Tente novamente." })) as { error?: string; redirect?: string; confirmar?: Pending; email?: string };
+  const result = await response.json().catch(() => ({ error: "Não foi possível conectar. Tente novamente." })) as { error?: string; redirect?: string; confirmar?: Pending; email?: string; pessoa?: { nome: string; igreja: LoginPlace | null } };
   if (!response.ok) throw new Error(result.error || "Não foi possível concluir.", { cause: result.confirmar });
   return result;
 }
+
+const load = (src: string, ms: number) => new Promise<boolean>((resolve) => {
+  if (!src) return resolve(false);
+  const image = new Image(), limit = window.setTimeout(() => resolve(false), ms), end = (ok: boolean) => { window.clearTimeout(limit); resolve(ok); };
+  image.onload = () => end(true); image.onerror = () => end(false); image.src = src;
+});
+const greet = () => { const hour = new Date().getHours(); return hour < 5 || hour >= 18 ? "Boa noite" : hour < 12 ? "Bom dia" : "Boa tarde"; };
+type Door = { nome: string; igreja: string; logo: string; foto: string };
 
 /** Só aceita link do próprio Vínkulo: usa o caminho, nunca o endereço de fora. */
 function pathOf(link: string, areas: string[]) {
@@ -56,18 +73,47 @@ const LINKS = {
 export default function Login({ initialMessage = "", returnTo = "", siteName: name = "Vínkulo" }: { initialMessage?: string; returnTo?: string; siteName?: string }) {
   const siteName = brandName(name);
   const [recovering, setRecovering] = useState(false), [sent, setSent] = useState(false), [message, setMessage] = useState(initialMessage), [cpf, setCpf] = useState(""), [password, setPassword] = useState(""), [visible, setVisible] = useState(false);
-  const [state, setState] = useState<"" | "load" | "done">(""), [ready, setReady] = useState(false), [typing, setTyping] = useState(false), [leaving, setLeaving] = useState(false), [pending, setPending] = useState<Pending | null>(null), [sheet, setSheet] = useState<"" | "ajuda" | "novo" | keyof typeof LINKS>("");
+  const [state, setState] = useState<"" | "load" | "done">(""), [leaving, setLeaving] = useState(false), [pending, setPending] = useState<Pending | null>(null), [sheet, setSheet] = useState<"" | "ajuda" | "novo" | keyof typeof LINKS>("");
+  const [plain, setPlain] = useState(false), [door, setDoor] = useState<Door | null>(null), [arrived, setArrived] = useState(false), [keep, setKeep] = useState<boolean | null>(null);
+  const savedRaw = useSyncExternalStore(watchKnown, knownRaw, () => null), known = useMemo(() => parseKnown(savedRaw), [savedRaw]), remember = keep ?? Boolean(known);
+  const motion = useSyncExternalStore(subscribeMotion, getMotionSnapshot, () => "auto:normal");
+  const canvas = useRef<HTMLCanvasElement>(null), art = useRef<HTMLDivElement>(null), photo = useRef<HTMLDivElement>(null), threads = useRef<Threads | null>(null), progress = useRef<[number, number]>([0, 0]);
+  const left = cpf.replace(/\D/g, "").length / 11, right = recovering ? left / 2 : Math.min(1, password.length / 8);
   const form = useRef<HTMLFormElement>(null), secret = useRef<HTMLInputElement>(null), busy = useRef(false);
   useEffect(() => {
-    let second = 0;
-    const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => setReady(true)); });
     // Ao voltar do painel pelo navegador, a tela está pronta para entrar de novo.
-    const reset = () => { busy.current = false; setState(""); setLeaving(false); };
+    const reset = () => { busy.current = false; setState(""); setLeaving(false); setDoor(null); setArrived(false); threads.current?.reset(); };
     window.addEventListener("pageshow", reset);
-    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); window.removeEventListener("pageshow", reset); };
+    return () => window.removeEventListener("pageshow", reset);
   }, []);
+  useEffect(() => {
+    let alive = true;
+    const simple = () => { threads.current = null; if (alive) setPlain(true); }, again = () => threads.current?.refresh();
+    void import("./login/threads").then(({ createThreads }) => {
+      if (!alive || !canvas.current || !art.current || !photo.current) return;
+      const page = canvas.current.parentElement!;
+      threads.current = createThreads({ canvas: canvas.current, art: art.current, photo: photo.current, dark: () => getComputedStyle(page).colorScheme === "dark", moving: motionAllowed, onLost: simple });
+      if (threads.current) threads.current.set(...progress.current); else simple();
+    }).catch(simple);
+    const offMotion = subscribeMotion(again), offTheme = subscribeThemePreference(again);
+    return () => { alive = false; offMotion(); offTheme(); threads.current?.destroy(); threads.current = null; };
+  }, []);
+  useEffect(() => { progress.current = [left, right]; threads.current?.set(left, right); }, [left, right]);
+  /** Abre o V na comunidade da pessoa. Completa na primeira vez do aparelho, curta depois. */
+  async function openDoor(target: string, person?: { nome: string; igreja: LoginPlace | null }) {
+    const engine = threads.current, full = !doorSeen(), { own, spare } = doorPhoto(person?.igreja);
+    let gone = false;
+    const go = () => { if (!gone) { gone = true; navigateDocument(target); } };
+    if (!engine || !motionAllowed()) { setLeaving(true); return void window.setTimeout(go, motionAllowed() ? 400 : 0); }
+    engine.flow(6);
+    const foto = await load(own, full ? 1400 : 500) ? own : await load(spare, full ? 900 : 300) ? spare : "";
+    setDoor({ nome: person?.nome || "", igreja: person?.igreja?.nome || "", logo: person?.igreja?.logo || "", foto }); setLeaving(true); snd("entrar");
+    await engine.door(full ? 1900 : 650, (part) => { if (part > (full ? .7 : .45)) { setArrived(true); if (!full) go(); } });
+    if (full) markDoorSeen();
+    go();
+  }
   const fail = (text: string) => {
-    setMessage(text); setState(""); busy.current = false;
+    setMessage(text); setState(""); busy.current = false; threads.current?.shake();
     if (motionAllowed()) form.current?.animate?.([{ transform: "none" }, { transform: "translateX(-7px)" }, { transform: "translateX(6px)" }, { transform: "translateX(-3px)" }, { transform: "none" }], { duration: 320 });
     snd("erro"); buzz([20, 40, 20]);
   };
@@ -84,34 +130,41 @@ export default function Login({ initialMessage = "", returnTo = "", siteName: na
       const result = await post("/api/auth/login", { cpf: number, senha: word, returnTo }), target = result.redirect || "/painel";
       setState("done"); buzz([8, 40, 14]);
       try { sessionStorage.setItem(WELCOME, "1"); } catch { /* sem armazenamento, só não há a saudação */ }
-      window.setTimeout(() => { snd("entrar"); setLeaving(true); window.setTimeout(() => navigateDocument(target), motionAllowed() ? 620 : 0); }, motionAllowed() ? 430 : 0);
+      const person = result.pessoa;
+      saveKnown(remember && person?.nome ? { nome: person.nome, igreja: person.igreja?.nome || "", logo: person.igreja?.logo || "" } : null);
+      await openDoor(target, person);
     } catch (error) {
       const cause = (error as Error).cause as Pending | undefined;
       if (cause?.email) { busy.current = false; setState(""); setPending(cause); } else fail((error as Error).message);
     }
   }
   const turn = () => { setRecovering(!recovering); setSent(false); setMessage(""); };
-  const follow = (event: PointerEvent<HTMLElement>) => {
-    if (event.pointerType !== "mouse" || window.innerWidth < 960 || !motionAllowed()) return;
-    const box = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty("--mx", (event.clientX / box.width - .5).toFixed(3));
-    event.currentTarget.style.setProperty("--my", (event.clientY / box.height - .5).toFixed(3));
-  };
   const close = () => setSheet("");
-  return <main className="vk" data-motion-experience="premium"><div className={k("lgw", ready && "pronto", typing && "dig", leaving && "foi")} data-a={cpf.length === 14 ? 1 : 0} data-b={password.length > 7 ? 1 : 0} onPointerMove={follow}>
-    <section className={k("lga")}><PeopleV /><p className={k("lgs")}>Conecta. Edifica. Transforma.</p></section>
-    <section className={k("lgf")}><div className={k("lgh")}><StableLink className={k("row")} href="/" aria-label={`${siteName}: início`} style={{ gap: 9 }}><VinkuloMark size={32} /><b className={k("d")} style={{ fontSize: 20 }}>{siteName}</b></StableLink><span className={k("row")} style={{ gap: 2 }}><button type="button" className={k("ib")} aria-label="Ajuda para entrar" onClick={() => setSheet("ajuda")}><Ic n="info" s={21} /></button><ThemeButton /></span></div>
-      <form key={recovering ? "recuperar" : "entrar"} ref={form} className={k("lgb", recovering && "sf")} method="post" action={recovering ? "/api/auth/esqueci-senha" : "/api/auth/login"} noValidate onSubmit={submit} onFocus={(event) => { if (event.target.matches("input")) setTyping(true); }}>
+  const hello = !recovering && known;
+  return <main className="vk vk-entm" data-motion-experience="premium">
+    <div ref={photo} className={k("entp")} aria-hidden="true">{door?.foto && <SafeImage src={door.foto} alt="" />}</div>
+    <canvas ref={canvas} className={k("entc")} aria-hidden="true" />
+    <div className={k("entw", leaving && "foi")} inert={leaving}>
+      <header className={k("enth")}><StableLink className={k("row")} href="/" aria-label={`${siteName}: início`} style={{ gap: 9, minHeight: 44 }}><VinkuloMark size={32} /><b className={k("d")} style={{ fontSize: 20 }}>{siteName}</b></StableLink>
+        <span className={k("row")} style={{ gap: 2 }}>{motion === "auto:system" && <button type="button" className={k("entv")} aria-label="Ligar movimento" onClick={() => { setMotionPreference("full"); say({ i: "play", t: "Movimento ligado neste aparelho" }); }}><Ic n="play" s={18} /><span>Ligar movimento</span></button>}<button type="button" className={k("ib")} aria-label="Ajuda para entrar" onClick={() => setSheet("ajuda")}><Ic n="info" s={21} /></button><ThemeButton /></span></header>
+      <div ref={art} className={k("enta")}>{plain && <PeopleV />}</div>
+      <p className={k("ents")} aria-label="Conecta. Edifica. Transforma."><span className={k(left === 1 && "on")}>Conecta.</span> <span className={k(right === 1 && "on")}>Edifica.</span> <span className={k(state && "on")}>Transforma.</span></p>
+      <section className={k("entf")}>
+      <form key={recovering ? "recuperar" : "entrar"} ref={form} className={k("lgb", recovering && "sf")} method="post" action={recovering ? "/api/auth/esqueci-senha" : "/api/auth/login"} noValidate onSubmit={submit}>
         <input type="hidden" name="returnTo" value={returnTo} />
-        <h1>{recovering ? "Vamos recuperar seu acesso" : "Um lugar para fazer parte"}</h1><p className={k("mute")} style={{ margin: "6px 0 18px" }}>{recovering ? "Informe seu CPF. A liderança responsável recebe o pedido para ajudar você." : "Entre no espaço da sua comunidade."}</p>
+        <h1>{recovering ? "Vamos recuperar seu acesso" : hello ? `Que bom te ver, ${hello.nome}` : "Um lugar para fazer parte"}</h1>
+        {hello ? <div className={k("entq")}>{hello.igreja && <span className={k("entg")}><Pic src={hello.logo}>{ini(hello.igreja)}</Pic></span>}<span className={k("g cut")}>{hello.igreja || "Entre no espaço da sua comunidade."}</span><button type="button" className={k("link sm")} onClick={() => { saveKnown(null); setKeep(false); }}>Não é você?</button></div>
+          : <p className={k("mute")} style={{ margin: "5px 0 14px" }}>{recovering ? "Informe seu CPF. A liderança responsável recebe o pedido para ajudar você." : "Entre no espaço da sua comunidade."}</p>}
         {recovering && sent ? <div className={k("note v")}><Ic n="check" s={20} /><span>Se os dados corresponderem a uma conta, a liderança recebe um link seguro. Por privacidade, não confirmamos contas aqui.</span></div> : <>
-          <label className={k("field")}><span>CPF</span><span className={k("fi")}><input name="cpf" inputMode="numeric" autoComplete="username" maxLength={14} placeholder="000.000.000-00" value={cpf} onChange={(event) => { const next = maskCpf(event.target.value), typed = cpf.length < 14 && next.length === 14; setCpf(next); setMessage(""); if (typed && document.activeElement === event.target) secret.current?.focus(); }} /><i className={k("okk")}><Ic n="check" s={15} /></i></span></label>
-          {!recovering && <label className={k("field")} style={{ marginTop: 12 }}><span>Senha</span><span className={k("fi")}><input ref={secret} name="senha" type={visible ? "text" : "password"} autoComplete="current-password" maxLength={256} placeholder="Digite sua senha" value={password} onChange={(event) => { setPassword(event.target.value); setMessage(""); }} /><button type="button" className={k("ib")} aria-label={`${visible ? "Ocultar" : "Mostrar"} senha`} aria-pressed={visible} onClick={() => setVisible(!visible)}><Ic n={visible ? "olho" : "eye"} s={20} /></button></span></label>}</>}
-        <p className={k("lgm")} role="alert">{message}</p>
+          <label className={k("field")}><span>CPF</span><span className={k("fi")}><input name="cpf" inputMode="numeric" autoComplete="username" maxLength={14} placeholder="000.000.000-00" value={cpf} onChange={(event) => { const next = maskCpf(event.target.value), typed = cpf.length < 14 && next.length === 14; setCpf(next); setMessage(""); if (typed && document.activeElement === event.target) secret.current?.focus(); }} /><i className={k("okk", cpf.length === 14 && "sim")}><Ic n="check" s={15} /></i><i className={k("entl a")} style={{ "--p": left } as CSSProperties} /></span></label>
+          {!recovering && <label className={k("field")} style={{ marginTop: 12 }}><span>Senha</span><span className={k("fi")}><input ref={secret} name="senha" type={visible ? "text" : "password"} autoComplete="current-password" maxLength={256} placeholder="Digite sua senha" value={password} onChange={(event) => { setPassword(event.target.value); setMessage(""); }} /><button type="button" className={k("ib")} aria-label={`${visible ? "Ocultar" : "Mostrar"} senha`} aria-pressed={visible} onClick={() => setVisible(!visible)}><Ic n={visible ? "olho" : "eye"} s={20} /></button><i className={k("entl b")} style={{ "--p": right } as CSSProperties} /></span></label>}</>}
+        <p className={k("lgm entx")} role="alert">{message}</p>
+        {!recovering && <button type="button" role="checkbox" aria-checked={remember} className={k("chk cx entk", remember && "on")} onClick={() => setKeep(!remember)}><span className={k("bx")}><Ic n="check" s={16} /></span><span className={k("g")}>Lembrar meu nome neste aparelho</span></button>}
         {!(recovering && sent) && <button type="submit" className={k("btn w", state)} aria-busy={state === "load" || undefined}><span className={k("lbl")}>{recovering ? "Pedir recuperação" : "Entrar"}</span><span className={k("st sp")}><i /></span><span className={k("st ck")}><Ic n="check" s={24} /></span></button>}
         <div className={k("row between")} style={{ marginTop: 4 }}><button type="button" className={k("link")} onClick={turn}>{recovering ? <><Ic n="back" s={17} />Voltar para entrar</> : "Esqueci minha senha"}</button>{!recovering && <button type="button" className={k("link")} onClick={() => setSheet("novo")}>Primeira vez aqui?</button>}</div></form>
-      <StableLink className={k("item lgc")} href="/comunidades"><Icn n="sala" s={20} /><span className={k("g")}><b className={k("b")}>Conhecer comunidades</b><span className={k("mute sm")}>Veja quem está perto, sem entrar</span></span><Ic n="next" s={17} c="mute" /></StableLink>
+      <StableLink className={k("item entb")} href="/comunidades"><Icn n="sala" s={20} /><span className={k("g")}><b className={k("b")}>Conhecer comunidades</b><span className={k("mute sm")}>Veja quem está perto, sem entrar</span></span><Ic n="next" s={17} c="mute" /></StableLink>
       <footer className={k("xs mute")}><a href="/termos">Termos de uso</a> · <a href="/privacidade">Privacidade</a></footer></section></div>
+    {door && <div className={k("ento", arrived && "on")} role="status"><h2>{greet()}{door.nome && `, ${door.nome}`}</h2>{door.igreja && <p><span className={k("entg")}><Pic src={door.logo}>{ini(door.igreja)}</Pic></span>{door.igreja}</p>}</div>}
     {sheet === "ajuda" && <Sheet t="Precisa de ajuda?" onClose={close} foot={<Btn c="s" i="info" onClick={() => { close(); requestAnimationFrame(() => window.dispatchEvent(new Event("vinkulo:open-help"))); }}>Falar com a equipe</Btn>}><div className={k("list")}>{([["lock", "Esqueci a senha", "Toque em “Esqueci minha senha” e informe o CPF."], ["people", "Meu CPF não é aceito", "Fale com a liderança: o cadastro pode estar com outro número."], ["shield", "Sua segurança", "O Vínkulo nunca pede sua senha por mensagem."]] as const).map(([icon, title, text]) => <div key={title} className={k("item")}><Icn n={icon} s={20} /><span className={k("g")}><b className={k("b")}>{title}</b><span className={k("mute sm")}>{text}</span></span></div>)}</div></Sheet>}
     {sheet === "novo" && <Sheet t="Primeira vez aqui?" onClose={close}><div className={k("list")}><Item i="link" ic="v" t="Recebi um convite" s="Abra o link que sua comunidade enviou para criar a conta" onClick={() => setSheet("convite")} /><Item i="chave" ic="v" t="Já tinha uma conta" s="Vincule seu CPF ao cadastro antigo" href="/vincular-cpf" /><Item i="sala" ic="v" t="Quero criar uma comunidade" s="Seja o responsável pelo projeto" href="/log1" /><Item i="card" ic="v" t="Tenho um link de contratação" s="Escolha o plano e crie seu acesso" onClick={() => setSheet("contrato")} /></div></Sheet>}
     {pending && <ConfirmSheet start={pending} cpf={cpf} senha={password} onClose={() => setPending(null)} />}
