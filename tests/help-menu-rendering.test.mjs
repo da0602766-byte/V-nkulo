@@ -12,7 +12,7 @@ const source = ts.transpileModule(readFileSync(new URL('../app/components/Global
   compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true},
 }).outputText;
 
-for (const pathname of ['/painel','/painel/visitantes','/']) {
+for (const pathname of ['/painel','/painel/visitantes','/','/planos','/termos']) {
   test(`Help launcher rendering on ${pathname} does not depend on CSS`,()=>{
     const compiledModule={exports:{}};
     runInNewContext(source,{exports:compiledModule.exports,module:compiledModule,require(name){
@@ -22,6 +22,6 @@ for (const pathname of ['/painel','/painel/visitantes','/']) {
       return require(name);
     }});
     const html=renderToStaticMarkup(React.createElement(compiledModule.exports.default));
-    assert.equal(html.includes('global-feedback-launcher'),pathname==='/');
+    assert.equal(html.includes('global-feedback-launcher'),pathname==='/termos');
   });
 }

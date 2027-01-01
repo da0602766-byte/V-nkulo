@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import VinkuloMark from "./VinkuloMark";
 import { ANDROID_HOMOLOGATION_APK, ANDROID_HOMOLOGATION_VERSION, needsAndroidOfflinePauseUpdate } from "../lib/android-version";
 import "./android-update-notice.css";
 
@@ -107,7 +108,7 @@ export default function MobileAppInstall() {
 
   return (
     <aside className="mobile-app-install" aria-label="Instalar aplicativo Vínkulo">
-      <div className="mobile-app-install__icon" aria-hidden="true">✦</div>
+      <div className="mobile-app-install__icon" aria-hidden="true"><VinkuloMark size={28} /></div>
       <div>
         <strong>Use o Vínkulo como aplicativo</strong>
         <p>{androidDevice ? "Instale pelo navegador para receber avisos mesmo com o Vínkulo fechado." : "Abra mais rápido pelo ícone na tela do seu celular."}</p>

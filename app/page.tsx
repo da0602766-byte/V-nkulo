@@ -40,7 +40,7 @@ export default async function Home({ searchParams }: {
       communityName="Área pública da plataforma"
       screenId="public:landing"
       surface="public"
-      rootSelector=".vinkulo-landing"
+      rootSelector=".vk-wb"
     />
   </>;
 }

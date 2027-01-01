@@ -17,9 +17,8 @@ test("recepção usa ícones vetoriais nos pontos que antes exibiam emojis", asy
     read("app/components/LandingPageExperience.tsx"),
     read("app/landing-vinkulo.css"),
   ]);
-  assert.match(experience, /function FeatureIcon/);
-  assert.match(experience, /<FeatureIcon/);
-  assert.match(experience, /<svg viewBox="0 0 24 24" aria-hidden="true"/);
+  assert.match(experience, /AppIconName/);
+  assert.match(experience, /<Icn n=\{icon\}/);
   assert.doesNotMatch(experience, /[👥🎚️💬📅✨🙋🧭🎉]/u);
   assert.match(styles, /\.lp-module/);
 });

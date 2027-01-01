@@ -218,13 +218,13 @@ test("páginas, temas e responsividade do VÍNKULO permanecem explícitos", asyn
   ]);
   assert.match(home, /LandingPageExperience/);
   assert.match(landing, /VÍNKULO/);
-  assert.match(landing, /vinkulo-reception vinkulo-landing/);
-  assert.match(landing, /Tudo que sua/);
+  assert.match(landing, /SiteFoot/);
+  assert.match(landing, /Ninguém passa despercebido na sua igreja/);
   assert.match(landingStyles, /@media \(max-width:620px\)/);
   assert.match(privacy, /Política de Privacidade/);
   assert.match(terms, /Termos de Uso/);
   assert.match(plans, /getLandingPlans/);
-  assert.match(plans, /LOG1/);
+  assert.doesNotMatch(plans, /LOG1/, "nome interno não aparece para quem chega de fora");
   assert.doesNotMatch(plans, /pagamento aprovado|checkout simulado/i);
   assert.match(login, /getPilotLoginConfig/);
   assert.match(login, /siteName=\{config\.siteName\}/);
@@ -270,7 +270,7 @@ test("páginas, temas e responsividade do VÍNKULO permanecem explícitos", asyn
   assert.match(styles, /\.global-editor-panel\.is-minimized/);
   assert.match(styles, /\.global-editor-free-text/);
   assert.match(styles, /\.global-editor-toolbar-slot/);
-  assert.match(landing, /data-editor-key="landing-page"/);
+  assert.match(landing, /editorKey="landing-page"/);
   assert.match(landing, /data-editor-key="landing-governanca"/);
   assert.match(dashboard, /id="global-editor-toolbar-slot"/);
   assert.match(styles, /\.schedule-week/);

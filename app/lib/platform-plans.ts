@@ -1,6 +1,6 @@
 import { getD1 } from "../../db";
 import { listCommercialPlans } from "./commerce";
-import { formatPlanPrice, PLAN_LIMITS, PLAN_RESOURCES } from "./commerce-types";
+import { formatPlanPrice, PLAN_LIMITS, PLAN_RESOURCES, type PlanLimit } from "./commerce-types";
 import { COMMUNITY_MODULES } from "./community-modules";
 
 export type LandingPlan = {
@@ -12,6 +12,9 @@ export type LandingPlan = {
   cta: string;
   featured?: boolean;
   contact?: boolean;
+  /** Separados para a página de planos; os planos antigos só trazem `items`. */
+  areas?: string[];
+  limits?: { key: PlanLimit; value: number | null }[];
 };
 
 export const DEFAULT_LANDING_PLANS: LandingPlan[] = [];
@@ -62,6 +65,8 @@ export async function getLandingPlans(): Promise<LandingPlan[]> {
   try {
     return (await listCommercialPlans()).filter(p=>p.ativo&&p.contratavel).map(p=>({
       name:p.nome,price:formatPlanPrice(p),description:p.descricao,featured:p.destaque,contact:p.personalizado,cta:'Solicitar comunidade',
+      areas:[...p.modulos.map(key=>COMMUNITY_MODULES.find(m=>m.key===key)!.label),...p.recursos.map(key=>PLAN_RESOURCES.find(r=>r.key===key)!.label)],
+      limits:PLAN_LIMITS.map(({key})=>({key,value:p.limites[key]})),
       items:[...p.modulos.map(key=>COMMUNITY_MODULES.find(m=>m.key===key)!.label),...p.recursos.map(key=>PLAN_RESOURCES.find(r=>r.key===key)!.label),
         ...PLAN_LIMITS.map(({key,label})=>label+': '+(p.limites[key]===null?'sem limite definido':p.limites[key]))],
     }));

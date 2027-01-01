@@ -59,11 +59,12 @@ test("landing pública alterna tema, revela conteúdo e preserva o editor visual
   ]);
 
   assert.match(page, /LandingPageExperience/);
-  assert.match(experience, /data-visual-editor-root/);
-  assert.match(experience, /data-editor-key="landing-page"/);
+  const parts = await source("app/vk/site/parts.tsx");
+  assert.match(parts, /data-visual-editor-root/);
+  assert.match(experience, /editorKey="landing-page"/);
   assert.match(experience, /data-editor-key="landing-governanca"/);
-  assert.match(experience, /ThemeControl compact cycle/);
-  assert.match(experience, /aria-expanded=\{activeFaq === index\}/);
+  assert.match(parts, /<ThemeButton \/>/);
+  assert.match(parts, /aria-expanded=\{activeFaq === index\}/);
   assert.match(experience, /IntersectionObserver/);
   assert.match(css, /html\[data-theme="dark"\] \.vinkulo-landing/);
   assert.match(css, /prefers-reduced-motion:reduce/);

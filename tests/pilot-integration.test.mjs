@@ -3392,7 +3392,7 @@ test("feed interno, solicitação de entrada, retenção e estatísticas usam re
     context,
   );
   const publicHomeHtml = await publicHomeResponse.text();
-  assert.match(publicHomeHtml, /Tudo que sua/i);
+  assert.match(publicHomeHtml, /Ninguém passa despercebido/i);
   assert.doesNotMatch(publicHomeHtml, /Informação interna fictícia/);
   assert.doesNotMatch(publicHomeHtml, /Publicação convertida para interna/);
   const retiredPublicFeed = await worker.fetch(

@@ -31,7 +31,7 @@ test("imagens aceitam originais maiores e são convertidas automaticamente", () 
   assert.match(loginPortal, /className="access-form"/);
   assert.doesNotMatch(loginPortal, /has-login-background/);
   assert.doesNotMatch(loginPortal, /backgroundImage: `linear-gradient/);
-  assert.match(source("app/components/LandingPageExperience.tsx"), /className="vinkulo-site vinkulo-reception vinkulo-landing"/);
+  assert.match(source("app/vk/site/parts.tsx"), /className=\{k\("wb"\)\} data-motion-experience="premium" data-visual-editor-root/);
   assert.match(source("app/landing-vinkulo.css"), /overflow-x:clip/);
 });
 

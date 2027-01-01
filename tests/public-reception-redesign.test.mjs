@@ -5,6 +5,7 @@ import test from "node:test";
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("landing pública usa navegação compacta, tema e ícones responsivos", async () => {
+  const parts = await source("app/vk/site/parts.tsx");
   const [page, experience, header, mobile, icons, styles, landingStyles] = await Promise.all([
     source("app/page.tsx"),
     source("app/components/LandingPageExperience.tsx"),
@@ -16,12 +17,12 @@ test("landing pública usa navegação compacta, tema e ícones responsivos", as
   ]);
 
   assert.match(page, /LandingPageExperience/);
-  assert.match(experience, /className="lp-nav"/);
+  assert.match(experience, /<SiteTop /);
   // Métricas e depoimentos estáticos não são evidência comercial.
   assert.doesNotMatch(experience, /TESTIMONIALS|1\.200|180K|94%|4\.9★|Mais popular/);
-  assert.match(experience, /href="\/planos">Planos/);
+  assert.match(parts, /href="\/planos"[^>]*>Planos/);
   assert.match(experience, /id="recursos"/);
-  assert.match(experience, /ThemeControl compact cycle/);
+  assert.match(parts, /<ThemeButton \/>/);
   assert.match(experience, /IntersectionObserver/);
   assert.match(header, /public-search-menu/);
   assert.match(header, /public-account-menu/);
