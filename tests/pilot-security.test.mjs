@@ -220,7 +220,7 @@ test("páginas, temas e responsividade do VÍNKULO permanecem explícitos", asyn
   assert.match(landing, /VÍNKULO/);
   assert.match(landing, /SiteFoot/);
   assert.match(landing, /Ninguém passa despercebido na sua igreja/);
-  assert.match(landingStyles, /@media \(max-width:620px\)/);
+  assert.match(await readFile(new URL("../app/vk/site/site.css", import.meta.url), "utf8"), /@media\(max-width:700px\)/);
   assert.match(privacy, /Política de Privacidade/);
   assert.match(terms, /Termos de Uso/);
   assert.match(plans, /getLandingPlans/);

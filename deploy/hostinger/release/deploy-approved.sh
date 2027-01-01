@@ -11,9 +11,11 @@ REPO=https://github.com/da0602766-byte/V-nkulo.git
 BRANCH=hostinger-producao
 PROJECT=vinkulo-producao
 IMAGE=vinkulo:hostinger-producao
+# Versions kept besides the running one, so a manual rollback is always possible.
+KEEP_PREVIOUS=2
 MODE="${1:---check}"
 [[ $EUID == 0 ]] || { echo 'Execute pelo administrador da VPS.'; exit 1; }
-[[ "$MODE" == --check || "$MODE" == --initialize || "$MODE" == --run ]] || exit 2
+[[ "$MODE" == --check || "$MODE" == --initialize || "$MODE" == --run || "$MODE" == --clean ]] || exit 2
 for cmd in docker git flock tar sha256sum curl install mktemp; do command -v "$cmd" >/dev/null; done
 [[ -f "$ENV" && -f "$DATA/db.sqlite" && -f "$DATA/r2.sqlite" && -d "$DATA/objects" && -f "$DATA/production-approved.json" ]]
 mapfile -t containers < <(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" --filter 'label=com.docker.compose.service=app')
@@ -35,6 +37,37 @@ fi
 install -d -m 700 "$STATE" "$BACKUPS"
 exec 9>"$STATE/lock"
 flock -n 9 || exit 0
+# Removes only old vinkulo:release-*/rollback-* images and unused build cache. Never touches data,
+# backups, other images or containers, and never forces: Docker refuses images still in use.
+clean_old(){
+  local current="$1" previous="${2:-}" ref info id keep kept=0 removed=0
+  local -a found=()
+  [[ "$current" == sha256:* ]] || return 1
+  while IFS= read -r ref; do
+    [[ "$ref" =~ ^vinkulo:(release|rollback)-[a-f0-9]{16}$ ]] || continue
+    info=$(docker image inspect --format '{{.Created}} {{.Id}}' "$ref") || continue
+    found+=("$info $ref")
+  done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' vinkulo)
+  keep=" $current "
+  if [[ -n "$previous" && "$previous" != "$current" ]]; then keep+="$previous "; kept=1; fi
+  # A rollback-* tag proves the image really ran in production; a failed candidate never gets one.
+  while read -r _ id ref; do
+    [[ "$ref" == vinkulo:rollback-* && "$keep" != *" $id "* ]] || continue
+    (( kept < KEEP_PREVIOUS )) || break
+    keep+="$id "; kept=$((kept + 1))
+  done < <(printf '%s\n' "${found[@]}" | sort -r)
+  while read -r _ id ref; do
+    [[ -n "$ref" && "$keep" != *" $id "* ]] || continue
+    if docker image rm "$ref" >/dev/null; then removed=$((removed + 1)); else echo "Limpeza: $ref mantida."; fi
+  done < <(printf '%s\n' "${found[@]}")
+  docker builder prune -af >/dev/null || echo 'Limpeza: sobras de montagem mantidas.'
+  echo "CLEAN_OK: $removed etiquetas antigas removidas; versão atual e $kept anteriores guardadas."
+}
+if [[ "$MODE" == --clean ]]; then
+  clean_old "$(docker inspect --format '{{.Image}}' "$CID")"
+  df -h "$BASE"
+  exit 0
+fi
 # One explicitly published tag marks approval of one exact commit. No continuous main deployment.
 latest_tag(){
   git ls-remote --tags --refs "$REPO" 'refs/tags/vinkulo-prod-*' |
@@ -166,3 +199,5 @@ printf '%s\n' "$tag SUCCESS $sha" > "$STATE/status"
 printf '%s\n' "$sha" > "$STATE/deployed-commit"
 switched=0
 echo 'DEPLOY_OK: backup verificado, candidato testado, produção saudável.'
+# The release is already live and recorded: a cleanup problem must never fail or roll it back.
+clean_old "$new_id" "$old_id" || echo 'Limpeza não concluída; a publicação continua válida.'

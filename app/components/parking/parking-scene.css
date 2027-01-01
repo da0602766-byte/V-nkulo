@@ -1,112 +1,19 @@
-/* ============================================================
-   Parking Scene Shared Viewer (Member Portal + Published View)
-   ============================================================ */
-.parking-scene-editor,
-.parking-scene {
-  min-width: 0;
-  max-width: 100%;
-  --scene-purple: #7c3aed;
-  --scene-line: color-mix(in srgb, currentColor 18%, transparent);
-}
-.parking-scene-toolbar,
-.parking-scene-toolbar > div {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.parking-scene-toolbar {
-  justify-content: space-between;
-  padding: 10px 0;
-}
-.parking-scene:not(.is-studio-view) button {
-  min-height: 44px !important;
-  font-size: 14px;
-  border-radius: 9px !important;
-}
-.parking-scene:not(.is-studio-view) button[aria-pressed="true"] {
-  color: #ffffff;
-  background: #6d28d9;
-  border-color: #6d28d9;
-}
-.parking-scene-stage {
-  height: clamp(360px, 58vh, 660px);
-  position: relative;
-  border-radius: 14px;
-  overflow: hidden;
-  background: #d7e3f3;
-}
-.parking-scene-stage canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  touch-action: none;
-}
-.parking-scene-loading {
-  position: absolute;
-  inset: 44% 12%;
-  text-align: center;
-  font-weight: 600;
-  color: #0f1c33;
-}
-.parking-scene-flat {
-  height: clamp(360px, 58vh, 660px);
-  position: relative;
-  overflow: auto;
-  background: #eff0f5;
-  border-radius: 14px;
-}
-.parking-scene-flat svg {
-  display: block;
-  max-width: none;
-  height: auto;
-  min-width: 100%;
-  user-select: none;
-}
-.parking-scene-caption {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin: 10px 0;
-  font-size: 14px;
-}
-.parking-scene-picked {
-  border-radius: 999px;
-  padding: 5px 12px;
-  background: #eee7ff;
-  color: #522b9a;
-}
-.parking-scene-object-list {
-  max-height: 520px;
-  overflow: auto;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 220px));
-  gap: 8px;
-  padding: 10px 0;
-}
-.parking-scene-object-list button {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  text-align: left;
-}
-.parking-scene-object-list span {
-  font-size: 12px;
-}
-.parking-marquee-rect {
-  position: absolute;
-  pointer-events: none;
-  border: 2px dashed #a78bfa;
-  background: rgba(124, 58, 237, 0.18);
-  border-radius: 4px;
-  z-index: 15;
-}
+/* Estúdio do mapa: área de desenho, planta 2D e barras por cima dela. */
+.parking-scene { position: relative; min-width: 0; max-width: 100%; }
+.parking-scene-stage,
+.parking-scene-flat { position: relative; height: clamp(360px, 58vh, 660px); border-radius: 14px; }
+.parking-scene-stage { overflow: hidden; background: radial-gradient(120% 90% at 50% 38%, #f4f6fb 0%, #dfe5f0 58%, #c9d2e2 100%); }
+.parking-scene-stage[data-graphic="cinema"] { background: radial-gradient(120% 90% at 50% 40%, #39406b 0%, #1d2140 55%, #10122a 100%); }
+.parking-scene-stage[data-graphic="blueprint"] { background: radial-gradient(120% 90% at 50% 40%, #24508c 0%, #143a6c 55%, #0b2247 100%); }
+.parking-scene-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: 0; }
+.parking-scene-loading { position: absolute; inset: 44% 12%; text-align: center; font-weight: 600; color: #3c4456; }
+.parking-scene-flat { overflow: auto; background: #e6eaf2; scrollbar-width: none; overscroll-behavior: contain; touch-action: none; }
+.parking-scene-flat::-webkit-scrollbar { display: none; }
+.parking-scene-flat > div { box-sizing: border-box; }
+.parking-scene-flat svg { display: block; max-width: none; overflow: visible; user-select: none; touch-action: none; }
+.parking-marquee-rect { position: absolute; pointer-events: none; border: 2px dashed #8b4dff; background: rgba(139, 77, 255, 0.16); border-radius: 6px; z-index: 15; }
+.parking-hint { position: absolute; top: 0; left: 0; z-index: 18; pointer-events: none; padding: 5px 10px; border-radius: 9px; background: rgba(20, 17, 30, 0.9); color: #fff; font-size: 12.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* ============================================================
-   Vínkulo 3D Parking Builder Studio (Navy Blue + Violet)
-   Note: zero backdrop-filter over WebGL canvas for performance.
-   ============================================================ */
 .pbe-loading-shell {
   display: flex;
   flex-direction: column;
@@ -147,6 +54,8 @@
   box-shadow: 0 18px 40px rgba(7, 15, 31, 0.34);
   box-sizing: border-box;
 }
+.pbe-studio:focus,
+.pbe-studio:focus-visible { outline: 0 !important; }
 .pbe-studio *,
 .pbe-studio *::before,
 .pbe-studio *::after {
@@ -356,7 +265,7 @@
 /* Floating Toast / Placement Status */
 .pbe-toast-stack {
   position: absolute;
-  top: 58px;
+  top: 70px;
   left: 12px;
   z-index: 22;
   display: flex;
@@ -442,6 +351,26 @@
   border-color: #a78bfa !important;
   color: #ffffff !important;
 }
+
+/* Ações do item selecionado, logo acima do menu */
+.pbe-pick { position: absolute; bottom: 82px; left: 12px; right: 12px; z-index: 21; display: grid; gap: 6px; justify-items: center; pointer-events: none; }
+.pbe-pick > * { pointer-events: auto; }
+.pbe-pick-row, .pbe-pick-align { display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 18px; background: var(--pbe-navy); box-shadow: 0 10px 26px rgba(20, 17, 40, 0.2); max-width: 100%; }
+.pbe-pick-align { flex-wrap: wrap; justify-content: center; }
+.pbe-pick-name { display: grid; min-width: 0; max-width: 168px; padding: 0 10px 0 9px; line-height: 1.2; }
+.pbe-pick-name :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbe-pick-name strong { font-size: 14px; }
+.pbe-pick-name small { font-size: 12px; }
+@media (min-width: 901px) {
+  .pbe-viewport.has-inspector .pbe-pick { right: 336px; }
+  .pbe-viewport.has-inspector .pbe-dock { left: calc((100% - 324px) / 2); max-width: calc(100% - 348px); }
+}
+.pbe-toast-actions { display: inline-flex; gap: 4px; flex: none; }
+.pbe-keys dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 22px; margin: 0; }
+.pbe-modal.pbe-keys { width: min(620px, 100%); }
+.pbe-keys dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+.pbe-keys dt { flex: none; font-weight: 700; }
+.pbe-keys dd { margin: 0; text-align: right; color: var(--pbe-muted); }
 
 /* Collapsible Right Properties Inspector */
 .pbe-inspector {
@@ -539,7 +468,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pbe-studio .pbe-input,
+.pbe-studio .pbe-input:not(.vk-cfield),
 .pbe-studio input.pbe-input,
 .pbe-studio select.pbe-input,
 .pbe-studio textarea.pbe-input {
@@ -697,17 +626,16 @@
 
 /* Quick Catalog Palette inside Inspector */
 .pbe-quick-catalog {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   min-width: 0;
 }
 .pbe-quick-item {
-  width: 100%;
-  justify-content: flex-start !important;
-  padding: 6px 9px !important;
-  min-height: 34px !important;
-  text-align: left;
+  flex-direction: column;
+  align-items: stretch !important;
+  gap: 6px !important;
+  padding: 6px 6px 8px !important;
 }
 .pbe-quick-item-text {
   overflow: hidden;
@@ -749,7 +677,7 @@
   left: 12px;
   right: 12px;
   bottom: 72px;
-  max-height: min(370px, 58%);
+  max-height: min(440px, 64%);
   z-index: 26;
   display: flex;
   flex-direction: column;
@@ -879,12 +807,16 @@
   border-color: #a78bfa;
   background: #23184d;
 }
-.pbe-thumb-svg {
+.pbe-thumb {
+  display: grid;
+  place-items: center;
   width: 100%;
-  height: 58px;
-  border-radius: 6px;
-  display: block;
+  aspect-ratio: 3 / 2;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #eceff5;
 }
+.pbe-thumb > * { width: 100%; height: 100%; object-fit: contain; display: block; }
 .pbe-store-card-info {
   display: flex;
   flex-direction: column;
@@ -1089,6 +1021,10 @@
     max-width: none;
     justify-content: space-between;
   }
+  .pbe-pick { bottom: 74px; left: 8px; right: 8px; }
+  .pbe-viewport.has-inspector .pbe-pick { display: none; }
+  .pbe-pick-name { max-width: 84px; padding: 0 4px 0 7px; }
+  .pbe-keys dl { grid-template-columns: minmax(0, 1fr); }
   .pbe-camera-bar {
     top: 8px;
     left: 8px;
@@ -1121,4 +1057,12 @@
   .pbe-store-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* No celular cabe tudo sem rolar para o lado: os gestos fazem o papel de orbitar, mover e aproximar. */
+@media (max-width: 640px) {
+  .pbe-studio .pbe-wide { display: none !important; }
+  .pbe-topbar-actions { justify-content: space-between; }
+  .pbe-dock { gap: 0; }
+  .pbe-dock-btn { flex: 1 1 auto; min-width: 0; flex-direction: column; gap: 3px !important; padding: 7px 3px !important; }
 }

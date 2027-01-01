@@ -16,7 +16,7 @@ test("parking exposes reserved spaces and reservations do not require an RSVP", 
   const reservations = await read("app/api/pilot/estacionamento/reservas/route.ts");
   assert.match(availability, /FROM estacionamento_reservas r WHERE r\.comunidade_id=\?/);
   assert.match(availability, /COALESCE\(r\.reservada,0\) AS reservada/);
-  assert.match(await read("app/components/parking/ParkingSpaceMap.tsx"), /Reservada/);
+  assert.match(await read("app/vk/parking/Map.tsx"), /Reservada/);
   assert.doesNotMatch(reservations, /confirmacoes_evento/);
   assert.match(reservations, /status\s*=\s*'PUBLICADO'/);
   assert.match(reservations, /O check-in era permitido até esse horário/);

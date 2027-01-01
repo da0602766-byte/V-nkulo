@@ -69,6 +69,12 @@ A ativação não publica nada sem uma tag nova aprovada.
   Não interrompa um serviço de deploy em execução durante a troca.
 - Backups: `/srv/vinkulo-migracao/backups/releases/`, mantidos sem exclusão
   automática; configure uma retenção e cópia externa revisada depois.
+- Limpeza: depois de cada publicação bem-sucedida, o controlador apaga as imagens
+  `vinkulo:release-*` e `vinkulo:rollback-*` antigas e as sobras de montagem do
+  Docker. Guarda sempre a versão no ar e as duas anteriores. Não apaga dados,
+  backups, a imagem de homologação nem outras imagens. Uma falha na limpeza não
+  desfaz a publicação, e uma publicação que falhou não apaga nada.
+  Limpeza manual, com as mesmas regras: `/usr/local/sbin/vinkulo-deploy-approved --clean`.
 - Um deploy usa armazenamento para o backup e a cópia de validação. Bloqueia
   se espaço insuficiente. Há duas interrupções planejadas curtas (backup
   consistente e troca); a duração depende do tamanho dos dados.

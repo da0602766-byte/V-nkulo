@@ -75,7 +75,6 @@ html[data-theme="dark"] .app-toast-viewport, html[data-pilot-theme="escuro"] .ap
   line-height: 1.4;
 }
 .app-toast-content p { margin: 0; }
-.app-toast-message { display: grid; justify-items: start; gap: 8px; }
 .app-toast-content :is(button, a) {
   display: inline-flex;
   align-items: center;

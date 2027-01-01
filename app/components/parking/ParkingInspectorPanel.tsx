@@ -19,7 +19,9 @@ import {
   PARKING_CATALOG_ITEMS,
   type CatalogModelItem,
 } from "../../lib/parking-catalog";
+import { alignObjects, distributeObjects, type Align } from "../../lib/parking-edit";
 import { ColorField } from "../../vk/Color";
+import ParkingThumb from "./ParkingThumb";
 
 export type DockSection =
   | "selecionar"
@@ -40,6 +42,8 @@ const QUICK_ANGLES: ReadonlyArray<{ label: string; deg: number }> = [
   { label: "+60°", deg: 60 },
   { label: "+90°", deg: 90 },
 ];
+
+const ALIGNS: ReadonlyArray<readonly [Align, string]> = [["left", "À esquerda"], ["center", "No centro"], ["right", "À direita"], ["top", "Em cima"], ["middle", "No meio"], ["bottom", "Embaixo"]];
 
 export type SpaceGeneratorDraft = {
   prefix: string;
@@ -479,63 +483,11 @@ export default function ParkingInspectorPanel({
             {selectedObjects.length > 1 && (
               <div className="pbe-subsection">
                 <span>Alinhamento em grupo</span>
+                <div className="pbe-angle-grid" role="group" aria-label="Alinhar os itens selecionados">
+                  {ALIGNS.map(([to, label]) => <button key={to} type="button" onClick={() => onChangeScene(alignObjects(scene, selectedIds, to))}>{label}</button>)}
+                </div>
                 <div className="pbe-chip-grid">
-                  <button
-                    type="button"
-                    onClick={() => onPatchSelected({ y: primary.y })}
-                  >
-                    Alinhar H
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onPatchSelected({ x: primary.x })}
-                  >
-                    Alinhar V
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const sorted = [...selectedObjects].sort((a, b) => a.x - b.x);
-                      let cx = sorted[0].x;
-                      const nextX = new Map<string, number>();
-                      for (const item of sorted) {
-                        nextX.set(item.id, Math.round(cx * 10) / 10);
-                        cx += item.width + 0.5;
-                      }
-                      onChangeScene({
-                        ...scene,
-                        objects: scene.objects.map((o) =>
-                          nextX.has(o.id) && !o.locked
-                            ? { ...o, x: nextX.get(o.id)! }
-                            : o,
-                        ),
-                      });
-                    }}
-                  >
-                    Distribuir X
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const sorted = [...selectedObjects].sort((a, b) => a.y - b.y);
-                      let cy = sorted[0].y;
-                      const nextY = new Map<string, number>();
-                      for (const item of sorted) {
-                        nextY.set(item.id, Math.round(cy * 10) / 10);
-                        cy += item.depth + 0.8;
-                      }
-                      onChangeScene({
-                        ...scene,
-                        objects: scene.objects.map((o) =>
-                          nextY.has(o.id) && !o.locked
-                            ? { ...o, y: nextY.get(o.id)! }
-                            : o,
-                        ),
-                      });
-                    }}
-                  >
-                    Distribuir Y
-                  </button>
+                  {(["x", "y"] as const).map((axis) => <button key={axis} type="button" disabled={selectedObjects.length < 3} title="Deixa o mesmo espaço entre 3 ou mais itens" onClick={() => onChangeScene(distributeObjects(scene, selectedIds, axis))}>{axis === "x" ? "Espaçar na largura" : "Espaçar na altura"}</button>)}
                 </div>
               </div>
             )}
@@ -828,11 +780,7 @@ export default function ParkingInspectorPanel({
                   className="pbe-quick-item"
                   onClick={() => onStartPlaceCatalogItem(item)}
                 >
-                  <span
-                    className="pbe-swatch"
-                    style={{ background: item.color }}
-                    aria-hidden="true"
-                  />
+                  <ParkingThumb item={item} />
                   <span className="pbe-quick-item-text" title={item.name}>
                     {item.name}
                   </span>

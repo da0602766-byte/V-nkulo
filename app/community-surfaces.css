@@ -59,84 +59,15 @@ html[data-theme] .pilot-dashboard[data-ui-version="v2"][data-community-palette] 
 html[data-theme] .social-public-community[data-ui-version="v2"][data-community-palette] .create-community-shortcut > span {
   background: var(--community-primary) !important; color: var(--community-on-primary) !important;
 }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"][data-community-palette] .pilot-sidebar nav button.active,
-html[data-theme] .pilot-dashboard[data-ui-version="v2"][data-community-palette] .worship-publish { background: var(--community-primary) !important; color: var(--community-on-primary) !important; }
+html[data-theme] .pilot-dashboard[data-ui-version="v2"][data-community-palette] .pilot-sidebar nav button.active { background: var(--community-primary) !important; color: var(--community-on-primary) !important; }
 
 /* In the mobile feed, let portraits grow vertically to use the full column. */
-.feed-responsive-image.feed-image-attachment.feed-photo-fit,
-html[data-theme] :is(.pilot-dashboard[data-ui-version="v2"],.social-public-community[data-ui-version="v2"]) .feed-responsive-image.feed-image-attachment.feed-photo-fit {
-  width: 100% !important;
-  max-width: 100%; height: auto !important; min-height: 0; max-height: none !important;
-  aspect-ratio: auto !important; margin: 0 auto !important; padding: 0 !important;
-  background: transparent !important; border: 0; border-radius: 12px; overflow: hidden;
-}
-.feed-photo-fit .feed-image-preview,
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .feed-responsive-image .feed-image-preview {
-  position: relative; display: block; width: 100%; max-width: 100%; min-width: 0; min-height: 0;
-  height: auto; max-height: none; padding: 0 !important; margin: 0;
-  border: 0 !important; border-radius: 12px; overflow: hidden; background: transparent !important;
-  cursor: zoom-in; aspect-ratio: var(--photo-ratio, 16 / 9);
-}
-.feed-photo-fit .feed-image-preview > img,
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .feed-responsive-image .feed-image-preview > img {
-  position: static !important; display: block !important; width: 100% !important; max-width: 100% !important;
-  height: auto !important; max-height: none !important; object-fit: contain !important;
-  border-radius: 0 !important; margin: 0 !important;
-}
-.worship-photo.is-loaded .feed-image-preview::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-  pointer-events: none;
-  background: linear-gradient(to bottom, rgb(0 0 0 / 22%), transparent 16%,
-    transparent 82%, rgb(0 0 0 / 24%));
-}
-@media (min-width: 681px) {
-  .feed-responsive-image.feed-image-attachment.feed-photo-fit,
-  html[data-theme] :is(.pilot-dashboard[data-ui-version="v2"],.social-public-community[data-ui-version="v2"]) .feed-responsive-image.feed-image-attachment.feed-photo-fit {
-    width: min(100%, calc(min(720px, 80svh) * var(--photo-ratio))) !important;
-  }
-}
-.feed-photo-fit .feed-image-preview:focus-visible { outline: 3px solid var(--community-link, #12679b); outline-offset: -3px; }
-
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-photo-pending { max-height: min(420px, 52dvh); }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-photo .feed-image-attachment-actions :is(button,a) { min-height: 44px; background: transparent !important; color: var(--community-link) !important; }
 
 /* Reactions remain in the card's document flow, clear of navigation and help. */
 html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-post > footer { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 8px; }
-.worship-feed .community-reactions { display: contents; }
-.worship-feed .community-reactions-trigger { grid-column: 1; grid-row: 1; justify-self: start; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; border-radius: 8px; padding: 6px 8px; }
-.worship-feed .community-reactions-trigger[aria-expanded="true"] { background: var(--community-soft); }
-.worship-feed .community-post-share { grid-column: 2; grid-row: 1; }
-.worship-feed .community-reaction-summary { grid-column: 1 / -1; grid-row: 2; padding: 0 8px 5px; }
-.worship-feed .community-reaction-summary:empty { display: none; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-feed .community-reaction-picker {
-  grid-column: 1 / -1; grid-row: 3; position: static; inset: auto; width: 100%; max-width: 100%; box-sizing: border-box;
-  grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; padding: 6px; margin: 2px 0 8px;
-  border: 1px solid var(--community-line); border-radius: 12px; background: var(--community-soft); box-shadow: none;
-  animation: community-reactions-enter .16s ease-out;
-}
-.worship-feed .community-reaction-picker[hidden] { display: none !important; }
-.worship-feed .community-reaction-picker button { min-width: 0; min-height: 58px; padding: 5px 2px; color: var(--community-text); transition: background .15s; }
-.worship-feed .community-reaction-picker small { white-space: normal; line-height: 1.25; font-size: 10px; }
-.worship-feed .community-reaction-picker button[aria-pressed="true"] { background: var(--community-surface); color: var(--community-link); box-shadow: inset 0 0 0 1px var(--community-primary); }
-.worship-feed .community-reaction-error { grid-column: 1 / -1; grid-row: 4; padding: 8px; }
 @keyframes community-reactions-enter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 
 /* Remove the legacy 240px cap and internal scroller, keeping each action visible. */
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-my-schedules { display: grid !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; gap: 10px; padding: 14px; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-my-schedules > header { position: static; min-height: 0; padding: 0 !important; margin: 0 !important; align-items: start; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-schedule-list { display: grid; grid-template-columns: minmax(0,1fr); height: auto; max-height: none !important; overflow: visible !important; gap: 8px; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-schedule-list > article { display: grid; grid-template-columns: 42px minmax(0,1fr); align-items: start; gap: 10px; min-height: 0; max-height: none; padding: 0 !important; margin: 0; background: transparent !important; border: 0; overflow: visible; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-schedule-list time { width: 42px; height: 48px; border-radius: 9px; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-schedule-list > article > div:nth-child(2) strong { white-space: normal; overflow-wrap: anywhere; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-schedule-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; width: 100%; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-schedule-actions button { min-width: 0; min-height: 44px; height: auto; padding: 6px 8px; font-size: 12px; line-height: 1.3; font-weight: 600; border-radius: 8px; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-schedule-actions button:first-child { background: var(--community-primary); color: var(--community-on-primary); }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-schedule-actions button:last-child { grid-column: 1 / -1; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-schedule-state { grid-column: 1 / -1; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-substitute-picker { position: static !important; inset: auto !important; width: 100%; min-width: 0; max-height: none !important; overflow: visible !important; padding: 12px 0 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
-html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-rail .community-substitute-picker > div:not(.community-substitute-actions) { grid-template-columns: minmax(0,1fr); }
 
 /* Public identity: photo, title and navigation occupy explicit, non-overlapping rows. */
 html[data-theme] .social-public-community[data-ui-version="v2"] .community-profile-back { width: min(1120px,calc(100% - 40px)); margin: 12px auto 0; }
@@ -164,17 +95,6 @@ html[data-theme] .pilot-dashboard[data-ui-version="v2"] .community-info-identity
 html[data-theme] .pilot-dashboard[data-ui-version="v2"] .community-info-identity > span img { width: 100%; height: 100%; object-fit: contain; }
 html[data-theme] .pilot-dashboard[data-ui-version="v2"] .community-info-identity h2 { font-size: clamp(20px,4vw,26px); line-height: 1.2; overflow-wrap: anywhere; }
 @media (max-width: 680px) {
-  .worship-post > .worship-photo.feed-photo-fit,
-  html[data-theme] :is(.pilot-dashboard[data-ui-version="v2"],.social-public-community[data-ui-version="v2"]) .worship-post > .worship-photo.feed-photo-fit {
-    width: calc(100% + 2 * var(--worship-post-gutter)) !important;
-    max-width: none;
-    margin-inline: calc(-1 * var(--worship-post-gutter)) !important;
-    border-radius: 0 !important;
-  }
-  .worship-post > .worship-photo.feed-photo-fit .feed-image-preview {
-    border-radius: 0;
-  }
-  html[data-theme] .pilot-dashboard[data-ui-version="v2"] .worship-photo-pending { max-height: min(300px, 42dvh) !important; }
   html[data-theme] .social-public-community[data-ui-version="v2"] .vinkulo-header { width: 100%; min-height: 64px; padding: 8px 12px; margin: 0; gap: 8px; }
   html[data-theme] .social-public-community[data-ui-version="v2"] .vinkulo-header .vinkulo-brand { flex: 1 1 auto; min-width: 36px; }
   html[data-theme] .social-public-community[data-ui-version="v2"] .public-header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
@@ -191,4 +111,3 @@ html[data-theme] .pilot-dashboard[data-ui-version="v2"] .community-info-identity
   html[data-theme] .social-public-community[data-ui-version="v2"] .community-profile-quick-info > div { grid-template-columns: minmax(90px,.8fr) minmax(0,1.2fr); gap: 12px; }
   html[data-theme] .social-public-community[data-ui-version="v2"] .community-profile-quick-info :is(dt,dd) { font-size: 12px; line-height: 1.4; }
 }
-@media (prefers-reduced-motion: reduce) { .worship-feed .community-reaction-picker:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation: none; } }

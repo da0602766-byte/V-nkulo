@@ -79,24 +79,11 @@ html body .pilot-dashboard[data-ui-version="v2"] .pilot-workspace { min-width: 0
   html body:has(.pilot-workspace[data-fullscreen-view="mensagens"] .private-chat-shell.has-thread) { overflow:hidden; }
   html body .pilot-dashboard[data-ui-version="v2"] .pilot-workspace[data-fullscreen-view="mensagens"] { padding:0 !important; }
   html body .pilot-dashboard[data-ui-version="v2"]:has(.pilot-workspace[data-fullscreen-view="mensagens"] .private-chat-shell.has-thread) :is(.pilot-topbar,nav.pilot-mobile-nav) { display:none !important; }
-  html body .pilot-dashboard[data-ui-version="v2"] .pilot-workspace[data-fullscreen-view="mensagens"] .private-chat-shell.has-thread {
-    position:fixed; z-index:80; left:0; right:0;
-    top:calc(var(--chat-visible-top,0px) * var(--vinkulo-ui-scale-inverse,1));
-    height:calc(var(--chat-visible-height,100dvh) * var(--vinkulo-ui-scale-inverse,1));
-    width:100%; max-width:none; min-height:0; margin:0; gap:0; overflow:hidden;
-    background:var(--pilot-surface);
-  }
-  html body .pilot-dashboard[data-ui-version="v2"] .pilot-workspace[data-fullscreen-view="mensagens"] .private-chat-layout.has-thread {
-    display:grid !important; grid-template-columns:minmax(0,1fr) !important; grid-template-rows:minmax(0,1fr);
-    flex:1 1 0; height:auto !important; min-height:0 !important; max-width:none;
-  }
   html body .pilot-dashboard[data-ui-version="v2"] .pilot-workspace[data-fullscreen-view="mensagens"] .private-chat-thread { height:100%; min-height:0; overflow:hidden; }
   html body .pilot-dashboard[data-ui-version="v2"] .pilot-workspace[data-fullscreen-view="mensagens"] .private-chat-messages { min-height:0; overscroll-behavior:contain; }
   html body .pilot-dashboard[data-ui-version="v2"] .pilot-workspace[data-fullscreen-view="mensagens"] .private-chat-thread>form {
     position:static; flex:none; grid-template-columns:minmax(0,1fr) auto; padding:10px 12px max(10px,env(safe-area-inset-bottom));
   }
-  .private-chat-shell.has-thread .private-chat-thread textarea { min-width:0; font-size:16px; }
-  .private-chat-shell.has-thread .private-chat-thread>header>button { min-width:44px; min-height:44px; }
 }
 
 /* Feed layout follows its available container width, including sidebar reflow. */
@@ -104,98 +91,15 @@ html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign { cont
 html body .pilot-dashboard[data-ui-version="v2"] :is(.pilot-workspace,[data-workspace-area="inicio"]):has(> .community-feed-redesign) > .workspace-orientation { width:100%; max-width:1080px; margin-inline:auto; }
 html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign:has(> .worship-layout.feed-only),
 html body .pilot-dashboard[data-ui-version="v2"] :is(.pilot-workspace,[data-workspace-area="inicio"]):has(> .community-feed-redesign > .worship-layout.feed-only) > .workspace-orientation { max-width:740px !important; }
-html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign .worship-layout { padding-left:0 !important; grid-template-columns:minmax(0,1fr) 280px !important; gap:24px; align-items:start; }
-html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign .worship-layout.feed-only { grid-template-columns:minmax(0,1fr) !important; }
-html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign .worship-main { width:100%; min-width:0; }
-html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign .worship-welcome { padding-left:0 !important; }
-.community-feed-redesign .worship-welcome h2 { font:400 clamp(26px,2.7vw,38px)/1.12 Georgia,"Times New Roman",serif; letter-spacing:-1px; color:var(--w-ink); }
-.community-feed-redesign .worship-welcome h2 em { color:var(--w-violet); font-style:normal; }
-html body .pilot-dashboard[data-ui-version="v2"] .worship-posts { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:16px; }
 html body .pilot-dashboard[data-ui-version="v2"] .worship-post { min-width:0; border-radius:14px; box-shadow:0 4px 20px -2px #0000000d; transition:box-shadow .24s cubic-bezier(.22,1,.36,1); }
 html body .pilot-dashboard[data-ui-version="v2"] .worship-post:hover { box-shadow:0 6px 24px -2px #00000014; }
-html body .pilot-dashboard[data-ui-version="v2"] .worship-composer-prompt { pointer-events:auto; min-height:48px; cursor:pointer; }
-html body .pilot-dashboard[data-ui-version="v2"] .worship-composer { padding:14px 16px 8px; }
-html body .pilot-dashboard[data-ui-version="v2"] .worship-composer-tools { margin-top:8px; }
-html body .pilot-dashboard[data-ui-version="v2"] .worship-composer-tools button { font-size:14px; min-height:44px; }
 .community-composer-reveal[hidden] { display:none !important; }
-html body .worship-composer-prompt[hidden], html body .composer-inline-title[hidden] { display:none !important; }
-.composer-inline-title { display:flex; align-items:center; gap:12px; min-height:48px; }
-.composer-inline-title .worship-avatar { flex:none; }
-.composer-inline-title input { min-width:0; flex:1; width:100%; min-height:42px; padding:10px 14px; border:1px solid var(--pilot-line); border-radius:24px; background:var(--pilot-surface-2); color:var(--pilot-text); font:inherit; font-size:16px; }
-.composer-inline-title input:focus { outline:2px solid var(--community-primary); outline-offset:2px; }
-.composer-inline-title>button { flex:none; width:32px; height:40px; padding:0; border:0; background:transparent; color:var(--pilot-text); font-size:22px; cursor:pointer; }
 .community-composer-inline>header { gap:10px; }
-.community-composer-inline>header .composer-close { margin-left:auto; width:40px; min-height:40px; padding:0; border:1px solid var(--pilot-line); background:var(--pilot-surface-2); color:var(--pilot-text); border-radius:10px; font-size:24px; cursor:pointer; }
-@container (min-width:881px) {
-  html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign .worship-rail { display:flex !important; }
-  html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign .worship-context-nav { display:none !important; }
-}
-@container (max-width:880px) {
-  html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign .worship-layout { grid-template-columns:minmax(0,1fr) !important; }
-  html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign .worship-rail { display:none !important; }
-  html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign .worship-rail[data-mobile-open="true"] { display:grid !important; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); grid-row:1; position:static; }
-  html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign .worship-context-nav { display:flex !important; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
-  html body .pilot-dashboard[data-ui-version="v2"] .community-feed-redesign .worship-signature { display:none; }
-}
 
 /* Directory: compact rows, with one focused record on demand. */
 html body .pilot-dashboard[data-ui-version="v2"] .pilot-workspace:has(>.people-directory) { width:100% !important; max-width:none !important; padding:26px clamp(16px,2.4vw,40px) 48px; }
-.people-directory { container-type:inline-size; --people-actions-column:168px; }
-.people-directory .people-heading { margin-bottom:0; padding-bottom:16px; border-bottom:1px solid var(--pilot-line); }
-.people-directory .people-heading h1 { font-size:clamp(28px,3vw,40px); }
-.people-directory .people-heading p:last-child { font-size:14px; color:var(--pilot-muted); }
-html body .people-directory .people-metrics article { min-height:78px; padding:14px; border-radius:14px; box-shadow:none; background:var(--pilot-surface); }
-.people-directory .people-metrics small { font-size:14px; }
-.people-directory .people-metrics strong { font-size:26px; }
-.people-directory .owner-access-banner { font-size:14px; padding:12px 16px; }
-.people-directory .owner-access-banner p { font-size:14px; }
-html body .people-directory .people-tabs button.active { background:var(--community-primary); color:var(--community-on-primary); }
-.people-directory .people-tabs button { font-size:14px; }
-html body .people-directory .people-toolbar { display:flex; flex-wrap:wrap; min-width:0; }
-html body .people-directory .people-toolbar>label { flex:1 1 240px; min-width:0; max-width:100%; }
-html body .people-directory .people-toolbar input[type="search"] { min-width:0; width:100%; box-sizing:border-box; }
-html body .people-directory .people-directory-list { display:block; border:1px solid var(--pilot-line); border-radius:14px; background:var(--pilot-surface); }
-html body .people-directory :is(.people-directory-columns,.people-directory-row) { display:grid !important; grid-template-columns:minmax(210px,1.5fr) minmax(120px,1fr) minmax(170px,1.1fr) 100px var(--people-actions-column) !important; gap:16px; align-items:center; }
-.people-directory-columns { padding:14px 18px; background:var(--pilot-surface-2); border-radius:14px 14px 0 0; color:var(--pilot-muted); font-size:12px; font-weight:650; }
-html body .people-directory .people-directory-row { padding:14px 18px !important; border:0 !important; border-bottom:1px solid var(--pilot-line) !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; margin:0 !important; min-height:82px; }
-html body .people-directory .people-directory-row:last-child { border-bottom:0 !important; }
 .people-directory-row>* { min-width:0; overflow-wrap:anywhere; }
-html body .people-directory .people-person-button { display:flex; align-items:center; gap:12px; padding:0; width:100%; border:0; background:none; color:var(--pilot-text); text-align:left; cursor:pointer; }
-.people-person-button>span:last-child { display:grid; gap:4px; min-width:0; }
-.people-person-button .verified-owner-name { font-size:16px; font-weight:650; }
-html body .people-directory .people-avatar { width:40px; height:40px; flex:0 0 40px; border-radius:12px; overflow:hidden; background:var(--community-soft); color:var(--community-primary); }
-.people-avatar img { width:100%; height:100%; object-fit:cover; }
 .people-directory-row small { font-size:13px; color:var(--pilot-muted); line-height:1.5; }
-html body .people-directory .people-card-contact { display:grid; gap:4px; font-size:14px; }
-.people-directory-ministry>span { font-size:14px; line-height:1.5; }
-.people-directory-schedules>span { display:inline-grid; place-items:center; min-width:32px; height:32px; background:var(--community-soft); color:var(--community-primary); border-radius:9px; font-weight:650; }
-html body .people-directory .people-card-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-html body .people-directory :is(.people-open-record,.people-options-toggle) { min-height:44px; padding:8px 12px; font-size:14px; border:1px solid var(--pilot-line); border-radius:10px; background:var(--pilot-surface-2); color:var(--community-primary); cursor:pointer; white-space:nowrap; }
-html body .people-directory .people-options-toggle { color:var(--pilot-text); }
-html body .people-directory .people-options-toggle[aria-expanded="true"] { border-color:var(--community-primary); background:var(--community-soft); color:var(--community-primary); }
-.people-row-inline-options:not([hidden]) { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; padding-top:10px; border-top:1px dashed var(--pilot-line); }
-.people-row-inline-options button { min-height:44px; padding:8px 14px; font-size:14px; border:1px solid var(--pilot-line); border-radius:10px; background:var(--pilot-surface-2); color:var(--pilot-text); cursor:pointer; }
-.people-row-inline-options button.danger { color:var(--rose,#b42338); border-color:color-mix(in srgb,var(--rose,#b42338) 35%,var(--pilot-line)); }
-.people-mobile-label { display:none; }
-@container (max-width:1000px) {
-  html body .people-directory :is(.people-directory-columns,.people-directory-row) { grid-template-columns:minmax(200px,1.5fr) minmax(120px,1fr) minmax(140px,1.1fr) var(--people-actions-column) !important; }
-  .people-directory-schedules,.people-directory-columns>span:nth-child(4) { display:none; }
-}
-@container (max-width:720px) {
-  .people-directory-columns { display:none !important; }
-  html body .people-directory .people-directory-columns { display:none !important; }
-  html body .people-directory .people-directory-row { grid-template-columns:minmax(0,1fr) auto !important; gap:12px; }
-  .people-directory-row .people-card-main { grid-column:1; }
-  .people-directory-row .people-card-actions { grid-column:2; grid-row:1; }
-  .people-directory-row .people-directory-ministry { grid-column:1/-1; display:flex; gap:8px; }
-  html body .people-directory-row .people-card-contact { grid-column:1/-1; display:flex; gap:12px; flex-wrap:wrap; }
-  .people-mobile-label { display:block; }
-  .people-directory .people-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  html body .people-directory .people-toolbar { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
-  html body .people-directory .people-toolbar>label { width:100%; max-width:none; }
-  html body .people-directory .people-tabs { display:flex; flex-wrap:wrap; min-width:0; }
-  .people-directory .scope-badge { display:none; }
-}
 
 .person-record { width:min(900px,calc(100vw - 32px)); max-width:100%; max-height:calc(100dvh - 32px); margin:auto; padding:0; border:1px solid var(--pilot-line); border-radius:16px; background:var(--pilot-surface); color:var(--pilot-text); box-shadow:0 20px 80px #0004; overflow:hidden; }
 .person-record[open] { display:flex; flex-direction:column; }
@@ -207,39 +111,11 @@ html body .people-directory .people-options-toggle[aria-expanded="true"] { borde
 .person-record-header p { margin:0; font-size:14px; color:var(--pilot-muted); }
 .person-record-avatar { width:56px; height:56px; flex:none; display:grid; place-items:center; background:var(--community-soft); color:var(--community-primary); border-radius:16px; font-size:20px; overflow:hidden; }
 .person-record-avatar img { width:100%; height:100%; object-fit:cover; }
-.person-record .record-close { margin-left:auto; flex:none; width:40px; min-height:40px; border-radius:10px; border:1px solid var(--pilot-line); background:var(--pilot-surface-2); color:var(--pilot-text); font-size:24px; cursor:pointer; }
 .person-record-tabs { display:flex; gap:8px; padding:12px 24px; border-bottom:1px solid var(--pilot-line); overflow-x:auto; flex:none; }
 .person-record-tabs button { flex:none; min-height:42px; border:0; border-radius:9px; padding:8px 12px; background:transparent; color:var(--pilot-muted); font:inherit; font-size:14px; cursor:pointer; }
 .person-record-tabs button[aria-pressed="true"] { background:var(--community-soft); color:var(--community-primary); font-weight:650; }
 .person-record-content { padding:24px; overflow-y:auto; min-height:0; font-size:16px; line-height:1.6; }
-.record-section+.record-section { margin-top:24px; padding-top:24px; border-top:1px solid var(--pilot-line); }
-.record-section h3 { font-size:18px; margin:0 0 16px; }
-.record-section h3>span { font-size:13px; font-weight:400; color:var(--pilot-muted); margin-left:8px; }
-.record-section>p { margin:8px 0; font-size:14px; color:var(--pilot-muted); }
-.record-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 32px; margin:0; }
-.record-fields dt { font-size:14px; color:var(--pilot-muted); }
-.record-fields dd { margin:4px 0 0; font-size:16px; overflow-wrap:anywhere; }
-.record-field-wide { grid-column:1/-1; }
-.record-ministry,.record-schedule,.record-busy { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 0; border-bottom:1px solid var(--pilot-line); }
-.record-ministry>div,.record-schedule>div,.record-busy>div { display:grid; gap:4px; min-width:0; }
-.record-schedule>div:last-child { text-align:right; justify-items:end; flex:none; }
-.record-ministry strong,.record-schedule strong,.record-busy strong,.record-checklist strong { font-size:16px; }
-.record-ministry span,.record-busy span,.record-schedule span { font-size:14px; }
-.record-ministry small,.record-schedule small,.record-checklist small,.record-busy small { font-size:13px; color:var(--pilot-muted); }
 .person-record a { color:var(--community-primary); font-size:14px; }
-.record-availability { padding:16px; margin-top:12px; border:1px solid var(--pilot-line); border-radius:12px; }
-.record-availability>strong { display:block; margin-bottom:14px; }
-.record-tags { display:flex; flex-wrap:wrap; gap:8px; }
-.record-tags>span,.record-status { display:inline-block; border-radius:7px; background:var(--pilot-surface-2); color:var(--pilot-muted); padding:4px 8px; font-size:13px; }
-.record-status:is(.is-confirmada,.is-feito) { color:var(--community-primary); background:var(--community-soft); }
-.record-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:24px; }
-.record-stats>article { padding:14px; border:1px solid var(--pilot-line); border-radius:12px; }
-.record-stats small { font-size:13px; color:var(--pilot-muted); }
-.record-stats strong { display:block; font-size:26px; }
-.record-note { font-size:13px !important; }
-.record-section progress { width:100%; height:8px; accent-color:var(--community-primary); }
-.record-checklist { display:grid; grid-template-columns:24px minmax(0,1fr) auto; align-items:center; gap:12px; padding:14px 0; border-bottom:1px solid var(--pilot-line); }
-.record-checklist>div { display:grid; gap:4px; }
 html body :is(.people-person-button,.people-open-record,.person-record button,.worship-composer-prompt,.worship-composer-tools button):focus-visible { outline:2px solid var(--community-primary); outline-offset:3px; }
 @media (max-width:600px) {
   .person-record { width:calc(100vw - 16px); max-height:calc(100dvh - 16px); }
@@ -247,13 +123,6 @@ html body :is(.people-person-button,.people-open-record,.person-record button,.w
   .person-record-header { gap:12px; }
   .person-record-header h2 { font-size:20px; }
   .person-record-tabs { padding-inline:16px; }
-  .record-fields { grid-template-columns:1fr; }
-  .record-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .record-schedule { align-items:flex-start; flex-wrap:wrap; }
-  .record-schedule>div:last-child { text-align:left; justify-items:start; }
-  .record-checklist { grid-template-columns:24px minmax(0,1fr); }
-  .record-checklist>.record-status { grid-column:2; justify-self:start; }
-  .community-feed-redesign .worship-welcome h2 { font-size:26px; }
 }
 @media (prefers-reduced-motion:reduce) { html body .pilot-dashboard[data-ui-version="v2"] :is(.pilot-dashboard-layout,.pilot-sidebar,.pilot-sidebar-label,.worship-post):where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { transition:none !important; } html body .pilot-dashboard[data-ui-version="v2"] .pilot-navigation-drawer:where(:not(html[data-vinkulo-motion="full"] :is([data-motion-experience="premium"],[data-motion-experience="premium"] *))) { animation:none !important; } }
 
@@ -270,23 +139,6 @@ html body :is(.people-person-button,.people-open-record,.person-record button,.w
 /* Modal surfaces own scrolling; the page and help launcher stay underneath. */
 @media (max-width:680px) {
   html body .pilot-dashboard[data-ui-version="v2"] .pilot-workspace:has(.cpart-shell-mobile) { padding:16px 16px calc(104px + env(safe-area-inset-bottom)) !important; }
-  html body .cpart-shell.cpart-shell-mobile { width:100%; max-width:100%; min-width:0; padding:0; margin:0; }
-  .cpart-mobile-profile { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; min-width:0; }
-  html body .cpart-mobile-profile .cpart-mobile-topbar { position:static; padding:0; min-height:44px; border:0; background:transparent; gap:8px; }
-  .cpart-mobile-profile .cpart-mobile-topbar>button { min-width:44px; min-height:44px; border:1px solid var(--line); border-radius:12px; background:var(--surf); color:var(--ink); cursor:pointer; }
-  .cpart-mobile-profile .cpart-mobile-topbar>.cpart-profile-management { margin-left:auto; padding:8px 12px; color:var(--acc); font-size:14px; }
-  html body .cpart-mobile-profile .cpart-mobile-cover { min-height:150px; padding:18px; border-radius:16px; overflow:hidden; }
-  .cpart-mobile-profile .cpart-mobile-cover h2 { font-size:24px; line-height:1.2; overflow-wrap:anywhere; }
-  html body .cpart-shell-mobile .cpart-mobile-profile .cpart-mobile-content { padding:0; display:grid; gap:16px; min-width:0; }
-  .cpart-mobile-profile .cpart-panel-grid { gap:10px; }
-  .cpart-mobile-profile .cpart-panel-grid>div { min-width:0; padding:12px; border:1px solid var(--line); background:var(--surf); }
-  .cpart-mobile-profile .cpart-panel-grid p { font-size:14px; margin-bottom:4px; }
-  .cpart-mobile-profile .cpart-panel-grid strong { font-size:16px; line-height:1.4; overflow-wrap:anywhere; }
-  .cpart-mobile-profile .cpart-panel-desc:empty { display:none; }
-  .cpart-mobile-profile .cpart-mobile-essentials { display:grid; gap:12px; min-width:0; }
-  .cpart-mobile-profile .cpart-mobile-card { min-width:0; padding:16px; }
-  .cpart-mobile-profile .cpart-mobile-card-title { margin:0 0 14px; font-size:16px; font-weight:700; }
-  .cpart-mobile-profile .cpart-mobile-card form :is(input,select) { min-height:44px; font-size:16px; }
 }
 html:has(.pilot-mobile-overlay),
 body:has(.pilot-mobile-overlay) { overflow:hidden !important; overscroll-behavior:none; }
@@ -307,16 +159,8 @@ html body:has(.pilot-mobile-overlay,.pilot-notification-panel)>.global-feedback-
 .notification-open:focus-visible::after { outline:2px solid var(--pilot-primary); outline-offset:-2px; }
 .pilot-notification-list article:has(.notification-open):hover { background:var(--pilot-surface-2); }
 .notification-item-actions .notification-clear-one { position:relative; z-index:1; }
-html body .leadership-workspace, html body .leadership-workspace>* { min-width:0; max-width:100%; }
-html body .leadership-hero>div { min-width:0; }
-html body .leadership-hero h1 { color:#f8f4ec !important; overflow-wrap:anywhere; }
 @media (max-width:1023px) {
   html body .pilot-dashboard[data-ui-version="v2"] .pilot-workspace:has(.leadership-workspace) { width:100% !important; max-width:100% !important; }
-  html body .leadership-workspace { grid-template-columns:minmax(0,1fr); width:100%; }
-  html body .leadership-add-card, html body .leadership-content-grid { grid-template-columns:minmax(0,1fr); }
-  html body .leadership-add-card :is(label,select) { min-width:0; width:100%; max-width:100%; }
-  html body .leadership-hero { flex-direction:column; align-items:flex-start; gap:16px; min-height:0; padding:24px 20px; }
-  html body .leadership-hero h1 { font-size:clamp(28px,7vw,40px); line-height:1.1; }
   html body .leadership-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }
   html body .leadership-metrics article { min-width:0; padding:16px 12px; }
   html body .leadership-metrics small { overflow-wrap:anywhere; }

@@ -3,12 +3,6 @@
   .pilot-dashboard[data-ui-version="v2"] .secretary-workspace.ministry-project { grid-template-columns: minmax(0,1fr); box-sizing: border-box; overflow: visible; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project > * { max-width: 100%; box-sizing: border-box; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project :is(h1,h2,h3,h4,button,input,select,textarea) { font-family: inherit; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-summary { min-height: 150px; grid-template-columns: minmax(0,1fr); align-content: start; gap: 12px; padding: 20px; background: var(--mp-card); border: 1px solid var(--mp-line); border-radius: 16px; box-shadow: none; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-summary > span { height: 32px; width: 32px; border-radius: 8px; font-size: 16px; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-summary div { display: flex; flex-direction: column; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-summary strong { order: -1; font-size: 28px; line-height: 1.2; margin: 0 0 8px; color: var(--mp-accent); }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-summary small { text-transform: none; letter-spacing: normal; font-size: 14px; font-weight: 500; color: var(--mp-muted); }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-summary p { font-size: 12px; color: var(--mp-muted); }
   .ministry-recent-schedules { border: 1px solid var(--mp-line); border-radius: 16px; background: var(--mp-card); overflow: hidden; margin-bottom: 24px; }
   .ministry-recent-schedules > header { display: flex; justify-content: space-between; align-items: center; padding: 20px 24px; border-bottom: 1px solid var(--mp-line); }
   .ministry-recent-schedules > header h2 { margin: 0; font-size: 16px; }
@@ -70,27 +64,13 @@
   .pilot-dashboard[data-ui-version="v2"] .ministry-project button { font-size: 14px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project :is(button,input,select,textarea,a):focus-visible { outline: 3px solid #818cf8; outline-offset: 3px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .pilot-kicker { color: var(--mp-muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-catalog-header { border: 0; padding: 0 0 22px; box-shadow: none; background: none; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-catalog-header p { max-width: 760px; color: var(--mp-muted); }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-catalog-layout { display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 24px; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-ministry-catalog { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; align-content: start; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-ministry-tile-wrap { min-width: 0; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-ministry-copy :is(small,span) { color: var(--mp-muted); font-size: 14px; line-height: 1.5; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-my-schedules { position: sticky; top: 90px; align-self: start; background: var(--mp-card); border: 1px solid var(--mp-line); border-radius: 16px; box-shadow: none; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-my-schedules h2 { font-size: 16px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-hero { min-height: 0; padding: 0 0 24px; border: 0; border-radius: 0; box-shadow: none; background: none; color: var(--mp-ink); display: flex; gap: 24px; align-items: center; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-hero::before, .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-hero::after { display: none; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-hero-copy { padding: 0; flex: 1; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-hero-copy > :is(h1,p) { color: var(--mp-ink); }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-hero-copy > p { color: var(--mp-muted); font-size: 14px; max-width: 750px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-hero.has-banner { overflow: visible; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-hero-media { position: relative; inset: auto; flex: 0 0 100px; width: 100px; height: 84px; border-radius: 12px; overflow: hidden; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-hero-media::after { display: none; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-hero-media img { height: 100%; width: 100%; object-fit: cover; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-community { background: var(--mp-card); border: 1px solid var(--mp-line); color: var(--mp-ink); padding: 14px 18px; border-radius: 12px; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-community :is(span,small) { color: var(--mp-muted); }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-flow { display: none; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-toolbar { margin: 0 0 20px; padding: 0; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project :is(.secretary-primary-action,.secretary-toolbar-actions > button:last-child,.secretary-form > button) { background: var(--mp-accent); color: white; border: 1px solid var(--mp-accent); border-radius: 10px; box-shadow: none; padding: 10px 18px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project :is(.secretary-toolbar-secondary,.secretary-back-button) { color: var(--mp-muted); background: var(--mp-card); border: 1px solid var(--mp-line); border-radius: 10px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-tabs { display: flex; gap: 4px; padding: 6px; margin: 0 0 24px; border: 1px solid var(--mp-line); background: var(--mp-card); border-radius: 12px; box-shadow: none; overflow: auto; }
@@ -99,19 +79,12 @@
   .pilot-dashboard[data-ui-version="v2"] .ministry-project :is(.secretary-summary-card,.secretary-card,.secretary-schedule-card,.ministry-team-card,.secretary-ministry-settings,.secretary-settings-section,.secretary-access-history) { background: var(--mp-card); border: 1px solid var(--mp-line); border-radius: 16px; box-shadow: none; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-summary-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; margin-bottom: 24px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-card { padding: 24px; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-dashboard-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-section-grid { grid-template-columns: minmax(0,1fr) 320px; gap: 24px; align-items: start; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-section-grid > .secretary-wide-card { grid-column: 1; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-section-grid > .secretary-form { grid-column: 2; position: sticky; top: 90px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project :is(input:not([type=checkbox]):not([type=color]),select,textarea) { background: var(--mp-card); color: var(--mp-ink); border: 1px solid var(--mp-line); border-radius: 9px; min-height: 42px; padding: 10px 12px; font-size: 14px; box-shadow: none; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project textarea { line-height: 1.6; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project input[type=checkbox] { accent-color: var(--mp-accent); }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project label { color: var(--mp-ink); font-size: 14px; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedules { display: flex; flex-direction: column; gap: 20px; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card { padding: 24px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-team-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-checklist-group { border-color: var(--mp-line); background: var(--mp-card); border-radius: 12px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-actions button { border: 1px solid var(--mp-line); background: var(--mp-card); color: var(--mp-muted); box-shadow: none; border-radius: 8px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-new-schedule { display: flex; align-items: center; gap: 12px; width: 100%; border: 2px dashed var(--mp-line); border-radius: 14px; background: transparent; color: var(--mp-ink); padding: 20px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-new-schedule:hover { border-color: #a5b4fc; background: var(--mp-soft); }
@@ -136,7 +109,6 @@
   .ministry-wizard-progress { height: 3px; background: var(--mp-line); }
   .ministry-wizard-progress > div { height: 100%; background: linear-gradient(90deg,#4f46e5,#7c3aed); transition: width .2s; }
   .ministry-wizard-body { display: grid; grid-template-columns: minmax(0,1fr) 288px; flex: 1; min-height: 0; }
-  .ministry-wizard-body.without-summary { grid-template-columns: 1fr; }
   .ministry-wizard-main { min-width: 0; overflow-y: auto; padding: 34px max(24px,calc((100% - 770px)/2)); }
   .ministry-wizard-step-heading { margin-bottom: 30px; }
   .ministry-wizard-step-heading > p:first-child { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; font-size: 13px; color: var(--mp-muted); }
@@ -148,31 +120,12 @@
   .ministry-wizard-fields > label { display: grid; gap: 8px; font-weight: 600; font-size: 14px; }
   .ministry-wizard-fields label small { font-weight: 400; color: var(--mp-muted); font-size: 13px; }
   .ministry-wizard-fields input[readonly] { background: var(--mp-soft); color: var(--mp-accent); }
-  .ministry-wizard-fields .secretary-fold-content { padding: 0; background: transparent; }
-  .ministry-wizard-fields .secretary-fold-content > label { display: grid; gap: 8px; min-width: 0; font-size: 14px; }
-  .ministry-wizard-fields .secretary-fold-content > label > :is(input,select,textarea) { width: 100%; min-width: 0; box-sizing: border-box; }
   .ministry-wizard-fields h3 { margin: 4px 0 0; padding-top: 4px; }
   .ministry-wizard-review { border: 1px solid var(--mp-line); border-radius: 14px; padding: 22px; background: var(--mp-card); margin-bottom: 24px; }
   .ministry-wizard-review h3 { margin: 0 0 16px; }
   .ministry-wizard-review dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin: 0; }
   .ministry-wizard-review dt { color: var(--mp-muted); font-size: 12px; margin-bottom: 5px; }
   .ministry-wizard-review dd { font-size: 14px; margin: 0; line-height: 1.5; }
-  .ministry-wizard .secretary-schedule-teams { border: 0; padding: 0; }
-  .ministry-wizard .secretary-schedule-teams legend { font-size: 14px; margin-bottom: 6px; }
-  .ministry-wizard .secretary-schedule-teams > div { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
-  .ministry-wizard .secretary-schedule-teams > div > section { border: 1px solid var(--mp-line); border-radius: 12px; padding: 16px; background: var(--mp-card); }
-  .ministry-wizard .secretary-schedule-teams > div > section[data-selected=true] { border-color: #a5b4fc; background: var(--mp-soft); }
-  .ministry-wizard .secretary-team-duty { display: grid; gap: 12px; }
-  .ministry-wizard .secretary-team-duty label { display: grid; gap: 5px; }
-  .ministry-wizard .secretary-team-picker { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .ministry-wizard .secretary-team-picker > label { border: 1px solid var(--mp-line); background: var(--mp-card); border-radius: 12px; padding: 14px; min-width: 0; }
-  .ministry-wizard .secretary-team-picker > label:has(input:checked) { border-color: #a5b4fc; background: var(--mp-soft); }
-  .ministry-wizard .secretary-suggestion-toolbar { border-radius: 12px; background: var(--mp-soft); border: 1px solid #c7d2fe; padding: 14px; margin-bottom: 16px; }
-  .ministry-wizard .secretary-suggestion-toolbar p { font-size: 13px; }
-  .ministry-wizard .secretary-suggestion-toolbar button { background: var(--mp-card); color: var(--mp-accent); border: 1px solid #c7d2fe; font-size: 13px; }
-  .ministry-wizard .secretary-team-assignment-groups > section { border: 1px solid var(--mp-line); background: var(--mp-card); padding: 16px; border-radius: 12px; }
-  .ministry-wizard .secretary-checklist-draft { grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) 36px; }
-  .ministry-wizard .secretary-checklist-draft input, .ministry-wizard .secretary-checklist-draft select { min-width: 0; width: 100%; }
   .ministry-wizard-summary { border-left: 1px solid var(--mp-line); background: var(--mp-card); padding: 24px 20px; overflow-y: auto; }
   .ministry-wizard-summary > h3 { color: var(--mp-muted); font-size: 12px; text-transform: uppercase; letter-spacing: .1em; margin: 0 0 18px; }
   .ministry-wizard-summary > button { display: grid; gap: 9px; width: 100%; text-align: left; border: 1px solid var(--mp-line); background: var(--mp-card); border-radius: 12px; padding: 14px; margin-bottom: 12px; color: var(--mp-ink); }
@@ -204,20 +157,12 @@
 }
 @media (min-width:1100px) and (max-width:1400px) {
   .ministry-wizard .ministry-wizard-header nav { order: 3; width: 100%; justify-content: center; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-dashboard-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-catalog-layout { grid-template-columns: minmax(0,1fr) 270px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-tabs button { padding-inline: 9px; font-size: 13px; }
 }
 
 /* Compact desktop pass: ministries are navigational rows, not oversized cards. */
 @media (min-width:1100px) {
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-ministry-catalog {
-    grid-template-columns: minmax(0,1fr);
-    gap: 0;
-    border-top: 1px solid var(--mp-line);
-  }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-ministry-tile-wrap { border-bottom: 1px solid var(--mp-line); }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-ministry-copy :is(small,span) { font-size: 12px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row > summary { padding: 14px 16px; gap: 14px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .ministry-schedule-row > .secretary-schedule-card { padding: 16px; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card {
@@ -232,9 +177,6 @@
   }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card > .fio-thread-card { grid-area: schedule-fio; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-card > header { margin-bottom: 12px; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-body { gap: 8px; margin: 10px 0; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-schedule-body > div { padding: 10px; min-width: 0; }
-  .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-assignment-status-list { gap: 0; margin: 10px 0 0; }
   .pilot-dashboard[data-ui-version="v2"] .ministry-project .secretary-assignment-team {
     min-width: 0;
     padding: 12px 0;

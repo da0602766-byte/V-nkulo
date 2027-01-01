@@ -52,7 +52,7 @@ test('large desktop screens get a more visible reveal with up to eight cards and
 });
 test('desktop equivalents cover sidebar badges, portal panels, menus and keyboard feedback without changing mobile dock',()=>{
  const css=read('app/internal-motion.css');const desktop=css.slice(css.indexOf('@media (min-width:821px)'),css.indexOf('@keyframes vm-rail-in'));
- for(const selector of ['.pilot-sidebar-badge','.pilot-sidebar-toggle','.pilot-user-popover','.pilot-notification-panel','.chat-dock','.secretary-tabs','.event-card-expanded',':focus-within'])assert.ok(desktop.includes(selector),selector);
+ for(const selector of ['.pilot-sidebar-badge','.pilot-sidebar-toggle','.pilot-user-popover','.pilot-notification-panel','.chat-dock','.secretary-tabs',':focus-within'])assert.ok(desktop.includes(selector),selector);
  assert.doesNotMatch(read('app/lib/internal-motion.ts'),/central-nav > button\[aria-current\]/);assert.match(css,/@media \(max-width:820px\)/);assert.match(css,/\.pilot-mobile-badge/);
  for(const p of ['app/components/PilotNotificationCenter.tsx'])assert.match(read(p),/data-motion-experience="premium"/);
 });

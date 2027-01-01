@@ -125,8 +125,6 @@ html[data-theme="dark"] .login-shell.login-shell-v2.login-shell-last-layout[data
 .login-shell.login-shell-v2.login-shell-last-layout[data-ui-version="v2"] .login-v2-theme button { min-width:44px; min-height:44px; color:var(--auth-ink)!important; }
 .login-shell.login-shell-v2.login-shell-last-layout[data-ui-version="v2"] .login-v2-theme button.active { background:var(--auth-action)!important; color:var(--auth-on-action)!important; }
 .login-shell-last-layout .login-password-group { display:grid; gap:8px; min-width:0; }
-.login-shell-last-layout .password-field { min-width:0; }
-.login-shell-last-layout .password-field button { min-width:72px; min-height:44px; color:var(--auth-link)!important; }
 .login-shell-last-layout :is(.login-v2-card,.login-v2-heading,.login-v2-stage,.login-v2-controls-row,.login-form>label) { min-width:0; max-width:100%; overflow-wrap:anywhere; }
 .login-shell-last-layout .login-last-header-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:12px; }
 .login-shell-last-layout .login-last-tabs { display:flex; gap:8px; margin-bottom:20px; }
@@ -157,22 +155,13 @@ html[data-theme="dark"] :is(.social-directory,.social-public-community) {
 }
 :is(.social-directory,.social-public-community) :is(a,button,summary,input,select,textarea):focus-visible { outline:3px solid var(--public-focus)!important; outline-offset:3px; }
 .social-directory :is(.directory-intro>p:last-of-type,.directory-search-result,.directory-note,.directory-profile-description,.directory-profile-facts dt,.directory-profile-location) { color:var(--public-readable)!important; }
-.social-directory .directory-search-v81>button,.social-directory .directory-profile-action { background:var(--public-action); color:#fff; }
+.social-directory .directory-search-v81>button { background:var(--public-action); color:#fff; }
 :is(.social-directory,.social-public-community) :is(h1,h2,h3,p,dd) { overflow-wrap:anywhere; }
 .social-directory .directory-search :is(input,select) { min-width:0; font-size:16px; }
-.social-directory .directory-carousel-controls { flex-wrap:wrap; gap:8px; }
-.social-directory .directory-carousel-controls>button { min-width:44px; min-height:44px; }
-.social-directory .directory-carousel-progress { flex-wrap:wrap; gap:4px; }
-.social-directory .directory-carousel-progress>button { display:grid; place-items:center; width:24px; height:24px; flex:0 0 24px; padding:0; background:transparent; border:0; border-radius:50%; }
-.social-directory .directory-carousel-progress>button::after { content:""; width:8px; height:8px; border-radius:50%; background:var(--public-readable); }
-.social-directory .directory-carousel-progress>button.active::after { width:14px; height:14px; background:var(--public-link); }
-.social-directory .directory-profile-facts dt { font-size:12px; }
-.social-directory .directory-profile-facts dd { font-size:14px; }
 :is(.social-directory,.social-public-community)[data-ui-version="v2"] .pilot-kicker { font-size:12px; color:var(--public-link)!important; }
 .social-public-community[data-ui-version="v2"] :is(.community-profile-description,.community-profile-information>p,.community-profile-quick-info dd) { font-size:14px; line-height:1.6; }
 .social-public-community[data-ui-version="v2"] :is(.community-profile-quick-info dt,.community-profile-information>header small) { font-size:12px; }
 .social-public-community[data-ui-version="v2"] .community-profile-information>header small { color:var(--public-link); }
-.social-directory .directory-profile-description { font-size:14px; }
 @media(max-width:720px) {
   :is(.social-directory,.social-public-community) .reception-header-actions { gap:4px; }
   :is(.social-directory,.social-public-community) .reception-header-actions :is(.reception-icon-button,.theme-control-cycle button,.reception-account-summary) { min-width:44px; min-height:44px; }

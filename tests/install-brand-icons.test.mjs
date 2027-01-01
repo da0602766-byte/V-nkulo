@@ -34,8 +34,9 @@ test('an icon update is offered without revoking the 1.23 offline policy',async(
  }
  for(const component of ['AndroidOfflineControl','OfflineModeEntry']){
   const source=await read(`app/components/${component}.tsx`);
-  assert.match(source,/VINKULO_ANDROID_1\.24\.2_HOMOLOGACAO\.apk/);
-  assert.doesNotMatch(source,/VINKULO_ANDROID_1\.23\.0\.apk/);
+  // Sempre o app atual: um link com a versão escrita à mão ficaria para trás.
+  assert.match(source,/href=\{ANDROID_HOMOLOGATION_APK\}/);
+  assert.doesNotMatch(source,/VINKULO_ANDROID_\d/);
  }
 });
 

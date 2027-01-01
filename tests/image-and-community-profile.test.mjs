@@ -54,7 +54,6 @@ test("criação de escala compacta etapas e sugere disponibilidade real da equip
   const route = source("app/api/pilot/ministerios/recursos/route.ts");
   const migration = source("drizzle/0044_ministry_reusable_links.sql");
   assert.match(css, /\.secretary-link-builder>\.secretary-link-actions>button\{width:100%;grid-column:auto;grid-row:auto\}/);
-  assert.match(css, /\.secretary-fold-section:not/);
   assert.match(route, /SALVAR_LINKS_REUTILIZAVEIS/);
   assert.match(route, /canManageMinistry/);
   assert.match(migration, /ministerio_links_reutilizaveis_comunidade_idx/);

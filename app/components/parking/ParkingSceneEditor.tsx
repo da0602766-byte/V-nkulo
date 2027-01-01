@@ -6,6 +6,8 @@ import {
   newSceneObject,
   normalizeAngle,
   parseParkingScene,
+  isPointInsideShape,
+  sceneBounds,
   sceneIssueDetails, parkingGroupOffset, type ParkingShopStatus,
   type ParkingScene,
   type SceneIssueDetail,
@@ -21,7 +23,9 @@ import ParkingSceneView, {
   type EditorToolMode,
   type ParkingSceneViewHandle,
 } from "./ParkingSceneView";
-import type { PlacementGhost } from "./parking-three";
+import { alignObjects, distributeObjects, repeatOffset, turnObjects } from "../../lib/parking-edit";
+import { dice, ghostObject, type PlacementGhost } from "./parking-forms";
+import { ParkingSelectionBar, ParkingShortcuts } from "./ParkingSelectionBar";
 import ParkingStoreDrawer from "./ParkingStoreDrawer";
 import ParkingInspectorPanel, {
   type DockSection,
@@ -37,7 +41,7 @@ type Envelope = {
 };
 
 type PendingPlacement =
-  | { kind: "catalog"; item: CatalogModelItem }
+  | { kind: "catalog"; item: CatalogModelItem; rotation: number }
   | {
       kind: "space";
       sectorId: string;
@@ -155,6 +159,11 @@ export default function ParkingSceneEditor({
   const [confirmDialog, setConfirmDialog] =
     useState<ConfirmDialogState | null>(null);
 
+  const [cars, setCars] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [repeat, setRepeat] = useState(false);
+  const nudge = useRef({ at: 0, key: "" });
+
   // History & clipboard
   const [past, setPast] = useState<ParkingScene[]>([]);
   const [future, setFuture] = useState<ParkingScene[]>([]);
@@ -234,15 +243,22 @@ export default function ParkingSceneEditor({
     return () => window.removeEventListener("click", close);
   }, [contextMenu]);
 
+  // O recado some sozinho; o erro fica mais tempo na tela.
+  useEffect(() => {
+    if (!message && !error) return;
+    const timer = setTimeout(() => { setMessage(""); setError(""); }, error ? 9000 : 4200);
+    return () => clearTimeout(timer);
+  }, [message, error]);
+
   const issues = useMemo(
     () => (scene ? sceneIssueDetails(scene) : []),
     [scene],
   );
 
   const commitChange = useCallback(
-    (next: ParkingScene, statusText = "") => {
-      if (!scene || busy || saving.current) return;
-      setPast(p => [...p.slice(-49), scene]);
+    (next: ParkingScene, statusText = "", merge = false) => {
+      if (!scene || busy || saving.current || next === scene) return;
+      if (!merge) setPast(p => [...p.slice(-49), scene]);
       setFuture([]);
       setScene(next);
       setMessage(statusText);
@@ -287,56 +303,36 @@ export default function ParkingSceneEditor({
   );
 
   const cloneObjects = useCallback(
-    (sourceList: SceneObject[], offset = 3.5) => {
+    (sourceList: SceneObject[]) => {
       if (!scene || !sourceList.length) return;
-      const usedNames = new Set(scene.objects.map((o) => o.name));
-      let spaceCounter = 1;
+      const used = new Set(scene.objects.map((o) => o.name)), { dx, dy } = repeatOffset(scene, sourceList);
       const clones: SceneObject[] = sourceList.map((o) => {
-        let name = o.name;
-        if (o.kind === "space") {
-          const prefixMatch = o.name.match(/^([A-Z-]+)/);
-          const prefix = prefixMatch ? prefixMatch[1].slice(0, 6) : "V";
-          while (
-            usedNames.has(
-              `${prefix}${String(spaceCounter).padStart(2, "0")}`.slice(0, 12),
-            )
-          ) {
-            spaceCounter++;
-          }
-          name = `${prefix}${String(spaceCounter++).padStart(2, "0")}`.slice(
-            0,
-            12,
-          );
-        } else {
-          let n = 2;
-          const base = o.name.replace(/\s+\d+$/, "").slice(0, 48);
-          while (usedNames.has(name)) {
-            name = `${base} ${n++}`;
-          }
-        }
-        usedNames.add(name);
-        const copy: SceneObject = {
-          ...o,
-          id: crypto.randomUUID(),
-          name,
-          x: Math.min(scene.width - o.width / 2 - 0.5, Math.round((o.x + offset) * 10) / 10),
-          y: Math.min(scene.depth - o.depth / 2 - 0.5, Math.round((o.y + offset) * 10) / 10),
-          locked: false,
-        };
+        // A vaga copiada segue a contagem: A12 vira A13 (ou o próximo número livre).
+        const space = o.kind === "space", [, prefix, number] = o.name.match(space ? /^(.*?)(\d*)$/ : /^(.*?)(?:\s+(\d+))?$/) || ["", o.name, ""];
+        const base = space ? prefix.slice(0, 8) || "V" : prefix.slice(0, 48); let count = (Number(number) || (space ? 0 : 1)) + 1, name = "";
+        do { name = space ? `${base}${String(count++).padStart(2, "0")}`.slice(0, 12) : `${base} ${count++}`; } while (used.has(name) && count < 9999);
+        used.add(name);
+        const copy: SceneObject = { ...o, id: crypto.randomUUID(), name, x: Math.round(Math.max(0, Math.min(scene.width, o.x + dx)) * 10) / 10, y: Math.round(Math.max(0, Math.min(scene.depth, o.y + dy)) * 10) / 10, locked: false };
         delete copy.spaceId;
         return copy;
       });
-      commitChange(
-        { ...scene, objects: [...scene.objects, ...clones] },
-        clones.length === 1
-          ? `${clones[0].name} duplicado.`
-          : `${clones.length} elementos colados.`,
-      );
+      commitChange({ ...scene, objects: [...scene.objects, ...clones] }, clones.length === 1 ? `${clones[0].name} criado.` : `${clones.length} cópias criadas.`);
       setSelected(clones.map((c) => c.id));
-      setInspectorOpen(true);
+      return clones;
     },
     [scene, commitChange],
   );
+
+  const selectOnly = useCallback((ids: string[]) => { setContextMenu(null); setHighlightedIds([]); setSelected(ids); }, []);
+  /** Gira a seleção em volta do centro; posicionando um item novo, gira o item da mão. */
+  const turn = useCallback((degrees: number) => {
+    if (pendingPlacement) { setPendingPlacement({ ...pendingPlacement, rotation: normalizeAngle(pendingPlacement.rotation + degrees) }); return; }
+    if (scene && selected.length) commitChange(turnObjects(scene, selected, degrees));
+  }, [pendingPlacement, scene, selected, commitChange]);
+  const toggleLock = useCallback(() => {
+    if (!scene) return; const group = scene.objects.filter((o) => selected.includes(o.id)), lock = group.some((o) => !o.locked);
+    patchObjects(selected, { locked: lock }); setMessage(lock ? "Fixado no lugar." : "Liberado para mover.");
+  }, [scene, selected, patchObjects]);
 
   const deleteByIds = useCallback(
     (ids: string[]) => {
@@ -363,63 +359,6 @@ export default function ParkingSceneEditor({
     },
     [scene, commitChange],
   );
-
-  // Keyboard shortcuts: Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+V, Delete, Escape (strictly preserving text inputs!)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (preview || busy || !scene) return;
-      if (isEditableElement(e.target) || !studioRef.current?.contains(e.target as Node) || renameTarget || confirmDialog) return;
-
-      const mod = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
-
-      if (key === "escape") {
-        setPendingPlacement(null);
-        setContextMenu(null);
-        setRenameTarget(null);
-        setConfirmDialog(null);
-        return;
-      }
-
-      if (mod && key === "z" && !e.shiftKey) {
-        e.preventDefault();
-        undo();
-        return;
-      }
-
-      if ((mod && key === "y") || (mod && e.shiftKey && key === "z")) {
-        e.preventDefault();
-        redo();
-        return;
-      }
-
-      if (mod && key === "c" && selected.length > 0) {
-        e.preventDefault();
-        clipboardRef.current = scene.objects
-          .filter((o) => selected.includes(o.id))
-          .map((o) => ({ ...o }));
-        setMessage(
-          clipboardRef.current.length === 1
-            ? `${clipboardRef.current[0].name} copiado (Ctrl+V para colar).`
-            : `${clipboardRef.current.length} elementos copiados (Ctrl+V para colar).`,
-        );
-        return;
-      }
-
-      if (mod && key === "v" && clipboardRef.current.length > 0) {
-        e.preventDefault();
-        cloneObjects(clipboardRef.current, 3.5);
-        return;
-      }
-
-      if ((e.key === "Delete" || e.key === "Backspace") && selected.length > 0) {
-        e.preventDefault();
-        deleteByIds(selected);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [preview, busy, scene, selected, undo, redo, cloneObjects, deleteByIds, renameTarget, confirmDialog]);
 
   const save = useCallback(
     async (publish: boolean) => {
@@ -479,6 +418,45 @@ export default function ParkingSceneEditor({
     [scene, data, onPublished],
   );
 
+  // Atalhos do teclado. Nunca valem enquanto a pessoa escreve em um campo.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (busy || !scene || isEditableElement(e.target) || renameTarget || confirmDialog) return;
+      if (e.target !== document.body && !studioRef.current?.contains(e.target as Node)) return;
+      const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase(), run = (action: () => void) => { e.preventDefault(); action(); };
+      // O Esc do editor não chega ao resto do site: lá ele fecharia a tela e perderia o que não foi salvo.
+      if (key === "escape") { e.stopImmediatePropagation(); if (keysOpen) setKeysOpen(false); else if (contextMenu) setContextMenu(null); else if (pendingPlacement) setPendingPlacement(null); else if (selected.length) selectOnly([]); else if (preview) setPreview(false); else setIsFullscreen(false); return; }
+      if (keysOpen || e.altKey) return;
+      if (!mod && key === "1") return run(() => setViewMode("3d"));
+      if (!mod && key === "2") return run(() => setViewMode("2d"));
+      if (!mod && key === "f") return run(() => { if (selected.length) stageRef.current?.focus(selected); else stageRef.current?.reset(); });
+      if (preview) return;
+      if (mod) {
+        if (key === "z") run(e.shiftKey ? redo : undo);
+        else if (key === "y") run(redo);
+        else if (key === "s") run(() => { if (dirty) void save(false); });
+        else if (key === "a") run(() => selectOnly(scene.objects.map((o) => o.id)));
+        else if (key === "d" && selected.length) run(() => cloneObjects(scene.objects.filter((o) => selected.includes(o.id))));
+        else if (key === "c" && selected.length) run(() => { clipboardRef.current = scene.objects.filter((o) => selected.includes(o.id)).map((o) => ({ ...o })); setMessage(`${clipboardRef.current.length === 1 ? clipboardRef.current[0].name : `${clipboardRef.current.length} itens`} na memória. Ctrl+V cola.`); });
+        else if (key === "v" && clipboardRef.current.length) run(() => { clipboardRef.current = cloneObjects(clipboardRef.current) || clipboardRef.current; });
+        return;
+      }
+      if (key === "?") run(() => setKeysOpen(true));
+      else if (key === "r") run(() => turn(e.shiftKey ? -45 : 45));
+      else if (key === "g") run(() => { setSnap((on) => !on); setMessage(snap ? "Grade e ímã desligados." : "Grade e ímã ligados."); });
+      else if ((key === "delete" || key === "backspace") && selected.length) run(() => deleteByIds(selected));
+      else if (key.startsWith("arrow") && selected.length) run(() => {
+        const step = e.shiftKey ? 2 : 0.5, moving = scene.objects.filter((o) => selected.includes(o.id) && !o.locked); if (!moving.length) return;
+        const { x, y } = parkingGroupOffset(scene, moving, key === "arrowleft" ? -step : key === "arrowright" ? step : 0, key === "arrowup" ? -step : key === "arrowdown" ? step : 0), ids = new Set(moving.map((o) => o.id));
+        // Toques seguidos contam como um passo só no Desfazer.
+        const mark = selected.join(), merge = nudge.current.key === mark && Date.now() - nudge.current.at < 900; nudge.current = { key: mark, at: Date.now() };
+        commitChange({ ...scene, objects: scene.objects.map((o) => ids.has(o.id) ? { ...o, x: Math.round((o.x + x) * 10) / 10, y: Math.round((o.y + y) * 10) / 10 } : o) }, "", merge);
+      });
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [preview, busy, scene, selected, dirty, snap, keysOpen, contextMenu, pendingPlacement, undo, redo, save, turn, selectOnly, cloneObjects, commitChange, deleteByIds, renameTarget, confirmDialog]);
+
   const toggleFullscreen = async () => {
     const el = studioRef.current;
     if (!el) return;
@@ -522,9 +500,8 @@ export default function ParkingSceneEditor({
     if (!shop) { setError("Abra a loja para consultar a disponibilidade do modelo."); return; }
     if (salesBusy) return;
     if (shop.mode === "free" || shop.owned.includes(item.key)) {
-      setPendingPlacement({kind:"catalog", item});
-      setMessage(`Clique no terreno para inserir ${item.name}.`);
-      if (window.innerWidth < 900) setStoreOpen(false);
+      setPendingPlacement({kind:"catalog", item, rotation: 0});
+      if (window.innerWidth < 900) { setStoreOpen(false); setInspectorOpen(false); }
       return;
     }
     if (!storeOpen) {setStoreOpen(true); return;}
@@ -574,7 +551,7 @@ export default function ParkingSceneEditor({
         depth: item.depth,
         height: item.height,
         color: item.color,
-        rotation: 0,
+        rotation: pendingPlacement.rotation,
         modelKey: item.key,
       };
     }
@@ -586,11 +563,13 @@ export default function ParkingSceneEditor({
       height: 0.2,
       color: "#8b5cf6",
       rotation: pendingPlacement.rotation,
+      spaceType: pendingPlacement.spaceType,
     };
   }, [pendingPlacement]);
 
   const handlePlaceAt = (x: number, y: number) => {
     if (!scene || !pendingPlacement || busy) return;
+    if (!isPointInsideShape(x, y, scene.width, scene.depth, scene.shape || "rectangle")) { setError("Toque dentro do terreno para colocar."); return; }
     if (pendingPlacement.kind === "space") {
       if (!scene.sectors.length) {
         setError("Adicione um setor antes de criar vagas.");
@@ -620,28 +599,16 @@ export default function ParkingSceneEditor({
     }
 
     const item = pendingPlacement.item;
-    const safeX = Math.max(
-      item.width / 2 + 0.2,
-      Math.min(scene.width - item.width / 2 - 0.2, x),
-    );
-    const safeY = Math.max(
-      item.depth / 2 + 0.2,
-      Math.min(scene.depth - item.depth / 2 - 0.2, y),
-    );
-    const created = createSceneObjectFromCatalog(
-      item,
-      Math.round(safeX * 10) / 10,
-      Math.round(safeY * 10) / 10,
-      scene.objects.map((o) => o.name),
-    );
+    const reach = sceneBounds(ghostObject(placementGhost!)), inside = (value: number, half: number, size: number) => size < half * 2 ? size / 2 : Math.max(Math.ceil(half * 10), Math.min(Math.floor((size - half) * 10), Math.round(value * 10))) / 10;
+    const created: SceneObject = { ...createSceneObjectFromCatalog(item, inside(x, reach.x, scene.width), inside(y, reach.y, scene.depth), scene.objects.map((o) => o.name)), rotation: pendingPlacement.rotation };
     commitChange(
       { ...scene, objects: [...scene.objects, created] },
       `${created.name} inserido no cenário.`,
     );
     setSelected([created.id]);
+    if (repeat) return;
     setPendingPlacement(null);
     setDockSection("selecionar");
-    setInspectorOpen(true);
   };
 
   const handleGenerateSpaces = (cfg: SpaceGeneratorDraft) => {
@@ -713,8 +680,8 @@ export default function ParkingSceneEditor({
       setDockSection("selecionar");
       return;
     }
+    setInspectorOpen(!(inspectorOpen && dockSection === section));
     setDockSection(section);
-    setInspectorOpen(true);
     setStoreOpen(false);
   };
 
@@ -739,6 +706,10 @@ export default function ParkingSceneEditor({
   const ctxObject = contextMenu
     ? scene.objects.find((o) => o.id === contextMenu.objectId)
     : null;
+
+  const chosen = scene.objects.filter((o) => selected.includes(o.id));
+  /** Prévia com movimento: uma parte das vagas aparece ocupada só na tela. */
+  const pretend = preview && cars ? Object.fromEntries(scene.objects.filter((o) => o.kind === "space").map((o) => [o.id, ["occupied", "available", "occupied", "reserved", "occupied", "available"][dice(o.id) % 6]])) : null;
 
   return (
     <section
@@ -796,19 +767,21 @@ export default function ParkingSceneEditor({
                 type="button"
                 className="pbe-btn-ghost"
                 disabled={busy || past.length === 0}
+                aria-label="Desfazer"
                 title="Desfazer (Ctrl+Z)"
                 onClick={undo}
               >
-                Desfazer
+                <svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5v5h5M4.6 9.6A7 7 0 1 1 4 13" /></svg>
               </button>
               <button
                 type="button"
                 className="pbe-btn-ghost"
                 disabled={busy || future.length === 0}
+                aria-label="Refazer"
                 title="Refazer (Ctrl+Y)"
                 onClick={redo}
               >
-                Refazer
+                <svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 5v5h-5M15.4 9.6A7 7 0 1 0 16 13" /></svg>
               </button>
               <button
                 type="button"
@@ -816,14 +789,15 @@ export default function ParkingSceneEditor({
                 disabled={busy || !dirty}
                 onClick={() => void save(false)}
               >
-                Salvar rascunho
+                <span>Salvar<span className="pbe-wide"> rascunho</span></span>
               </button>
               <button
                 type="button"
                 className="pbe-btn-secondary"
                 onClick={() => {
                   setPendingPlacement(null);
-                  setContextMenu(null);
+                  setStoreOpen(false);
+                  selectOnly([]);
                   setPreview(true);
                 }}
               >
@@ -854,13 +828,10 @@ export default function ParkingSceneEditor({
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              className="pbe-btn-violet"
-              onClick={() => setPreview(false)}
-            >
-              ← Voltar à edição
-            </button>
+            <>
+              <button type="button" className="pbe-btn-secondary" aria-pressed={cars} onClick={() => setCars(!cars)}>Ver com carros</button>
+              <button type="button" className="pbe-btn-violet" onClick={() => setPreview(false)}>← Voltar à edição</button>
+            </>
           )}
           <button
             type="button"
@@ -877,7 +848,6 @@ export default function ParkingSceneEditor({
       <div className={`pbe-viewport${!preview && inspectorOpen ? " has-inspector" : ""}`}>
         <ParkingSceneView
           ref={stageRef}
-          studioMode
           scene={scene}
           spaces={spaces}
           selected={selected}
@@ -888,7 +858,9 @@ export default function ParkingSceneEditor({
           cameraMode={cameraMode}
           tool={preview ? "cursor" : activeTool}
           placementGhost={placementGhost}
-          controlledMode={viewMode}
+          mode={viewMode}
+          simulatedStates={pretend}
+          inset={!preview && inspectorOpen ? 324 : 0}
           onModeChange={setViewMode}
           disabled={busy}
           onSelect={(id, add) => {
@@ -901,8 +873,7 @@ export default function ParkingSceneEditor({
                   : [...prev, id]
                 : [id],
             );
-            setDockSection("selecionar");
-            setInspectorOpen(true);
+            if (!storeOpen) setDockSection("selecionar");
           }}
           onSelectMany={(ids, add) => {
             setContextMenu(null);
@@ -911,15 +882,11 @@ export default function ParkingSceneEditor({
             setSelected((prev) =>
               add ? Array.from(new Set([...prev, ...ids])) : ids,
             );
-            setDockSection("selecionar");
-            setInspectorOpen(true);
+            if (!storeOpen) setDockSection("selecionar");
           }}
           onTerrainClick={() => {
-            setContextMenu(null);
-            setHighlightedIds([]);
-            setSelected([]);
-            setDockSection("terreno");
-            setInspectorOpen(true);
+            selectOnly([]);
+            if (!storeOpen) setDockSection("selecionar");
           }}
           onPlace={handlePlaceAt}
           onMove={(id, x, y) => {
@@ -947,10 +914,7 @@ export default function ParkingSceneEditor({
             });
             setSelected(group);
           }}
-          onTransform={(id, patch) => {
-            const group = selected.includes(id) ? selected : [id];
-            patchObjects(group, patch);
-          }}
+          onTransform={(id, patch) => patchObjects([id], patch)}
           onErase={(id) => deleteByIds([id])}
           onContextMenu={(id, clientX, clientY) => {
             const box = studioRef.current?.getBoundingClientRect();
@@ -971,14 +935,11 @@ export default function ParkingSceneEditor({
             {pendingPlacement && (
               <div className="pbe-toast is-placement">
                 <span>
-                  Posicionando{" "}
-                  <strong>
-                    {pendingPlacement.kind === "catalog"
-                      ? pendingPlacement.item.name
-                      : "nova vaga"}
-                  </strong>
-                  : clique no terreno para confirmar (Esc cancela).
+                  Toque no mapa para colocar <strong>{pendingPlacement.kind === "catalog" ? pendingPlacement.item.name : "a vaga"}</strong>
                 </span>
+                <span className="pbe-toast-actions">
+                  <button type="button" className="pbe-btn-xs" title="Girar 45° (R)" onClick={() => turn(45)}>Girar</button>
+                  {pendingPlacement.kind === "catalog" && <button type="button" className="pbe-btn-xs" aria-pressed={repeat} title="Continua com o item na mão depois de colocar" onClick={() => setRepeat(!repeat)}>Vários</button>}
                 <button
                   type="button"
                   className="pbe-btn-xs"
@@ -986,6 +947,7 @@ export default function ParkingSceneEditor({
                 >
                   Cancelar
                 </button>
+                </span>
               </div>
             )}
             {error && <div className="pbe-toast is-error" role="alert">{error}</div>}
@@ -1016,7 +978,7 @@ export default function ParkingSceneEditor({
               Planta 2D
             </button>
           </div>
-          <div className="pbe-camera-group">
+          {viewMode === "3d" && <div className="pbe-camera-group pbe-wide">
             <button
               type="button"
               aria-pressed={cameraMode === "orbit"}
@@ -1033,7 +995,7 @@ export default function ParkingSceneEditor({
             >
               Mover
             </button>
-          </div>
+          </div>}
           <div className="pbe-camera-group">
             {viewMode === "3d" && (
               <>
@@ -1057,6 +1019,7 @@ export default function ParkingSceneEditor({
             )}
             <button
               type="button"
+              className="pbe-wide"
               aria-label="Diminuir zoom"
               onClick={() => stageRef.current?.zoomOut()}
             >
@@ -1064,6 +1027,7 @@ export default function ParkingSceneEditor({
             </button>
             <button
               type="button"
+              className="pbe-wide"
               aria-label="Aumentar zoom"
               onClick={() => stageRef.current?.zoomIn()}
             >
@@ -1075,6 +1039,7 @@ export default function ParkingSceneEditor({
             >
               Centralizar
             </button>
+            {!preview && <button type="button" className="pbe-desktop-only" aria-label="Atalhos do teclado" title="Atalhos do teclado (?)" onClick={() => setKeysOpen(true)}>?</button>}
           </div>
         </div>
 
@@ -1115,12 +1080,7 @@ export default function ParkingSceneEditor({
             onSnapChange={setSnap}
             onChangeScene={(next) => commitChange(next)}
             onPatchSelected={(patch) => patchObjects(selected, patch)}
-            onDuplicateSelected={() =>
-              cloneObjects(
-                scene.objects.filter((o) => selected.includes(o.id)),
-                3.5,
-              )
-            }
+            onDuplicateSelected={() => cloneObjects(chosen)}
             onDeleteSelected={() => deleteByIds(selected)}
             onSelectIds={(ids) => {
               setSelected(ids);
@@ -1135,7 +1095,7 @@ export default function ParkingSceneEditor({
             }}
             onStartPlaceSingleSpace={(cfg) => {
               setPendingPlacement({ kind: "space", ...cfg });
-              setMessage("Clique no terreno para posicionar a vaga.");
+              if (window.innerWidth < 900) setInspectorOpen(false);
             }}
             onGenerateSpaces={handleGenerateSpaces}
             onStartPlaceCatalogItem={selectModel}
@@ -1146,6 +1106,13 @@ export default function ParkingSceneEditor({
             onRestoreHistory={(id) => void handleRestoreHistory(id)}
             onError={setError}
           />
+        )}
+
+        {/* AÇÕES DO QUE ESTÁ SELECIONADO, LOGO ACIMA DO MENU */}
+        {!preview && !pendingPlacement && !storeOpen && chosen.length > 0 && (
+          <ParkingSelectionBar items={chosen} busy={busy} onTurn={turn} onCopy={() => cloneObjects(chosen)} onLock={toggleLock} onRemove={() => deleteByIds(selected)}
+            onAlign={(to) => commitChange(alignObjects(scene, selected, to))} onSpread={(axis) => commitChange(distributeObjects(scene, selected, axis))}
+            detailsOpen={inspectorOpen} onDetails={() => { setDockSection("selecionar"); setInspectorOpen(!inspectorOpen || dockSection !== "selecionar"); }} />
         )}
 
         {/* FLOATING BUILD DOCK */}
@@ -1285,7 +1252,7 @@ export default function ParkingSceneEditor({
               type="button"
               role="menuitem"
               onClick={() => {
-                cloneObjects([ctxObject], 3.5);
+                cloneObjects([ctxObject]);
                 setContextMenu(null);
               }}
             >
@@ -1315,6 +1282,8 @@ export default function ParkingSceneEditor({
             </button>
           </div>
         )}
+
+        {keysOpen && <ParkingShortcuts onClose={() => setKeysOpen(false)} />}
 
         {/* INLINE RENAME DIALOG */}
         {renameTarget && (

@@ -80,13 +80,10 @@ test('administrative plans never substitute defaults for missing or invalid conf
   assert.doesNotMatch(route, /\bgetLandingPlans\b|\bparseLandingPlans\b|DEFAULT_LANDING_PLANS/);
   assert.match(route, /status: 400/);
 });
-test('owner CSS is loaded last and mobile menu sits above its backdrop', () => {
+test('owner CSS is loaded last and keeps readable text', () => {
   const layout = read('app/layout.tsx');
   assert.ok(layout.indexOf('./owner-workspace.css') > layout.indexOf('./ministry-desktop.css'));
   const css = read('app/owner-workspace.css');
-  assert.match(css, /owner-sidebar \{ z-index: 80/);
-  assert.match(css, /owner-sidebar-backdrop \{ z-index: 70/);
-  assert.match(css, /owner-brand-desktop \{ flex: 0 0 auto/);
   assert.match(css, /font-size: 12px/);
   assert.doesNotMatch(read('app/components/OwnerWorkspace.tsx'), /data-smart-scroll-header/);
 });

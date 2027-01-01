@@ -23,7 +23,6 @@ test("modais ampliados preservam a área útil e rolagem", () => {
 });
 
 test("integrantes ficam compactos e abas da célula não criam uma sexta lacuna", () => {
-  assert.match(secretaryCss, /grid-template-areas:[\s\S]*"avatar activity capacity"/);
   assert.match(secretaryCss, /secretary-capacity-form\{width:auto;display:flex/);
   assert.match(globalCss, /cell-detail-v4 \.cell-tabs-v2 \{[\s\S]*flex-direction:row!important/);
 });

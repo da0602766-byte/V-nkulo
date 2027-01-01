@@ -1,1132 +1,155 @@
 "use client";
-import {
-  forwardRef,
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import {
-  GRAPHIC_THEME_PRESETS,
-  SCENE_LABELS,
-  getParkingShapePolygon,
-  isPointInsideShape,
-  normalizeAngle,
-  type ParkingScene,
-  type SceneKind,
-} from "../../lib/parking-scene";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { groupBox, magnet, metres, resizeObject, type Guide, type Handle } from "../../lib/parking-edit";
+import { getParkingShapePolygon, isPointInsideShape, normalizeAngle, type ParkingScene, type SceneObject } from "../../lib/parking-scene";
+import { spaceState } from "./format";
+import { ghostObject, type PlacementGhost } from "./parking-forms";
+import type { MarqueeBox, SceneHint, SceneRenderOptions, TransformPatch, mountParkingRenderer } from "./parking-three";
+import { PlanItem } from "./ParkingPlan";
 import type { Space } from "./types";
-import { spaceState } from "./ParkingSpaceMap";
-import type {
-  MarqueeBox,
-  PlacementGhost,
-  SceneRenderOptions,
-  mountParkingRenderer,
-} from "./parking-three";
 import "./parking-scene.css";
 
 export type EditorToolMode = "cursor" | "place" | "erase";
-
-export type ParkingSceneViewHandle = {
-  reset: () => void;
-  focus: (ids?: string[]) => void;
-  zoomIn: () => void;
-  zoomOut: () => void;
-  orbitLeft: () => void;
-  orbitRight: () => void;
-};
-
+export type ParkingSceneViewHandle = { reset: () => void; focus: (ids?: string[]) => void; zoomIn: () => void; zoomOut: () => void; orbitLeft: () => void; orbitRight: () => void };
 type Props = {
-  scene: ParkingScene;
-  spaces: Space[];
-  selected: string[];
-  highlightedIds?: string[];
-  onSelect: (id: string, add: boolean) => void;
-  onSelectMany?: (ids: string[], add: boolean) => void;
-  onTerrainClick?: () => void;
-  onMove?: (id: string, x: number, y: number) => void;
-  onTransform?: (
-    id: string,
-    patch: { width?: number; depth?: number; rotation?: number },
-  ) => void;
-  onPlace?: (x: number, y: number) => void;
-  onErase?: (id: string) => void;
-  onContextMenu?: (id: string, clientX: number, clientY: number) => void;
-  tool?: EditorToolMode;
-  placeKind?: SceneKind;
-  placementGhost?: PlacementGhost | null;
-  cameraMode?: "orbit" | "pan";
-  editing?: boolean;
-  move?: boolean;
-  snap?: boolean;
-  disabled?: boolean;
-  defaultMode?: "3d" | "2d" | "list";
-  controlledMode?: "3d" | "2d";
-  onModeChange?: (mode: "3d" | "2d") => void;
-  studioMode?: boolean;
-  simulatedStates?: Record<string, string>;
+  scene: ParkingScene; spaces: Space[]; selected: string[]; highlightedIds?: string[]; tool?: EditorToolMode; placementGhost?: PlacementGhost | null; cameraMode?: "orbit" | "pan"; editing?: boolean; move?: boolean; snap?: boolean; disabled?: boolean;
+  mode: "3d" | "2d"; onModeChange: (mode: "3d" | "2d") => void; /** Situação fictícia das vagas, só para a prévia. */ simulatedStates?: Record<string, string> | null; inset?: number;
+  onSelect: (id: string, add: boolean) => void; onSelectMany?: (ids: string[], add: boolean) => void; onTerrainClick?: () => void; onMove?: (id: string, x: number, y: number) => void; onTransform?: (id: string, patch: TransformPatch) => void;
+  onPlace?: (x: number, y: number) => void; onErase?: (id: string) => void; onContextMenu?: (id: string, clientX: number, clientY: number) => void;
 };
+type Point = { x: number; y: number };
+type Drag = { mode: "move" | "rotate" | Handle | "marquee" | "pan"; pointer: number; x: number; y: number; spot: Point; item: SceneObject | null; ids: string[]; scroll: [number, number]; patch: TransformPatch; started: boolean; /** O que um toque parado faz. */ tap: () => void };
+const TOP = 70, BOTTOM = 104;
 
-const ParkingSceneView = forwardRef<ParkingSceneViewHandle, Props>(
-  function ParkingSceneView(
-    {
-      scene,
-      spaces,
-      selected,
-      highlightedIds,
-      onSelect,
-      onSelectMany,
-      onTerrainClick,
-      onMove,
-      onTransform,
-      onPlace,
-      onErase,
-      onContextMenu,
-      tool = "cursor",
-      placeKind = "space",
-      placementGhost = null,
-      cameraMode = "orbit",
-      editing = false,
-      move = true,
-      snap = true,
-      disabled = false,
-      defaultMode = "3d",
-      controlledMode,
-      onModeChange,
-      studioMode = false,
-      simulatedStates,
+const ParkingSceneView = forwardRef<ParkingSceneViewHandle, Props>(function ParkingSceneView({ scene, spaces, selected, highlightedIds, tool = "cursor", placementGhost = null, cameraMode = "orbit", editing = false, move = true, snap = true, disabled = false, mode, onModeChange, simulatedStates, inset = 0,
+  onSelect, onSelectMany, onTerrainClick, onMove, onTransform, onPlace, onErase, onContextMenu }, ref) {
+  const [failed, setFailed] = useState(false), [loading, setLoading] = useState(true), [marquee, setMarquee] = useState<MarqueeBox | null>(null), flat = mode === "2d" || failed;
+  const host = useRef<HTMLDivElement>(null), engine = useRef<ReturnType<typeof mountParkingRenderer> | null>(null), pill = useRef<HTMLDivElement>(null);
+  /* A etiqueta do cursor muda a cada movimento: vai direto ao elemento, sem redesenhar a tela. */
+  const showHint = useCallback((hint: SceneHint | null) => { const box = pill.current; if (!box) return; box.hidden = !hint; if (hint) { box.textContent = hint.text; box.style.transform = `translate(${Math.round(hint.x)}px,${Math.round(hint.y)}px) translate(-50%,-165%)`; } }, []);
+
+  const states = useMemo(() => {
+    if (simulatedStates) return simulatedStates;
+    const byId = new Map(spaces.map((space) => [space.id, space])), byCode = new Map(spaces.map((space) => [space.codigo, space]));
+    return Object.fromEntries(scene.objects.filter((item) => item.kind === "space").map((item) => { const space = (item.spaceId && byId.get(item.spaceId)) || byCode.get(item.name); return [item.id, !space ? "available" : space.minha_reserva ? "mine" : spaceState(space).className]; }));
+  }, [scene.objects, spaces, simulatedStates]);
+  const tints = useMemo(() => new Map(scene.sectors.map((sector) => [sector.id, sector.color])), [scene.sectors]);
+
+  /* ---- maquete 3D ---- */
+  const options: SceneRenderOptions = {
+    scene, selected, highlightedIds, states, editing: editing && !disabled, top: false, move, snap, cameraMode, inset, tool, placementGhost, onMarqueeChange: setMarquee, onHint: showHint,
+    onSelect: (id, add) => { if (!disabled) onSelect(id, add); }, onSelectMany: (ids, add) => { if (!disabled) onSelectMany?.(ids, add); }, onTerrainClick: () => { if (!disabled) onTerrainClick?.(); }, onMove: (id, x, y) => { if (!disabled) onMove?.(id, x, y); }, onTransform: (id, patch) => { if (!disabled) onTransform?.(id, patch); },
+    onPlace: (x, y) => { if (!disabled) onPlace?.(x, y); }, onErase: (id) => { if (!disabled) onErase?.(id); }, onContextMenu: (id, x, y) => { if (!disabled) onContextMenu?.(id, x, y); }, onError: () => { setFailed(true); onModeChange("2d"); },
+  };
+  const latest = useRef(options);
+  useEffect(() => { latest.current = options; engine.current?.update(options); });
+  useEffect(() => {
+    if (flat) return;
+    let gone = false; const fail = () => { if (gone) return; setFailed(true); setLoading(false); latest.current.onError(); };
+    import("./parking-three").then((three) => { if (gone || !host.current) return; engine.current = three.mountParkingRenderer(host.current, latest.current); setLoading(false); }).catch(fail);
+    return () => { gone = true; engine.current?.dispose(); engine.current = null; setLoading(true); };
+  }, [flat]);
+
+  /* ---- planta 2D ---- */
+  const board = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), drag = useRef<Drag | null>(null), fingers = useRef(new Map<number, Point>()), pinch = useRef<{ far: number; scale: number } | null>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 }), [picked, setPicked] = useState(0), [hover, setHover] = useState(""), [cursor, setCursor] = useState<Point | null>(null), [live, setLive] = useState<{ ids: string[]; dx: number; dy: number; guides: Guide[] } | { id: string; patch: TransformPatch } | null>(null);
+  const fit = Math.max(1, Math.min((size.w - 48) / scene.width, (size.h - TOP - BOTTOM) / scene.depth)), scale = picked || fit, px = 1 / scale, padX = size.w * .6, padY = size.h * .6, hold = useRef<{ spot: Point; at: Point } | null>(null);
+  const outline = useMemo(() => getParkingShapePolygon(scene.width, scene.depth, scene.shape || "rectangle").map((point) => point.join(",")).join(" "), [scene.width, scene.depth, scene.shape]);
+  const middle = useCallback(() => ({ x: size.w / 2, y: TOP + (size.h - TOP - BOTTOM) / 2 }), [size]);
+  const resize = useCallback((next: number, at?: Point) => {
+    const box = board.current; if (!box) return; const spot = at || { x: size.w / 2, y: size.h / 2 }, value = Math.max(Math.min(fit * .6, 6), Math.min(110, next));
+    hold.current = { at: spot, spot: { x: (box.scrollLeft + spot.x - padX) / scale, y: (box.scrollTop + spot.y - padY) / scale } }; setPicked(value);
+  }, [fit, padX, padY, scale, size]);
+  useLayoutEffect(() => { const box = board.current; if (!box || !size.w) return; const { spot, at } = hold.current || { spot: { x: scene.width / 2, y: scene.depth / 2 }, at: middle() }; if (hold.current || !picked) { box.scrollLeft = padX + spot.x * scale - at.x; box.scrollTop = padY + spot.y * scale - at.y; } hold.current = null; }, [scale, size, padX, padY, picked, scene.width, scene.depth, middle]);
+  useEffect(() => {
+    const box = board.current; if (!flat || !box) return; const watch = new ResizeObserver(() => setSize({ w: box.clientWidth, h: box.clientHeight })); watch.observe(box); return () => watch.disconnect();
+  }, [flat]);
+  useEffect(() => {
+    const box = board.current; if (!flat || !box) return;
+    const wheel = (event: WheelEvent) => { event.preventDefault(); const edge = box.getBoundingClientRect(); resize(scale * Math.exp(-Math.max(-90, Math.min(90, event.deltaY)) * .0032), { x: event.clientX - edge.left, y: event.clientY - edge.top }); };
+    box.addEventListener("wheel", wheel, { passive: false }); return () => box.removeEventListener("wheel", wheel);
+  }, [flat, resize, scale]);
+
+  const point = (event: { clientX: number; clientY: number }): Point => { const matrix = svg.current?.getScreenCTM(); if (!matrix) return { x: 0, y: 0 }; const spot = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse()); return { x: spot.x, y: spot.y }; };
+  const grid = (value: number) => snap ? Math.round(value * 2) / 2 : Math.round(value * 10) / 10, inside = (event: { clientX: number; clientY: number }) => { const edge = board.current!.getBoundingClientRect(); return { x: event.clientX - edge.left, y: event.clientY - edge.top }; };
+  const under = (event: ReactPointerEvent | React.MouseEvent) => { const id = (event.target as Element).closest?.("[data-item]")?.getAttribute("data-item"); return id ? scene.objects.find((item) => item.id === id) || null : null; };
+  const halt = () => { drag.current = null; setLive(null); setMarquee(null); showHint(null); };
+
+  const down = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (disabled) return; const box = board.current!; showHint(null);
+    if (event.pointerType === "touch") { fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }); if (fingers.current.size === 2) { const [a, b] = [...fingers.current.values()]; halt(); pinch.current = { far: Math.hypot(a.x - b.x, a.y - b.y) || 1, scale }; return; } }
+    if (event.button > 1 || drag.current) return; const spot = point(event), item = under(event), handle = (event.target as Element).getAttribute?.("data-handle") as Handle | "rotate" | null;
+    const base: Drag = { mode: "pan", pointer: event.pointerId, x: event.clientX, y: event.clientY, spot, item, ids: [], scroll: [box.scrollLeft, box.scrollTop], patch: {}, started: false, tap: () => undefined };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (event.button === 1) { event.preventDefault(); drag.current = base; return; }
+    if (editing && tool === "place") { if (event.pointerType !== "mouse") setCursor({ x: grid(spot.x), y: grid(spot.y) }); drag.current = { ...base, tap: () => onPlace?.(grid(spot.x), grid(spot.y)) }; return; }
+    if (handle && editing) { const chosen = scene.objects.find((object) => object.id === selected[0]); if (chosen && !chosen.locked) { drag.current = { ...base, mode: handle, item: chosen }; return; } }
+    if (!item) { drag.current = { ...base, mode: editing && event.shiftKey ? "marquee" : "pan", tap: () => { if (editing) onTerrainClick?.(); } }; return; }
+    if (!editing && item.kind !== "space") { drag.current = base; return; }
+    if (editing && tool === "erase") { drag.current = { ...base, tap: () => onErase?.(item.id) }; return; }
+    const shift = event.shiftKey, tap = () => onSelect(item.id, shift), mine = selected.includes(item.id);
+    /* No toque, só arrasta o que já está selecionado: assim o dedo passeia pela planta sem tirar nada do lugar. */
+    if (editing && move && !shift && !item.locked && cameraMode !== "pan" && (event.pointerType === "mouse" || mine)) { drag.current = { ...base, mode: "move", ids: mine ? selected : [item.id], tap }; return; }
+    drag.current = { ...base, tap };
+  };
+  const track = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (fingers.current.has(event.pointerId)) { fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }); const start = pinch.current; if (start && fingers.current.size === 2) { const [a, b] = [...fingers.current.values()]; resize(start.scale * Math.hypot(a.x - b.x, a.y - b.y) / start.far, inside({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 })); return; } }
+    const active = drag.current, box = board.current!;
+    if (!active) {
+      if (editing && tool === "place") { const spot = point(event); setCursor({ x: grid(spot.x), y: grid(spot.y) }); return; } if (event.pointerType !== "mouse") return;
+      const item = under(event), handle = (event.target as Element).getAttribute?.("data-handle"), id = item && (editing || item.kind === "space") ? item.id : ""; if (id !== hover) setHover(id);
+      const text = handle ? handle === "rotate" ? "Arraste para girar" : "Arraste para mudar o tamanho" : id && item ? `${item.name} · ${metres(item.width).replace(" m", "")} × ${metres(item.depth)}${item.locked ? " · fixado" : ""}` : ""; showHint(text ? { text, ...inside(event) } : null); return;
+    }
+    if (active.pointer !== event.pointerId) return; if (!active.started && Math.hypot(event.clientX - active.x, event.clientY - active.y) <= (event.pointerType === "mouse" ? 4 : 9)) return; if (!active.started) setHover(""); active.started = true; const spot = point(event), item = active.item!;
+    if (active.mode === "pan") { box.scrollLeft = active.scroll[0] - event.clientX + active.x; box.scrollTop = active.scroll[1] - event.clientY + active.y; return; }
+    if (active.mode === "marquee") { const from = inside({ clientX: active.x, clientY: active.y }), to = inside(event); setMarquee({ left: Math.min(from.x, to.x), top: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) }); active.patch = { x: spot.x, y: spot.y }; return; }
+    if (active.mode === "move") {
+      let dx = grid(item.x + spot.x - active.spot.x) - item.x, dy = grid(item.y + spot.y - active.spot.y) - item.y, guides: Guide[] = []; if (snap && !event.altKey) ({ dx, dy, guides } = magnet(scene, active.ids, dx, dy, Math.min(.8, 10 * px)));
+      const x = Math.max(0, Math.min(scene.width, item.x + dx)), y = Math.max(0, Math.min(scene.depth, item.y + dy)); active.patch = { x, y }; setLive({ ids: active.ids, dx: x - item.x, dy: y - item.y, guides }); showHint({ text: `${metres(x).replace(" m", "")} ; ${metres(y)}`, ...inside(event) }); return;
+    }
+    if (active.mode === "rotate") { const step = event.shiftKey ? 45 : snap ? 15 : 1; active.patch = { rotation: normalizeAngle(Math.round(Math.atan2(spot.x - item.x, item.y - spot.y) * 180 / Math.PI / step) * step) }; showHint({ text: `${active.patch.rotation}°`, ...inside(event) }); }
+    else { const next = resizeObject(item, active.mode, spot.x, spot.y, snap ? .5 : .1); active.patch = next; showHint({ text: `${metres(next.width).replace(" m", "")} × ${metres(next.depth)}`, ...inside(event) }); }
+    setLive({ id: item.id, patch: active.patch });
+  };
+  const up = (event: ReactPointerEvent<SVGSVGElement>) => {
+    fingers.current.delete(event.pointerId); if (pinch.current) { if (!fingers.current.size) pinch.current = null; return; } const active = drag.current; if (!active || active.pointer !== event.pointerId) return; halt(); if (!active.started) { active.tap(); return; }
+    if (active.mode === "move") onMove?.(active.item!.id, active.patch.x!, active.patch.y!); else if (active.mode === "marquee") { const [x0, x1] = [active.spot.x, active.patch.x!].sort((a, b) => a - b), [y0, y1] = [active.spot.y, active.patch.y!].sort((a, b) => a - b); onSelectMany?.(scene.objects.filter((item) => item.x >= x0 && item.x <= x1 && item.y >= y0 && item.y <= y1).map((item) => item.id), true); } else if (active.mode !== "pan") onTransform?.(active.item!.id, active.patch);
+  };
+  const cancel = (event: ReactPointerEvent<SVGSVGElement>) => { fingers.current.delete(event.pointerId); if (!fingers.current.size) pinch.current = null; if (drag.current?.pointer === event.pointerId) halt(); };
+
+  useImperativeHandle(ref, () => ({
+    reset: () => { if (!flat) engine.current?.reset(); else { hold.current = { spot: { x: scene.width / 2, y: scene.depth / 2 }, at: middle() }; setPicked(0); if (!picked && board.current) { board.current.scrollLeft = padX + scene.width / 2 * scale - middle().x; board.current.scrollTop = padY + scene.depth / 2 * scale - middle().y; } } },
+    focus: (ids) => {
+      if (!flat) { engine.current?.focus(ids); return; } const list = scene.objects.filter((item) => (ids?.length ? ids : selected).includes(item.id)); if (!list.length || !size.w) return; const box = groupBox(list), next = Math.max(fit, Math.min(48, (size.w - 120) / (box.right - box.left + 6), (size.h - TOP - BOTTOM) / (box.bottom - box.top + 6)));
+      hold.current = { spot: { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }, at: middle() }; if (next === scale && board.current) { board.current.scrollLeft = padX + hold.current.spot.x * scale - hold.current.at.x; board.current.scrollTop = padY + hold.current.spot.y * scale - hold.current.at.y; hold.current = null; } else setPicked(next);
     },
-    ref,
-  ) {
-    const [internalMode, setInternalMode] = useState<"3d" | "2d" | "list">(
-      defaultMode,
-    );
-    const requestedMode = controlledMode ?? internalMode;
-    const setMode = (next: "3d" | "2d" | "list") => {
-      if (controlledMode && (next === "3d" || next === "2d")) {
-        onModeChange?.(next);
-      } else {
-        setInternalMode(next);
-      }
-    };
+    zoomIn: () => { if (flat) resize(scale * 1.28); else engine.current?.zoom(.78); }, zoomOut: () => { if (flat) resize(scale / 1.28); else engine.current?.zoom(1.28); }, orbitLeft: () => engine.current?.orbitBy(-30), orbitRight: () => engine.current?.orbitBy(30),
+  }), [flat, scene, selected, scale, fit, size, padX, padY, picked, middle, resize]);
 
-    const [topView, setTopView] = useState(false);
-    const [showGrid, setShowGrid] = useState(editing);
-    const [failed, setFailed] = useState(false);
-    const mode = failed && requestedMode === "3d" ? "2d" : requestedMode;
-    const [loading, setLoading] = useState(true);
-    const [zoom, setZoom] = useState(1);
-    const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(
-      null,
-    );
-    const [marquee, setMarquee] = useState<MarqueeBox | null>(null);
-    const [dragPreview2d, setDragPreview2d] = useState<{
-      ids: string[];
-      dx: number;
-      dy: number;
-    } | null>(null);
-    const [transformPreview2d, setTransformPreview2d] = useState<{
-      id: string;
-      width?: number;
-      depth?: number;
-      rotation?: number;
-    } | null>(null);
+  const flagged = useMemo(() => new Set(highlightedIds || []), [highlightedIds]), chosen = new Set(selected), dark = scene.graphic === "cinema" || scene.graphic === "blueprint";
+  const ordered = useMemo(() => [...scene.objects].sort((a, b) => Number(b.kind === "road") - Number(a.kind === "road") || a.height - b.height), [scene.objects]);
+  const shown = (raw: SceneObject) => !live ? raw : "ids" in live ? live.ids.includes(raw.id) && !raw.locked ? { ...raw, x: raw.x + live.dx, y: raw.y + live.dy } : raw : live.id === raw.id ? { ...raw, ...live.patch } : raw;
+  const single = editing && selected.length === 1 && tool === "cursor" ? scene.objects.find((item) => item.id === selected[0] && !item.locked) : undefined, held = single && shown(single), ghost = editing && tool === "place" && placementGhost && cursor ? ghostObject(placementGhost, cursor.x, cursor.y) : null;
+  const ring = (item: SceneObject, color: string, wide: number, fill = "none") => <rect transform={`translate(${item.x} ${item.y}) rotate(${item.rotation})`} x={-item.width / 2 - 3 * px} y={-item.depth / 2 - 3 * px} width={item.width + 6 * px} height={item.depth + 6 * px} rx={3 * px} fill={fill} stroke={color} strokeWidth={wide * px} pointerEvents="none" />;
 
-    const host = useRef<HTMLDivElement>(null);
-    const flatRef = useRef<HTMLDivElement>(null);
-    const svg = useRef<SVGSVGElement>(null);
-    const engine = useRef<ReturnType<typeof mountParkingRenderer> | null>(null);
-
-    const states = useMemo(() => {
-      if (simulatedStates && Object.keys(simulatedStates).length > 0) {
-        return simulatedStates;
-      }
-      const byId = new Map(spaces.map((s) => [s.id, s]));
-      const byCode = new Map(spaces.map((s) => [s.codigo, s]));
-      return Object.fromEntries(
-        scene.objects
-          .filter((o) => o.kind === "space")
-          .map((o) => {
-            const sp =
-              (o.spaceId && byId.get(o.spaceId)) || byCode.get(o.name) || null;
-            if (!sp) return [o.id, "available"];
-            if (sp.minha_reserva) return [o.id, "mine"];
-            return [o.id, spaceState(sp).className];
-          }),
-      );
-    }, [scene.objects, spaces, simulatedStates]);
-
-    const sectorColors = useMemo(
-      () => Object.fromEntries(scene.sectors.map((s) => [s.id, s.color])),
-      [scene.sectors],
-    );
-    const graphicPreset = GRAPHIC_THEME_PRESETS[scene.graphic || "asphalt"];
-    const lotShape = scene.shape || "rectangle";
-    const polygonPoints = useMemo(
-      () =>
-        getParkingShapePolygon(scene.width, scene.depth, lotShape)
-          .map(([px, py]) => `${px},${py}`)
-          .join(" "),
-      [scene.width, scene.depth, lotShape],
-    );
-
-    const effectiveGhost: PlacementGhost | null = useMemo(() => {
-      if (!editing || tool !== "place") return null;
-      if (placementGhost) return placementGhost;
-      const defaultSizes: Record<SceneKind, [number, number, number]> = {
-        space: [3, 5.5, 0.2],
-        road: [14, 7, 0.1],
-        tree: [3, 3, 5],
-        planter: [7, 2, 0.45],
-        lamp: [0.5, 0.5, 6],
-        sign: [2, 0.35, 2.5],
-        gate: [5, 0.5, 1.5],
-        building: [10, 8, 4.5],
-        wall: [8, 0.45, 2],
-        crosswalk: [5, 3, 0.1],
-        arrow: [1.3, 3, 0.1],
-      };
-      const [w, d, h] = defaultSizes[placeKind];
-      return {
-        kind: placeKind,
-        name: SCENE_LABELS[placeKind],
-        width: w,
-        depth: d,
-        height: h,
-        color: "#8b5cf6",
-        rotation: 0,
-      };
-    }, [editing, tool, placementGhost, placeKind]);
-
-    const focusIn2d = (targetIds?: string[]) => {
-      const box = flatRef.current;
-      if (!box) return;
-      const ids = targetIds?.length ? targetIds : selected;
-      const items = scene.objects.filter((o) => ids.includes(o.id));
-      if (!items.length) {
-        setZoom(1);
-        box.scrollTo({ left: 0, top: 0, behavior: "smooth" });
-        return;
-      }
-      const cx =
-        items.reduce((sum, item) => sum + item.x, 0) / items.length;
-      const cy =
-        items.reduce((sum, item) => sum + item.y, 0) / items.length;
-      const fx = cx / Math.max(1, scene.width);
-      const fy = cy / Math.max(1, scene.depth);
-      box.scrollTo({
-        left: Math.max(0, fx * box.scrollWidth - box.clientWidth / 2),
-        top: Math.max(0, fy * box.scrollHeight - box.clientHeight / 2),
-        behavior: "smooth",
-      });
-    };
-
-    useImperativeHandle(
-      ref,
-      () => ({
-        reset: () => {
-          if (mode === "3d") {
-            engine.current?.reset();
-          } else {
-            setZoom(1);
-            flatRef.current?.scrollTo({ left: 0, top: 0, behavior: "smooth" });
-          }
-        },
-        focus: (ids?: string[]) => {
-          if (mode === "3d") {
-            engine.current?.focus(ids);
-          } else {
-            focusIn2d(ids);
-          }
-        },
-        zoomIn: () => {
-          if (mode === "3d") engine.current?.zoom(0.8);
-          else setZoom((z) => Math.min(3.2, Number((z * 1.22).toFixed(2))));
-        },
-        zoomOut: () => {
-          if (mode === "3d") engine.current?.zoom(1.22);
-          else setZoom((z) => Math.max(0.55, Number((z / 1.22).toFixed(2))));
-        },
-        orbitLeft: () => {
-          engine.current?.orbitBy(-25);
-        },
-        orbitRight: () => {
-          engine.current?.orbitBy(25);
-        },
-      }),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [mode, scene.width, scene.depth, scene.objects, selected],
-    );
-
-    const options: SceneRenderOptions = {
-      scene,
-      selected,
-      highlightedIds,
-      states,
-      editing: editing && !disabled,
-      top: topView,
-      move,
-      snap,
-      cameraMode,
-      tool,
-      placementGhost: effectiveGhost,
-      onSelect: (id, add) => {
-        if (!disabled) onSelect(id, add);
-      },
-      onSelectMany: (ids, add) => {
-        if (!disabled) onSelectMany?.(ids, add);
-      },
-      onTerrainClick: () => {
-        if (!disabled) onTerrainClick?.();
-      },
-      onMove: (id, x, y) => {
-        if (!disabled) onMove?.(id, x, y);
-      },
-      onTransform: (id, patch) => {
-        if (!disabled) onTransform?.(id, patch);
-      },
-      onPlace: (x, y) => {
-        if (!disabled) onPlace?.(x, y);
-      },
-      onErase: (id) => {
-        if (!disabled) onErase?.(id);
-      },
-      onContextMenu: (id, clientX, clientY) => {
-        if (!disabled) onContextMenu?.(id, clientX, clientY);
-      },
-      onMarqueeChange: (box) => setMarquee(box),
-      onError: () => {
-        setFailed(true);
-        setMode("2d");
-      },
-    };
-    const latest = useRef(options);
-    useEffect(() => {
-      latest.current = options;
-      engine.current?.update(options);
-    });
-
-    useEffect(() => {
-      if (mode !== "3d" || failed) return;
-      let cancelled = false;
-      import("./parking-three")
-        .then(({ mountParkingRenderer }) => {
-          if (cancelled || !host.current) return;
-          try {
-            engine.current = mountParkingRenderer(host.current, latest.current);
-            setLoading(false);
-          } catch {
-            setFailed(true);
-            setMode("2d");
-            setLoading(false);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) {
-            setFailed(true);
-            setMode("2d");
-            setLoading(false);
-          }
-        });
-      return () => {
-        cancelled = true;
-        engine.current?.dispose();
-        engine.current = null;
-      };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [mode, failed]);
-
-    // 2D SVG interaction session
-    const drag2d = useRef<
-      | {
-          action: "move";
-          pointerId: number;
-          id: string;
-          groupIds: string[];
-          startSvgX: number;
-          startSvgY: number;
-          clientX: number;
-          clientY: number;
-          originX: number;
-          originY: number;
-          nextX: number;
-          nextY: number;
-        }
-      | {
-          action: "rotate" | "resize";
-          pointerId: number;
-          id: string;
-          clientX: number;
-          clientY: number;
-          originX: number;
-          originY: number;
-          originR: number;
-          nextW: number;
-          nextD: number;
-          nextR: number;
-        }
-      | {
-          action: "marquee";
-          pointerId: number;
-          startClientX: number;
-          startClientY: number;
-          startSvgX: number;
-          startSvgY: number;
-          curSvgX: number;
-          curSvgY: number;
-        }
-      | {
-          action: "pan";
-          pointerId: number;
-          startClientX: number;
-          startClientY: number;
-          scrollLeft: number;
-          scrollTop: number;
-        }
-      | null
-    >(null);
-
-    const svgPoint = (e: React.PointerEvent) => {
-      const m = svg.current?.getScreenCTM();
-      if (!m) return null;
-      return new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
-    };
-    const snap2d = (n: number) =>
-      snap ? Math.round(n * 2) / 2 : Math.round(n * 10) / 10;
-
-    const picked = scene.objects.find((o) => selected.includes(o.id));
-    const visible = editing
-      ? scene.objects
-      : scene.objects.filter((o) => o.kind === "space");
-    const highlightedSet = useMemo(
-      () => new Set(highlightedIds || []),
-      [highlightedIds],
-    );
-
-    const handleSvgPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-      if (e.button !== 0 || disabled) return;
-      const pt = svgPoint(e);
-      if (!pt) return;
-
-      // Place mode click directly on SVG background
-      if (editing && tool === "place") {
-        onPlace?.(snap2d(pt.x), snap2d(pt.y));
-        return;
-      }
-
-      // Shift + drag on empty canvas -> Marquee rectangle selection
-      if (editing && e.shiftKey) {
-        drag2d.current = {
-          action: "marquee",
-          pointerId: e.pointerId,
-          startClientX: e.clientX,
-          startClientY: e.clientY,
-          startSvgX: pt.x,
-          startSvgY: pt.y,
-          curSvgX: pt.x,
-          curSvgY: pt.y,
-        };
-        e.currentTarget.setPointerCapture(e.pointerId);
-        return;
-      }
-
-      // Pan mode in 2D
-      if (cameraMode === "pan" && flatRef.current) {
-        drag2d.current = {
-          action: "pan",
-          pointerId: e.pointerId,
-          startClientX: e.clientX,
-          startClientY: e.clientY,
-          scrollLeft: flatRef.current.scrollLeft,
-          scrollTop: flatRef.current.scrollTop,
-        };
-        e.currentTarget.setPointerCapture(e.pointerId);
-        return;
-      }
-
-      // Click on empty terrain selects terrain
-      if (editing) {
-        onTerrainClick?.();
-      }
-    };
-
-    const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-      const pt = svgPoint(e);
-      if (editing && tool === "place" && pt) {
-        setHoverPos({ x: snap2d(pt.x), y: snap2d(pt.y) });
-      }
-      const d = drag2d.current;
-      if (!d || d.pointerId !== e.pointerId) return;
-
-      if (d.action === "pan" && flatRef.current) {
-        flatRef.current.scrollLeft = d.scrollLeft - (e.clientX - d.startClientX);
-        flatRef.current.scrollTop = d.scrollTop - (e.clientY - d.startClientY);
-        return;
-      }
-
-      if (!pt) return;
-
-      if (d.action === "marquee") {
-        d.curSvgX = pt.x;
-        d.curSvgY = pt.y;
-        const containerRect = flatRef.current?.getBoundingClientRect();
-        if (containerRect) {
-          setMarquee({
-            left:
-              Math.min(d.startClientX, e.clientX) - containerRect.left,
-            top: Math.min(d.startClientY, e.clientY) - containerRect.top,
-            width: Math.abs(e.clientX - d.startClientX),
-            height: Math.abs(e.clientY - d.startClientY),
-          });
-        }
-        return;
-      }
-
-      if (d.action === "move") {
-        const nx = Math.max(
-          0,
-          Math.min(scene.width, snap2d(d.originX + (pt.x - d.startSvgX))),
-        );
-        const ny = Math.max(
-          0,
-          Math.min(scene.depth, snap2d(d.originY + (pt.y - d.startSvgY))),
-        );
-        d.nextX = nx;
-        d.nextY = ny;
-        setDragPreview2d({
-          ids: d.groupIds,
-          dx: nx - d.originX,
-          dy: ny - d.originY,
-        });
-      } else if (d.action === "rotate") {
-        const raw =
-          (Math.atan2(pt.x - d.originX, -(pt.y - d.originY)) * 180) / Math.PI;
-        const step = e.shiftKey ? 15 : snap ? 5 : 1;
-        d.nextR = normalizeAngle(Math.round(raw / step) * step);
-        setTransformPreview2d({ id: d.id, rotation: d.nextR });
-      } else if (d.action === "resize") {
-        const rad = (-d.originR * Math.PI) / 180;
-        const lx =
-          (pt.x - d.originX) * Math.cos(rad) -
-          (pt.y - d.originY) * Math.sin(rad);
-        const ly =
-          (pt.x - d.originX) * Math.sin(rad) +
-          (pt.y - d.originY) * Math.cos(rad);
-        d.nextW = Math.max(0.5, Math.min(120, snap2d(Math.abs(lx) * 2)));
-        d.nextD = Math.max(0.5, Math.min(120, snap2d(Math.abs(ly) * 2)));
-        setTransformPreview2d({ id: d.id, width: d.nextW, depth: d.nextD });
-      }
-    };
-
-    const resetDrag2d = (pointerId: number) => {
-      if (drag2d.current?.pointerId !== pointerId) return;
-      const drag = drag2d.current;
-      drag2d.current = null;
-      setDragPreview2d(null);
-      setTransformPreview2d(null);
-      setMarquee(null);
-      return drag;
-    };
-
-    const handleSvgPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
-      const d = resetDrag2d(e.pointerId);
-      if (!d) return;
-
-      if (d.action === "pan") return;
-
-      if (d.action === "marquee") {
-        const moved =
-          Math.hypot(e.clientX - d.startClientX, e.clientY - d.startClientY) >
-          5;
-        if (moved) {
-          const minX = Math.min(d.startSvgX, d.curSvgX);
-          const maxX = Math.max(d.startSvgX, d.curSvgX);
-          const minY = Math.min(d.startSvgY, d.curSvgY);
-          const maxY = Math.max(d.startSvgY, d.curSvgY);
-          const pickedIds = scene.objects
-            .filter(
-              (o) =>
-                o.x >= minX && o.x <= maxX && o.y >= minY && o.y <= maxY,
-            )
-            .map((o) => o.id);
-          onSelectMany?.(pickedIds, true);
-        }
-        return;
-      }
-
-      const moved =
-        Math.hypot(e.clientX - d.clientX, e.clientY - d.clientY) > 4;
-      if (d.action === "move") {
-        if (moved) {
-          onMove?.(d.id, d.nextX, d.nextY);
-        } else {
-          onSelect(d.id, e.shiftKey);
-        }
-      } else if (d.action === "rotate" && moved) {
-        onTransform?.(d.id, { rotation: d.nextR });
-      } else if (d.action === "resize" && moved) {
-        onTransform?.(d.id, { width: d.nextW, depth: d.nextD });
-      }
-    };
-
-    return (
-      <section
-        className={`parking-scene${studioMode ? " is-studio-view" : ""}`}
-        aria-label={
-          editing
-            ? "Editor visual do estacionamento"
-            : "Mapa visual do estacionamento"
-        }
-      >
-        {!studioMode && (
-          <div className="parking-scene-toolbar">
-            <div role="group" aria-label="Visualização">
-              <button
-                type="button"
-                aria-pressed={mode === "3d"}
-                disabled={failed}
-                onClick={() => {
-                  setLoading(true);
-                  setMode("3d");
-                }}
-              >
-                3D Maquete
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === "2d"}
-                onClick={() => setMode("2d")}
-              >
-                2D Planta
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === "list"}
-                onClick={() => setMode("list")}
-              >
-                Lista
-              </button>
-            </div>
-            <div>
-              {mode === "3d" && (
-                <button
-                  type="button"
-                  aria-pressed={topView}
-                  onClick={() => setTopView((v) => !v)}
-                >
-                  {topView ? "Câmera 3D" : "Vista aérea 90°"}
-                </button>
-              )}
-              {mode === "2d" && editing && (
-                <button
-                  type="button"
-                  aria-pressed={showGrid}
-                  onClick={() => setShowGrid((v) => !v)}
-                >
-                  Grade {showGrid ? "ativa" : "oculta"}
-                </button>
-              )}
-              <button
-                type="button"
-                aria-label="Diminuir zoom"
-                onClick={() => {
-                  engine.current?.zoom(1.2);
-                  setZoom((z) => Math.max(0.55, z / 1.2));
-                }}
-              >
-                −
-              </button>
-              <button
-                type="button"
-                aria-label="Aumentar zoom"
-                onClick={() => {
-                  engine.current?.zoom(0.8);
-                  setZoom((z) => Math.min(3, z * 1.2));
-                }}
-              >
-                +
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  engine.current?.reset();
-                  setZoom(1);
-                }}
-              >
-                Centralizar
-              </button>
-            </div>
-          </div>
-        )}
-
-        {mode === "3d" && !failed && (
-          <div
-            className="parking-scene-stage"
-            ref={host}
-            data-testid="parking-3d-stage"
-          >
-            {loading && (
-              <div className="parking-scene-loading">Carregando maquete 3D…</div>
-            )}
-            {marquee && (
-              <div
-                className="parking-marquee-rect"
-                style={{
-                  left: marquee.left,
-                  top: marquee.top,
-                  width: marquee.width,
-                  height: marquee.height,
-                }}
-              />
-            )}
-          </div>
-        )}
-
-        {mode === "2d" && (
-          <div
-            className="parking-scene-flat"
-            ref={flatRef}
-            data-testid="parking-2d-stage"
-          >
-            <svg
-              ref={svg}
-              viewBox={`0 0 ${scene.width} ${scene.depth}`}
-              style={{
-                width: `${zoom * 100}%`,
-                background: graphicPreset.sky,
-                cursor:
-                  editing && tool === "place"
-                    ? "crosshair"
-                    : cameraMode === "pan"
-                      ? "move"
-                      : "default",
-              }}
-              onPointerDown={handleSvgPointerDown}
-              onPointerMove={handleSvgPointerMove}
-              onPointerUp={handleSvgPointerUp}
-              onPointerCancel={(event) => resetDrag2d(event.pointerId)}
-              onLostPointerCapture={(event) => resetDrag2d(event.pointerId)}
-              onPointerLeave={() => setHoverPos(null)}
-            >
-              <defs>
-                <clipPath id="parking-lot-shape-clip">
-                  <polygon points={polygonPoints} />
-                </clipPath>
-                <pattern
-                  id="parking-2d-grid"
-                  width="4"
-                  height="4"
-                  patternUnits="userSpaceOnUse"
-                >
-                  <path
-                    d="M 4 0 L 0 0 0 4"
-                    fill="none"
-                    stroke={
-                      scene.graphic === "blueprint" ? "#93c5fd44" : "#ffffff24"
-                    }
-                    strokeWidth="0.08"
-                  />
-                </pattern>
-              </defs>
-
-              <polygon
-                points={polygonPoints}
-                fill={scene.ground}
-                stroke={graphicPreset.line}
-                strokeWidth={0.28}
-              />
-              {(showGrid || scene.graphic === "blueprint") && (
-                <rect
-                  width={scene.width}
-                  height={scene.depth}
-                  fill="url(#parking-2d-grid)"
-                  clipPath="url(#parking-lot-shape-clip)"
-                  pointerEvents="none"
-                />
-              )}
-
-              {scene.objects.map((raw) => {
-                const isDragged =
-                  dragPreview2d &&
-                  dragPreview2d.ids.includes(raw.id) &&
-                  !raw.locked;
-                const isTransformed =
-                  transformPreview2d && transformPreview2d.id === raw.id;
-                const o = {
-                  ...raw,
-                  x: raw.x + (isDragged ? dragPreview2d.dx : 0),
-                  y: raw.y + (isDragged ? dragPreview2d.dy : 0),
-                  width:
-                    isTransformed && transformPreview2d.width !== undefined
-                      ? transformPreview2d.width
-                      : raw.width,
-                  depth:
-                    isTransformed && transformPreview2d.depth !== undefined
-                      ? transformPreview2d.depth
-                      : raw.depth,
-                  rotation:
-                    isTransformed && transformPreview2d.rotation !== undefined
-                      ? transformPreview2d.rotation
-                      : raw.rotation,
-                };
-                const st = states[o.id] || "available";
-                const isSel = selected.includes(o.id);
-                const isIssue = highlightedSet.has(o.id);
-                const canClick = editing || o.kind === "space";
-                const fill =
-                  o.kind === "space"
-                    ? o.spaceType === "PCD"
-                      ? "#2563eb"
-                      : o.spaceType === "IDOSO"
-                        ? "#3b659e"
-                        : o.spaceType === "RESERVADA"
-                          ? "#5b34a6"
-                          : st === "occupied"
-                            ? "#4b5563"
-                            : st === "reserved"
-                              ? "#9a7428"
-                              : st === "blocked"
-                                ? "#474d5c"
-                                : st === "mine"
-                                  ? "#6d28d9"
-                                  : sectorColors[o.sectorId || ""] || "#3c4554"
-                    : o.color;
-
-                return (
-                  <g
-                    key={o.id}
-                    transform={`translate(${o.x} ${o.y}) rotate(${o.rotation})`}
-                    style={{
-                      cursor: canClick
-                        ? editing && tool === "erase"
-                          ? "pointer"
-                          : editing && move && !o.locked
-                            ? "grab"
-                            : "pointer"
-                        : "default",
-                    }}
-                    onContextMenu={(e) => {
-                      if (!editing) return;
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onContextMenu?.(o.id, e.clientX, e.clientY);
-                    }}
-                    onPointerDown={(e) => {
-                      if (e.button !== 0 || disabled) return;
-                      if (editing && tool === "place") {
-                        const pt = svgPoint(e);
-                        if (pt) onPlace?.(snap2d(pt.x), snap2d(pt.y));
-                        e.stopPropagation();
-                        return;
-                      }
-                      if (!canClick) return;
-                      e.stopPropagation();
-                      if (editing && tool === "erase") {
-                        onErase?.(o.id);
-                        return;
-                      }
-                      if (editing && e.shiftKey) {
-                        onSelect(o.id, true);
-                        return;
-                      }
-                      const pt = svgPoint(e);
-                      if (editing && move && !o.locked && pt) {
-                        const groupIds = selected.includes(o.id)
-                          ? selected
-                          : [o.id];
-                        drag2d.current = {
-                          action: "move",
-                          pointerId: e.pointerId,
-                          id: o.id,
-                          groupIds,
-                          startSvgX: pt.x,
-                          startSvgY: pt.y,
-                          clientX: e.clientX,
-                          clientY: e.clientY,
-                          originX: raw.x,
-                          originY: raw.y,
-                          nextX: raw.x,
-                          nextY: raw.y,
-                        };
-                        svg.current?.setPointerCapture(e.pointerId);
-                      } else {
-                        onSelect(o.id, e.shiftKey);
-                      }
-                    }}
-                  >
-                    {o.kind === "tree" ? (
-                      <>
-                        <circle
-                          r={Math.max(o.width, o.depth) * 0.5}
-                          fill={fill}
-                          stroke={
-                            isSel
-                              ? "#a78bfa"
-                              : isIssue
-                                ? "#f97316"
-                                : "#224626"
-                          }
-                          strokeWidth={isSel || isIssue ? 0.34 : 0.14}
-                        />
-                        <circle
-                          r={Math.max(o.width, o.depth) * 0.18}
-                          fill="#6b4f33"
-                          opacity={0.7}
-                        />
-                      </>
-                    ) : o.kind === "arrow" ? (
-                      <polygon
-                        points={`0,${-o.depth / 2} ${o.width / 2},0 ${o.width / 5},0 ${o.width / 5},${o.depth / 2} ${-o.width / 5},${o.depth / 2} ${-o.width / 5},0 ${-o.width / 2},0`}
-                        fill={fill}
-                        stroke={isSel ? "#a78bfa" : "none"}
-                        strokeWidth={0.22}
-                      />
-                    ) : (
-                      <rect
-                        x={-o.width / 2}
-                        y={-o.depth / 2}
-                        width={o.width}
-                        height={o.depth}
-                        rx={o.kind === "space" ? 0.2 : 0.25}
-                        fill={fill}
-                        stroke={
-                          isSel
-                            ? "#a78bfa"
-                            : isIssue
-                              ? "#f97316"
-                              : o.kind === "space"
-                                ? "#f8fafc"
-                                : "#ffffff44"
-                        }
-                        strokeWidth={isSel || isIssue ? 0.32 : 0.1}
-                      />
-                    )}
-
-                    {o.kind === "space" && (
-                      <>
-                        <rect
-                          x={-o.width * 0.35}
-                          y={-o.depth * 0.42}
-                          width={o.width * 0.7}
-                          height={0.24}
-                          rx={0.1}
-                          fill={
-                            st === "available"
-                              ? "#4ade80"
-                              : st === "reserved"
-                                ? "#fbbf24"
-                                : st === "occupied"
-                                  ? "#94a3b8"
-                                  : st === "mine"
-                                    ? "#a78bfa"
-                                    : "#ef4444"
-                          }
-                        />
-                        <text
-                          y={0.35}
-                          textAnchor="middle"
-                          fill="#ffffff"
-                          fontSize={Math.min(1.1, o.width * 0.35)}
-                          fontWeight={700}
-                          pointerEvents="none"
-                        >
-                          {o.name}
-                        </text>
-                      </>
-                    )}
-
-                    {o.kind === "building" && (
-                      <text
-                        y={0.4}
-                        textAnchor="middle"
-                        fill="#0f172a"
-                        fontSize={Math.min(1.6, Math.max(0.7, o.width * 0.11))}
-                        fontWeight={700}
-                        pointerEvents="none"
-                      >
-                        {o.name.slice(0, 18)}
-                      </text>
-                    )}
-
-                    {/* 2D Visual Transform Handles on single unlocked selected item */}
-                    {editing &&
-                      isSel &&
-                      selected.length === 1 &&
-                      !o.locked &&
-                      tool !== "place" && (
-                        <>
-                          <line
-                            x1={0}
-                            y1={-o.depth / 2}
-                            x2={0}
-                            y2={-o.depth / 2 - 1.9}
-                            stroke="#c4b5fd"
-                            strokeWidth={0.16}
-                          />
-                          <circle
-                            cx={0}
-                            cy={-o.depth / 2 - 2.0}
-                            r={0.62}
-                            fill="#a855f7"
-                            stroke="#ffffff"
-                            strokeWidth={0.16}
-                            style={{ cursor: "grab" }}
-                            onPointerDown={(e) => {
-                              e.stopPropagation();
-                              drag2d.current = {
-                                action: "rotate",
-                                pointerId: e.pointerId,
-                                id: o.id,
-                                clientX: e.clientX,
-                                clientY: e.clientY,
-                                originX: raw.x,
-                                originY: raw.y,
-                                originR: raw.rotation,
-                                nextW: raw.width,
-                                nextD: raw.depth,
-                                nextR: raw.rotation,
-                              };
-                              svg.current?.setPointerCapture(e.pointerId);
-                            }}
-                          />
-                          <rect
-                            x={o.width / 2 - 0.35}
-                            y={o.depth / 2 - 0.35}
-                            width={0.9}
-                            height={0.9}
-                            rx={0.18}
-                            fill="#38bdf8"
-                            stroke="#ffffff"
-                            strokeWidth={0.16}
-                            style={{ cursor: "nwse-resize" }}
-                            onPointerDown={(e) => {
-                              e.stopPropagation();
-                              drag2d.current = {
-                                action: "resize",
-                                pointerId: e.pointerId,
-                                id: o.id,
-                                clientX: e.clientX,
-                                clientY: e.clientY,
-                                originX: raw.x,
-                                originY: raw.y,
-                                originR: raw.rotation,
-                                nextW: raw.width,
-                                nextD: raw.depth,
-                                nextR: raw.rotation,
-                              };
-                              svg.current?.setPointerCapture(e.pointerId);
-                            }}
-                          />
-                        </>
-                      )}
-                  </g>
-                );
-              })}
-
-              {/* 2D Cursor Placement Ghost Preview */}
-              {editing && tool === "place" && hoverPos && effectiveGhost && (
-                <g
-                  transform={`translate(${hoverPos.x} ${hoverPos.y}) rotate(${effectiveGhost.rotation})`}
-                  pointerEvents="none"
-                >
-                  <rect
-                    x={-effectiveGhost.width / 2}
-                    y={-effectiveGhost.depth / 2}
-                    width={effectiveGhost.width}
-                    height={effectiveGhost.depth}
-                    rx={0.25}
-                    fill={
-                      isPointInsideShape(
-                        hoverPos.x,
-                        hoverPos.y,
-                        scene.width,
-                        scene.depth,
-                        lotShape,
-                      )
-                        ? "#8b5cf660"
-                        : "#ef444460"
-                    }
-                    stroke="#ddd6fe"
-                    strokeDasharray="0.45 0.3"
-                    strokeWidth={0.22}
-                  />
-                  <text
-                    y={0.35}
-                    textAnchor="middle"
-                    fill="#ffffff"
-                    fontSize={0.85}
-                    fontWeight={700}
-                  >
-                    {effectiveGhost.name.slice(0, 14)}
-                  </text>
-                </g>
-              )}
-            </svg>
-            {marquee && (
-              <div
-                className="parking-marquee-rect"
-                style={{
-                  left: marquee.left,
-                  top: marquee.top,
-                  width: marquee.width,
-                  height: marquee.height,
-                }}
-              />
-            )}
-          </div>
-        )}
-
-        {mode === "list" && (
-          <div className="parking-scene-object-list">
-            {visible.map((o) => {
-              const st = states[o.id] || "available";
-              return (
-                <button
-                  key={o.id}
-                  type="button"
-                  aria-pressed={selected.includes(o.id)}
-                  onClick={(e) => onSelect(o.id, e.shiftKey)}
-                >
-                  <strong>{o.name}</strong>
-                  <span>
-                    {o.kind === "space"
-                      ? ({
-                          available: "Disponível",
-                          reserved: "Reservada",
-                          occupied: "Ocupada",
-                          blocked: "Indisponível",
-                          mine: "Sua reserva",
-                        }[st] || "Disponível")
-                      : SCENE_LABELS[o.kind]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {!studioMode && (
-          <div className="parking-scene-caption">
-            <span>
-              {picked
-                ? `Selecionado: ${picked.name} (${SCENE_LABELS[picked.kind]})`
-                : "Clique em uma vaga no mapa para ver detalhes ou reservar."}
-            </span>
-            {picked && (
-              <button
-                type="button"
-                className="parking-scene-picked"
-                onClick={() => engine.current?.focus([picked.id])}
-              >
-                Localizar
-              </button>
-            )}
-          </div>
-        )}
-      </section>
-    );
-  },
-);
-
+  return <section className="parking-scene is-studio-view" aria-label={editing ? "Editor visual do estacionamento" : "Mapa visual do estacionamento"}>
+    {!flat ? <div className="parking-scene-stage" ref={host} data-testid="parking-3d-stage">{loading && <div className="parking-scene-loading" role="status">Montando a maquete…</div>}</div>
+      : <div className="parking-scene-flat" ref={board} data-testid="parking-2d-stage"><div style={{ width: scene.width * scale + padX * 2, height: scene.depth * scale + padY * 2, padding: `${padY}px ${padX}px` }}>
+        <svg ref={svg} viewBox={`0 0 ${scene.width} ${scene.depth}`} width={scene.width * scale} height={scene.depth * scale} role="img" aria-label="Planta do estacionamento" style={{ cursor: editing && tool === "place" ? "crosshair" : hover ? editing ? "grab" : "pointer" : cameraMode === "pan" ? "move" : "default" }}
+          onPointerDown={down} onPointerMove={track} onPointerUp={up} onPointerCancel={cancel} onPointerLeave={() => { if (!drag.current) { setHover(""); setCursor(null); showHint(null); } }} onContextMenu={(event) => { const item = under(event); if (!editing || !item) return; event.preventDefault(); onContextMenu?.(item.id, event.clientX, event.clientY); }}>
+          <defs><pattern id="parking-2d-grid" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" fill="none" stroke={scene.graphic === "blueprint" ? "#93c5fd55" : "#ffffff1f"} strokeWidth=".06" /></pattern></defs>
+          {/* Fundo maior que o terreno: arrastar fora dele também passeia pela planta. */}
+          <rect x={-padX * px} y={-padY * px} width={scene.width + padX * 2 * px} height={scene.depth + padY * 2 * px} fill="transparent" />
+          <polygon points={outline} fill={dark ? "#3a3f63" : "#d5d8dd"} stroke={dark ? "#3a3f63" : "#d5d8dd"} strokeWidth="2" strokeLinejoin="round" /><polygon points={outline} fill={scene.ground} />{(editing || scene.graphic === "blueprint") && <polygon points={outline} fill="url(#parking-2d-grid)" />}
+          {ordered.map((raw) => { const item = shown(raw); return <g key={raw.id} data-item={raw.id} transform={`translate(${item.x} ${item.y}) rotate(${item.rotation})`}><rect x={-Math.max(item.width, 12 * px) / 2} y={-Math.max(item.depth, 12 * px) / 2} width={Math.max(item.width, 12 * px)} height={Math.max(item.depth, 12 * px)} fill="transparent" /><PlanItem o={item} state={states[raw.id] || "available"} tint={tints.get(raw.sectorId || "")} /></g>; })}
+          {ordered.map((raw) => chosen.has(raw.id) ? <g key={raw.id}>{ring(shown(raw), raw.locked ? "#f2a91f" : "#8b4dff", 2.5, "#8b4dff24")}</g> : flagged.has(raw.id) ? <g key={raw.id}>{ring(raw, "#f97316", 3)}</g> : raw.id === hover ? <g key={raw.id}>{ring(raw, "#c4b0ff", 2)}</g> : null)}
+          {live && "ids" in live && live.guides.map(({ axis, at, from, to }) => <path key={axis} d={axis === "x" ? `M${at} ${from - 1}V${to + 1}` : `M${from - 1} ${at}H${to + 1}`} stroke="#ff3fa4" strokeWidth={1.5 * px} pointerEvents="none" />)}
+          {held && !live && <g transform={`translate(${held.x} ${held.y}) rotate(${held.rotation})`}><path d={`M0 ${-held.depth / 2 - 3 * px}V${-held.depth / 2 - 30 * px}`} stroke="#8b4dff" strokeWidth={2 * px} />
+            {([["rotate", 0, -held.depth / 2 - 30 * px], ...(held.kind === "lamp" ? [] : [["side", held.width / 2 + 12 * px, 0], ["end", 0, held.depth / 2 + 12 * px], ["corner", held.width / 2 + 10 * px, held.depth / 2 + 10 * px]])] as [Handle | "rotate", number, number][]).map(([kind, x, y]) => <g key={kind}><circle cx={x} cy={y} r={7 * px} fill={kind === "rotate" ? "#8b4dff" : "#fff"} stroke={kind === "rotate" ? "#fff" : "#8b4dff"} strokeWidth={2.5 * px} pointerEvents="none" /><circle data-handle={kind} cx={x} cy={y} r={15 * px} fill="transparent" style={{ cursor: kind === "rotate" ? "grab" : kind === "side" ? "ew-resize" : kind === "end" ? "ns-resize" : "nwse-resize" }} /></g>)}</g>}
+          {ghost && <g pointerEvents="none" opacity=".92"><g transform={`translate(${ghost.x} ${ghost.y}) rotate(${ghost.rotation})`}><PlanItem o={ghost} state="available" /></g>{isPointInsideShape(ghost.x, ghost.y, scene.width, scene.depth, scene.shape || "rectangle") ? ring(ghost, "#8b4dff", 2.5, "#8b4dff24") : ring(ghost, "#ef4444", 2.5, "#ef444455")}</g>}
+        </svg></div></div>}
+    {marquee && <div className="parking-marquee-rect" style={{ left: marquee.left, top: marquee.top, width: marquee.width, height: marquee.height }} />}
+    <div ref={pill} className="parking-hint" hidden aria-hidden="true" />
+  </section>;
+});
 export default ParkingSceneView;

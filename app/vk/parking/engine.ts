@@ -5,9 +5,9 @@ import {
   WebGLRenderer, type Material,
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { drawSceneObject, type SceneAdd, type ScenePart, type SceneShape } from "../../components/parking/parking-objects";
+import { createSolids } from "../../components/parking/parking-solids";
 import { getParkingShapePolygon } from "../../lib/parking-scene";
 import { SD, SW, type Bay, type Plan } from "./plan";
 
@@ -223,6 +223,7 @@ export function createEngine(): Engine | null {
     pen.fillStyle = night ? "#3A3548" : "#D6D2DF"; area(-2.6, -23.4, 5.2, 3, .3); texture.needsUpdate = true;
   }
 
+  const solids = createSolids(plain); Object.values(solids).forEach(keep);
   /* mapa publicado: os objetos da gestão, com a luz e os carros da maquete */
   function paintScene(map: NonNullable<Plan["scene"]>, night: boolean, area: (x: number, z: number, w: number, d: number, r: number) => void) {
     if (!ground || !view) return;
@@ -246,7 +247,7 @@ export function createEngine(): Engine | null {
       const turn = item.rotation * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn);
       const part: ScenePart = (shape, color, x, h, z, w, height, d, extra = 0, rough = .76, metal = .08, light, tilt = 0) => add(shape, color, item.x + x * cos - z * sin, h, item.y + x * sin + z * cos, w, height, d, item.rotation + extra, rough, metal, light, tilt);
       pen.save(); pen.translate(item.x - dx, item.y - dz); pen.rotate(turn);
-      if (item.kind !== "space") drawSceneObject(pen, item, add, part);
+      if (item.kind !== "space") drawSceneObject(pen, item, part);
       else if (spots.has(Number(item.spaceId))) {
         const w = item.width / 2, d = item.depth / 2, tint = tints.get(item.sectorId || "");
         if (tint) { pen.fillStyle = `${tint}66`; pen.fillRect(-w, -d, w * 2, .4); }
@@ -257,17 +258,13 @@ export function createEngine(): Engine | null {
     if (night) { pen.fillStyle = "rgba(9,7,17,.5)"; pen.fillRect(-dx, -dz, map.width, map.depth); }
     pen.restore();
     for (const { shape, color, rough, metal, light, list } of batches.values()) {
-      const material = hold(new MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...(light ? { emissive: light, emissiveIntensity: night ? 1.4 : .35 } : {}) }));
+      const material = hold(new MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...(light ? { emissive: light, emissiveIntensity: night ? 1.4 : .12 } : {}) }));
       if (light) bulbs.push(material);
       const mesh = new InstancedMesh(solids[shape], material, list.length); list.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
       mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; world.add(mesh); pieces.push(mesh);
     }
     map.objects.filter((item) => item.kind === "lamp").slice(0, 4).forEach((item, index) => lamps[index].position.set(item.x - dx, Math.max(2, item.height - .3), item.y - dz));
   }
-  const solids: Record<SceneShape, BufferGeometry> = {
-    box: keep(new RoundedBoxGeometry(1, 1, 1, 2, .06)), sharpBox: keep(new BoxGeometry(1, 1, 1)), sphere: keep(new IcosahedronGeometry(1, 2)),
-    cylinder: keep(new CylinderGeometry(.5, .5, 1, 12)), cone: keep(new ConeGeometry(.5, 1, 10)), prism: keep(new CylinderGeometry(.01, .72, 1, 4)),
-  };
 
   /* situação das vagas */
   const place = new Object3D(), hidden = new Matrix4().makeScale(0, 0, 0);
@@ -369,7 +366,7 @@ export function createEngine(): Engine | null {
     const { plan, night } = view!;
     paintGround(plan, night);
     slabPaint.color.set(night ? "#2B2638" : "#F4F2F8"); sky.intensity = night ? .35 : .9; sky.color.set(night ? "#8C7BD0" : "#ffffff"); sun.intensity = night ? .5 : 2.5; sun.color.set(night ? "#9C8CFF" : "#FFF3DF");
-    scene.environmentIntensity = night ? .22 : .5; lamps.forEach((lamp) => { lamp.intensity = night && lamp.position.y > 0 ? 46 : 0; }); bulb.emissiveIntensity = night ? 2.4 : 0; bulbs.forEach((item) => { item.emissiveIntensity = night ? 1.4 : .35; });
+    scene.environmentIntensity = night ? .22 : .5; lamps.forEach((lamp) => { lamp.intensity = night && lamp.position.y > 0 ? 46 : 0; }); bulb.emissiveIntensity = night ? 2.4 : 0; bulbs.forEach((item) => { item.emissiveIntensity = night ? 1.4 : .12; });
     glow.emissiveIntensity = night ? 1.1 : .05; wall.color.set(night ? "#A79FC0" : "#F8F6FC"); headPaint.emissiveIntensity = night ? .9 : .3; renderer.toneMappingExposure = night ? 1.15 : 1.02; blobPaint.opacity = night ? .8 : .6; tilePaint.color.set(night ? "#3A3350" : "#8C86A3");
   }
 

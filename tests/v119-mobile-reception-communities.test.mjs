@@ -15,6 +15,6 @@ test("landing móvel usa a identidade real e mantém a página sem overflow", as
   assert.match(mark, /src=\{VINKULO_LOGO\}/);
   assert.match(mark, /objectFit: "contain"/);
   assert.match(landingStyles, /overflow-x:clip/);
-  assert.match(landingStyles, /@media \(max-width:620px\)/);
+  assert.match(await source("app/vk/site/site.css"), /@media\(max-width:700px\)/);
   assert.match(styles, /overflow-x:clip/);
 });
