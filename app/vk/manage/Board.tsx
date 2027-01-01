@@ -17,6 +17,7 @@ import { say } from "../say";
 import { Block, Btn, Ic, Wait } from "../ui";
 import Access from "./Access";
 import { answered, Confirmations } from "./Chart";
+import Build from "./Build";
 import Continuity from "./Continuity";
 import Entries from "./Entries";
 import Hierarchy from "./Hierarchy";
@@ -70,7 +71,7 @@ export default function Board({ active, name, theme, areas, onTheme, onName, onP
     hierarquia: "O que cada nível pode fazer", lideranca: summary?.lideres ? `${summary.lideres} ${summary.lideres === 1 ? "pessoa" : "pessoas"} com hierarquia` : "Quem conduz a comunidade",
     aparencia: "Cores, capa e identidade", destaque: summary ? summary.destaque ? "1 destaque no ar" : "Nenhum destaque" : "O que aparece na Central", publica: "O que visitantes enxergam", aovivo: "Horários e link do YouTube",
     relatorios: "Confirmações, células e presença", modulos: summary?.estacionamento === false && (active.modules as string[]).includes("parking") ? "Estacionamento pausado" : "Todos ativos", offline: "Usar sem internet",
-    assinatura: summary?.convidado ? "Um projeto espera o seu aceite" : "Plano e responsável pelo projeto", privacidade: "Conteúdo interno protegido", auditoria: "Quem mudou o quê", continuidade: summary?.continuidade ? "Solicitação em análise" : "Pausar ou encerrar",
+    construcao: "Passo a passo e boas-vindas", assinatura: summary?.convidado ? "Um projeto espera o seu aceite" : "Plano e responsável pelo projeto", privacidade: "Conteúdo interno protegido", auditoria: "Quem mudou o quê", continuidade: summary?.continuidade ? "Solicitação em análise" : "Pausar ou encerrar",
   };
   const line = ([id, icon, title]: [SectionId, AppIconName, string]) => { const count = id === "entradas" ? summary?.entradas || 0 : 0; return <button key={id} type="button" className={k("item ln2", wide && at === id && "sel")} aria-current={wide && at === id ? "page" : undefined} onClick={() => go(id)}><span className={k("icn")}><Ic n={icon} s={20} /></span><span className={k("g")}><b className={k("b")}>{title}</b><span className={k("mute sm")}>{lines[id]}</span></span>{count ? <span className={k("badge")} style={{ minWidth: 22, height: 22 }}>{count}</span> : <Ic n="next" s={16} c="mute" />}</button>; };
   const groups = GROUPS.map(([title, items]) => [title, items.filter(([id]) => open.includes(id))] as const).filter(([, items]) => items.length), query = plain(term.trim());
@@ -85,7 +86,7 @@ export default function Board({ active, name, theme, areas, onTheme, onName, onP
     : at === "lideranca" ? <Leaders now={now} canPeople={areas.includes("pessoas") && can("people.view")} canCharts={can("pastoral.panel.view")} onChanged={refresh} />
       : at === "aparencia" ? <Look members={summary?.membros ?? null} onTheme={onTheme} onName={onName} /> : at === "destaque" ? <Messages now={now} theme={theme} onChanged={refresh} /> : at === "publica" ? <Public /> : at === "aovivo" ? <LiveServices />
         : at === "relatorios" ? <Reports preferenceKey={`${active.comunidadeId}:${active.userId}`} canSchedule={active.isCommunityOwner} areas={areas} />
-          : at === "modulos" ? <Modules modules={active.modules as string[]} canPark={can("parking.configure")} onParking={(on) => { onParking(on); refresh(); }} /> : at === "offline" ? <Offline /> : at === "assinatura" ? <Plan />
+          : at === "modulos" ? <Modules modules={active.modules as string[]} canPark={can("parking.configure")} onParking={(on) => { onParking(on); refresh(); }} /> : at === "offline" ? <Offline /> : at === "construcao" ? <Build name={active.comunidadeNome} /> : at === "assinatura" ? <Plan />
             : at === "privacidade" ? <Privacy /> : at === "auditoria" ? <History now={now} /> : at === "continuidade" ? <Continuity me={active.userId} onChanged={refresh} /> : null;
   if (!wide) return screen ? <SectionBack.Provider value={back}>{screen}</SectionBack.Provider>
     : <Page title="Gestão"><div className={k("pagehead")} style={{ paddingBottom: 10 }}><h1>Gestão da comunidade</h1></div>{overview}<div style={{ marginTop: 24 }}>{menu}</div></Page>;

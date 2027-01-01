@@ -1,5 +1,6 @@
 import { getD1 } from "../../../../../../db";
 import { rateLimit } from "../../../../../lib/access-security";
+import { notifyCellAsk } from "../../../../../lib/entry";
 import { getSessionUser } from "../../../../../lib/local-auth";
 
 type Context = { params: Promise<{ id: string }> };
@@ -25,7 +26,8 @@ export async function POST(request: Request, context: Context) {
      LIMIT 1`,
   ).bind(id, user?.id || 0, contato).first();
   if (duplicate) return Response.json({ error:"Já existe uma solicitação pendente para esta célula com este contato." }, { status:409 });
-  await db.prepare(`INSERT INTO celula_solicitacoes (comunidade_id, celula_id, usuario_id, nome, contato, mensagem) VALUES (?, ?, ?, ?, ?, ?)`)
+  const made = await db.prepare(`INSERT INTO celula_solicitacoes (comunidade_id, celula_id, usuario_id, nome, contato, mensagem) VALUES (?, ?, ?, ?, ?, ?)`)
     .bind(cell.comunidade_id, id, user?.id || null, nome, contato, mensagem).run();
+  await notifyCellAsk(db, { communityId: cell.comunidade_id, cellId: id, requestId: Number(made.meta.last_row_id), createdBy: user?.email || "página pública" });
   return Response.json({ ok:true }, { status:201 });
 }

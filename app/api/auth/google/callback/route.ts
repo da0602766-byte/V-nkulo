@@ -1,5 +1,5 @@
 import { getD1 } from "../../../../../db";
-import { confirmByGoogle } from "../../../../lib/email-confirmation";
+import { confirmByGoogle, emailUnproven } from "../../../../lib/email-confirmation";
 import { attachSessionCookie, createSession, getSessionUser, normalizeEmail } from "../../../../lib/local-auth";
 import { auditAccess } from "../../../../lib/access-security";
 import { AuthLinkError, linkAuthAfterVerifiedGoogleLogin } from "../../../../lib/supabase-auth-link";
@@ -52,12 +52,16 @@ export async function GET(request: Request) {
          JOIN usuarios u ON u.id = gc.usuario_id
          WHERE gc.google_sub = ? LIMIT 1`,
       ).bind(identity.sub).first<{ id: number; ativo: number }>();
+      const known = Boolean(row);
       if (!row) {
         row = await getD1().prepare(
           "SELECT id, ativo FROM usuarios WHERE email = ? LIMIT 1",
         ).bind(normalizeEmail(identity.email)).first<{ id: number; ativo: number }>();
       }
-      if (!row) throw new Error("Novas contas exigem um convite temporário da comunidade. Para criar uma comunidade, use o LOG1.");
+      // Conta livre com e-mail nunca confirmado pode ter sido aberta por outra
+      // pessoa. O Google não entra nela sozinho: antes, CPF e senha.
+      if (row && !known && await emailUnproven(row.id)) throw new Error("Esta Conta Google ainda não está ligada ao seu cadastro. Entre com CPF e senha e conecte o Google em Minha conta.");
+      if (!row) throw new Error("Novas contas começam em Criar minha conta, na tela de entrada. Depois, conecte o Google em Minha conta. Para criar uma comunidade, use o LOG1.");
       if (!row.ativo) throw new Error("Este cadastro está inativo. Solicite revisão ao suporte.");
       userId = row.id;
     } else if (nativeHandoff) {
@@ -128,7 +132,7 @@ export async function GET(request: Request) {
     return clearStateCookie(attachSessionCookie(mutableRedirect(new URL(state.returnTo || "/painel", url.origin)), session));
   } catch (error) {
     const detail = error instanceof Error ? error.message : "";
-    const message = /^(Use a mesma Conta Google|Esta Conta Google|Conecte ao Drive|Sua sessão mudou|Autorize o acesso aos arquivos|Novas contas exigem|Este cadastro está inativo|O Google não forneceu autorização contínua)/.test(detail)
+    const message = /^(Use a mesma Conta Google|Esta Conta Google|Conecte ao Drive|Sua sessão mudou|Autorize o acesso aos arquivos|Novas contas começam|Este cadastro está inativo|O Google não forneceu autorização contínua)/.test(detail)
       ? detail : "Não foi possível confirmar a autorização do Google. Tente conectar novamente.";
     if (state.purpose === "drive") await auditAccess("GOOGLE_DRIVE_CONNECT_FAILED", state.userId, {}, null, "ERRO").catch(() => {});
     if (nativeHandoff) {

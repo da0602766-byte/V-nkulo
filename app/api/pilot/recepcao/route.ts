@@ -7,6 +7,7 @@ import {
   markPromotionNoticeSeen,
 } from "../../../lib/recepcao";
 import { getActiveTenantContext } from "../../../lib/tenant";
+import { loadTour, tourReady } from "../../../lib/welcome-tour";
 
 // Avisos pessoais da recepção (promoção e introdução) não dependem de
 // permissão de módulo: qualquer pessoa com vínculo ativo recebe os seus.
@@ -29,10 +30,14 @@ async function requireMember() {
   return { user, context: tenant.context } as const;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const access = await requireMember();
   if ("error" in access) return access.error;
   const db = getD1();
+  const tour = new URL(request.url).searchParams.get("passeio");
+  // Enquanto a assinante monta a comunidade pela primeira vez, quem entra espera; rever não depende disso.
+  if (tour === "1" && !await tourReady(db, access.context.comunidadeId)) return Response.json({ pronto: false }, { headers: { "Cache-Control": "private, no-store" } });
+  if (tour) return Response.json(await loadTour(db, access.context, access.user), { headers: { "Cache-Control": "private, no-store" } });
   const [promocao, introducao] = await Promise.all([
     getPendingPromotionNotice(db, access.context.comunidadeId, access.user.id),
     getIntroductionState(db, access.user.id, access.context.comunidadeId),

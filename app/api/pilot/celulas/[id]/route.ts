@@ -1,3 +1,4 @@
+import { notifyCellAsk } from "../../../../lib/entry";
 import { getD1 } from "../../../../../db";
 import { rateLimit } from "../../../../lib/access-security";
 import { createSystemNotification } from "../../../../lib/system-notifications";
@@ -82,11 +83,7 @@ export async function PATCH(request: Request, context: Context) {
       `INSERT INTO celula_solicitacoes (comunidade_id, celula_id, usuario_id, nome, contato, mensagem)
        VALUES (?, ?, ?, ?, ?, ?)`,
     ).bind(access.context.comunidadeId, id, access.user.id, access.user.nome, contact, message).run();
-    const leaders = await db.prepare(`SELECT DISTINCT u.id FROM usuarios u JOIN usuario_comunidades uc ON uc.usuario_id=u.id
-      WHERE u.ativo=1 AND uc.comunidade_id=? AND uc.status='ATIVO'
-      AND (u.id IN (?,?) OR lower(u.email)=lower(?) OR uc.papel IN ('PASTOR','ADMIN_COMUNIDADE'))`)
-      .bind(access.context.comunidadeId, existing.lider_usuario_id, existing.vice_lider_usuario_id, existing.criado_por).all<{id:number}>();
-    for (const leader of leaders.results) await createSystemNotification(db, { titulo:"Nova solicitação na célula", mensagem:`Uma pessoa quer participar de ${existing.nome}.`, area:"SOLICITACOES", entidadeId:Number(created.meta.last_row_id), usuarioId:leader.id, comunidadeId:access.context.comunidadeId, destinoRota:`/painel?view=celulas&celula=${id}&aba=solicitacoes`, criadoPor:access.user.email });
+    await notifyCellAsk(db, { communityId: access.context.comunidadeId, cellId: id, requestId: Number(created.meta.last_row_id), createdBy: access.user.email });
     await recordTenantAudit(db, access.context, access.user.id, "CELULA_SOLICITACAO_CRIADA", "SUCESSO", { celulaId: id, solicitacaoId: created.meta.last_row_id });
     return Response.json({ ok: true, id: created.meta.last_row_id }, { status: 201 });
   }

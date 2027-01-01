@@ -1,10 +1,20 @@
 import { getD1 } from "../../../../../../db";
 import { rateLimit } from "../../../../../lib/access-security";
+import { dropSetting, getEntryOptions, parseWish, saveSetting, wishKey } from "../../../../../lib/entry";
 import { parseJoinRequestMessage } from "../../../../../lib/feed-validation";
 import { getSessionUser } from "../../../../../lib/local-auth";
 import { notifyCommunityManagers } from "../../../../../lib/pilot-notifications";
 
 type Context = { params: Promise<{ id: string }> };
+
+/** O que dá para escolher ao pedir, conforme a comunidade deixou. */
+export async function GET(_request: Request, context: Context) {
+  const user = await getSessionUser();
+  if (!user?.ativo) return Response.json({ error: "Faça login para continuar." }, { status: 401 });
+  const id = Number((await context.params).id), db = getD1();
+  if (!Number.isInteger(id) || id <= 0 || !await db.prepare("SELECT 1 FROM comunidades WHERE id = ? AND status = 'ATIVA'").bind(id).first()) return Response.json({ error: "Comunidade não encontrada." }, { status: 404 });
+  return Response.json(await getEntryOptions(db, id), { headers: { "Cache-Control": "private, no-store" } });
+}
 
 export async function POST(request: Request, context: Context) {
   const user = await getSessionUser();
@@ -21,7 +31,7 @@ export async function POST(request: Request, context: Context) {
   if (!Number.isInteger(comunidadeId) || comunidadeId <= 0) {
     return Response.json({ error: "Comunidade inválida." }, { status: 400 });
   }
-  const payload = (((await request.json().catch(() => null)) ?? {})) as { mensagem?: unknown };
+  const payload = (((await request.json().catch(() => null)) ?? {})) as { mensagem?: unknown; desejo?: unknown };
   const mensagem = parseJoinRequestMessage(payload.mensagem);
   if (!(await rateLimit(request, "join-community", String(user.id), 12))) {
     return Response.json({ error: "Aguarde 15 minutos antes de tentar novamente." }, { status: 429 });
@@ -67,7 +77,10 @@ export async function POST(request: Request, context: Context) {
       { status: 409 },
     );
   }
+  const wish = parseWish(payload.desejo, await getEntryOptions(db, comunidadeId));
+  if (!wish) return Response.json({ error: "Uma das escolhas mudou. Abra o pedido de novo e confira." }, { status: 400 });
   await db.batch([
+    saveSetting(db, wishKey(comunidadeId, user.id), wish, user.id),
     db
       .prepare(
         `INSERT INTO solicitacoes_entrada_comunidade
@@ -125,6 +138,7 @@ export async function DELETE(_request: Request, context: Context) {
   const db = getD1();
   const removed = await db.prepare("DELETE FROM solicitacoes_entrada_comunidade WHERE usuario_id = ? AND comunidade_id = ? AND status = 'PENDENTE'").bind(user.id, comunidadeId).run();
   if (!removed.meta.changes) return Response.json({ error: "Este pedido já foi respondido." }, { status: 409 });
+  await dropSetting(db, wishKey(comunidadeId, user.id)).run();
   await db.prepare("INSERT INTO auditoria_piloto (comunidade_id, usuario_id, evento, resultado, metadados) VALUES (?, ?, 'SOLICITACAO_ENTRADA_CANCELADA', 'SUCESSO', '{}')").bind(comunidadeId, user.id).run();
   return Response.json({ ok: true });
 }

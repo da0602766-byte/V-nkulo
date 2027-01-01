@@ -2,6 +2,7 @@ import type { getD1 } from "../../db";
 import { getSubscription } from "./commerce";
 import { getCommunityHierarchy } from "./community-hierarchy-storage";
 import { normalizeCommunityModules, type CommunityModuleKey } from "./community-modules";
+import { getEntryRules, type EntryRules } from "./entry";
 import type { CommunityCover, CommunityPaletteId } from "./community-theme";
 import { getCommunityTheme } from "./community-theme-storage";
 import { readInviteLevel } from "./invite-level";
@@ -11,18 +12,19 @@ import type { TenantContext } from "./tenant";
 type Database = ReturnType<typeof getD1>;
 /** Primeira arrumação da comunidade, guardada só até a assinante concluir. */
 export const communitySetupKey = (communityId: number | string) => `community_setup:${communityId}`;
-export const SETUP_STEPS = ["cor", "mod", "cul", "min", "con"] as const;
+export const SETUP_STEPS = ["cor", "mod", "cul", "min", "hie", "ent", "con"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 export type Meeting = { dia: number; hora: string };
-export type SetupState = { feito: SetupStep[]; encontros: Meeting[] };
+/** `refazer`: a comunidade já funciona e a assinante abriu a construção de novo. `adiado`: ela deixou para continuar depois. */
+export type SetupState = { feito: SetupStep[]; encontros: Meeting[]; refazer: boolean; adiado: boolean };
 
 export async function getCommunitySetup(db: Database, communityId: number): Promise<SetupState | null> {
   const row = await db.prepare("SELECT valor FROM configuracoes WHERE chave = ?").bind(communitySetupKey(communityId)).first<{ valor: string }>();
   if (!row) return null;
   try {
-    const value = JSON.parse(row.valor) as { feito?: unknown; encontros?: unknown };
-    return { feito: SETUP_STEPS.filter((step) => Array.isArray(value.feito) && value.feito.includes(step)), encontros: parseMeetings(value.encontros) || [] };
-  } catch { return { feito: [], encontros: [] }; }
+    const value = JSON.parse(row.valor) as { feito?: unknown; encontros?: unknown; refazer?: unknown; adiado?: unknown };
+    return { feito: SETUP_STEPS.filter((step) => Array.isArray(value.feito) && value.feito.includes(step)), encontros: parseMeetings(value.encontros) || [], refazer: value.refazer === true, adiado: value.adiado === true };
+  } catch { return { feito: [], encontros: [], refazer: false, adiado: false }; }
 }
 
 export function parseMeetings(value: unknown): Meeting[] | null {
@@ -94,25 +96,28 @@ export type SetupData = SetupState & {
   nome: string; cidade: string; dono: string; nivel: number; paleta: CommunityPaletteId; capa: CommunityCover; escolheuCor: boolean;
   plano: { nome: string; modulos: CommunityModuleKey[]; ministerios: number | null }; modulos: CommunityModuleKey[]; niveis: Record<string, number> | null;
   ministerios: string[]; convites: { id: number; email: string; nivel: number; admin: boolean }[]; userId: number;
+  entrada: EntryRules; versao: number;
 };
 /** Tudo o que a tela de montagem mostra. Nulo quando não há montagem pendente. */
-export async function loadSetup(db: Database, context: TenantContext, user: { id: number; nome: string }): Promise<SetupData | null> {
+export async function loadSetup(db: Database, context: TenantContext, user: { id: number; nome: string }, asked = false): Promise<SetupData | null> {
   if (!context.isCommunityOwner) return null;
   const id = context.comunidadeId, state = await getCommunitySetup(db, id);
-  if (!state) return null;
+  // Deixada para depois ou reaberta com a comunidade em uso, ela só aparece quando a assinante pede.
+  if (!state || ((state.adiado || state.refazer) && !asked)) return null;
   const subscription = await getSubscription(id);
   if (!subscription?.active) return null;
-  const [theme, hierarchy, place, ministries, invites] = await Promise.all([
+  const [theme, hierarchy, place, ministries, invites, entrada] = await Promise.all([
     getCommunityTheme(id), getCommunityHierarchy(id, db),
     db.prepare("SELECT cidade_publica AS cidade FROM comunidades WHERE id = ?").bind(id).first<{ cidade: string | null }>(),
     db.prepare("SELECT nome FROM ministerios_comunidade WHERE comunidade_id = ? AND status = 'ATIVO' ORDER BY id").bind(id).all<{ nome: string }>(),
     db.prepare("SELECT i.id, i.email, i.papel, n.valor AS nivel FROM convites_comunidade i LEFT JOIN configuracoes n ON n.chave = 'invite_level:' || i.id WHERE i.comunidade_id = ? AND i.status = 'PENDENTE' AND datetime(i.expira_em) > CURRENT_TIMESTAMP ORDER BY i.id").bind(id).all<{ id: number; email: string; papel: string; nivel: string | null }>(),
+    getEntryRules(db, id),
   ]);
   const { plan } = subscription;
   return {
     ...state, nome: context.comunidadeNome, cidade: place?.cidade || "", dono: user.nome, nivel: context.hierarchy?.level || 0, userId: user.id,
     paleta: theme.paletteId, capa: theme.cover, escolheuCor: state.feito.includes("cor"),
-    plano: { nome: plan.nome, modulos: plan.modulos, ministerios: plan.limites.ministerios }, modulos: context.modules, niveis: hierarchy?.levels || null,
+    plano: { nome: plan.nome, modulos: plan.modulos, ministerios: plan.limites.ministerios }, modulos: context.modules, niveis: hierarchy?.levels || null, versao: hierarchy?.version || 0, entrada,
     ministerios: ministries.results.map((item) => item.nome),
     convites: invites.results.map((item) => ({ id: Number(item.id), email: item.email, nivel: readInviteLevel(item.nivel), admin: item.papel === "ADMIN_COMUNIDADE" })),
   };

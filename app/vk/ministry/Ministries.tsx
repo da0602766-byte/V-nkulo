@@ -9,6 +9,7 @@ import { say } from "../say";
 import Trip, { answer, type Respond } from "../Trip";
 import { moment } from "../time";
 import { Block, Btn, Chips, Empty, Head, Ic, Item, Tag, Wait } from "../ui";
+import Asks from "./Asks";
 import { CATEGORIES, covered, month, nextText, over, type Ministry, type Schedule } from "./model";
 import ScheduleView from "./Schedule";
 import { NewMinistrySheet } from "./Settings";
@@ -94,11 +95,12 @@ export default function Ministries({ preferenceKey, permissions, communityName, 
     {next && <Trip schedule={next} now={now} respond={respond} open={() => openSchedule(next)} />}
     {waiting.length > 0 && <div className={k("list")} style={{ maxWidth: 560, marginTop: 8 }}>{waiting.slice(0, 3).map((item) => { const start = moment(item.inicia_em); return <Item key={item.id} onClick={() => openSchedule(item)} lead={<span className={k("date")}><span>{month(start)}</span><b>{String(start.getDate()).padStart(2, "0")}</b></span>}
       t={item.titulo} s={`${item.ministerio_nome} · ${nextText(item.inicia_em)}`} end={<Tag c="warn">Responder</Tag>} />; })}</div>}
+    {ready && <Asks now={now} onJoined={() => void load()} />}
     <Block t="Equipes" link={store.canCreate ? <button type="button" className={k("link")} onClick={() => setCreating(true)}><Ic n="plus" s={18} />Ministério</button> : undefined}>
       <label className={k("search narrow")} style={{ marginBottom: 14 }}><Ic n="search" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Ministério ou liderança" aria-label="Buscar ministério" /></label>
       {categories.length > 1 && ministries.length > 8 && <Chips label="Filtrar por categoria" at={category} go={setCategory} items={[{ id: "TODAS", t: "Todos" }, ...categories.map((id) => ({ id, t: CATEGORIES[id] || "Outro" }))]} />}
       {!ready ? error ? <Empty i="alert" t="Os ministérios não abriram" s={error}><Btn c="s sml" run={async () => load()}>Tentar de novo</Btn></Empty> : <Wait label="Carregando ministérios" rows={3} />
-        : !ministries.length ? <Empty i="flag" t="Nenhum ministério por aqui" s={store.canCreate ? "Crie a primeira equipe da comunidade." : "Quando alguém da liderança incluir você em uma equipe, ela aparece aqui."}>{store.canCreate && <Btn c="s sml" i="plus" onClick={() => setCreating(true)}>Criar ministério</Btn>}</Empty>
+        : !ministries.length ? <Empty i="flag" t="Nenhum ministério por aqui" s={store.canCreate ? "Crie a primeira equipe da comunidade." : "Peça para servir em uma equipe. Quando a liderança aceitar, ela aparece aqui."}>{store.canCreate && <Btn c="s sml" i="plus" onClick={() => setCreating(true)}>Criar ministério</Btn>}</Empty>
           : <div className={k("mgrid")}>{list.map((item) => { const look = ministryLook(item.categoria), at = upcoming(item.id); return <button key={item.id} type="button" className={k("mt")} style={{ "--mc": look.c, "--mi": look.k, ...(item.status === "INATIVO" ? { opacity: .55 } : {}) } as CSSProperties} onClick={() => openMinistry(item.id)}>
             <Ic n={look.i} s={104} c="bigi" /><span className={k("row between")}><Ic n={look.i} s={26} />{favorites.includes(item.id) && <Ic n="star" s={18} />}</span>
             <span><b>{item.nome}</b><small style={{ fontSize: 13, opacity: .8 }}>{item.status === "INATIVO" ? "Pausado" : at ? nextText(at.inicia_em) : "Sem escala marcada"}</small></span></button>; })}

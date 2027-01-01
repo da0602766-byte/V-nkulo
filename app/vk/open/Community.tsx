@@ -7,14 +7,14 @@ import { Art, communityColors } from "../central/art";
 import ShareSheet from "../central/Share";
 import { ini } from "../face";
 import { k } from "../k";
-import { sendLater } from "../later";
 import Page from "../page";
 import Pic from "../Pic";
-import { say } from "../say";
+import { say, sayError } from "../say";
 import Sheet from "../Sheet";
-import { Block, Btn, Ic, Icn, Item, Note, Slide, Tag } from "../ui";
+import { Block, Btn, Ic, Icn, Item, Note, Tag } from "../ui";
 import { whenLabel } from "../../lib/live-services";
 import { LiveCard } from "../Live";
+import { AskSheet, TrackSheet } from "./Ask";
 import { PlaceLogo } from "./Directory";
 import { dayOf, fullDay, hourOf, monthOf, weekdayOf } from "./when";
 
@@ -39,7 +39,16 @@ export default function Community({ data, out, head, foot, back, canChat = false
     const timer = window.setTimeout(() => setOpen({ t: "evento", id }), 350);
     return () => window.clearTimeout(timer);
   }, [eventos]);
-  const waiting = request === "PENDENTE", close = () => setOpen(null);
+  useEffect(() => {
+    // Quem criou a conta a partir daqui volta direto para o pedido.
+    const here = new URL(window.location.href);
+    if (here.searchParams.get("pedir") !== "1") return;
+    here.searchParams.delete("pedir"); window.history.replaceState(window.history.state, "", here);
+    if (estado.participa || out) return;
+    const timer = window.setTimeout(() => setOpen({ t: estado.pedido === "PENDENTE" ? "situacao" : "pedir" }), 350);
+    return () => window.clearTimeout(timer);
+  }, [estado.participa, estado.pedido, out]);
+  const waiting = request === "PENDENTE", close = () => setOpen(null), again = encodeURIComponent(`${address}?pedir=1`);
   const goIn = async (path = "/painel?view=inicio") => {
     if (enter) { await enter(path); return; }
     await ask("/api/pilot/comunidade-ativa", { body: { comunidadeId: place.id }, fallback: "Não foi possível abrir a comunidade agora." });
@@ -47,13 +56,8 @@ export default function Community({ data, out, head, foot, back, canChat = false
   };
   const login = (hash = "") => navigateDocument(`/login?returnTo=${encodeURIComponent(address + hash)}`);
   const cta = (small = "") => estado.participa ? <Btn c={`k ${small}`} i="home" run={async () => { await goIn(); return false; }}>Abrir minha comunidade</Btn>
-    : waiting ? <Btn c={`s ${small}`} i="clock" onClick={() => setOpen({ t: "situacao" })}>Pedido em análise</Btn>
+    : waiting ? <Btn c={`s ${small}`} i="clock" onClick={() => setOpen({ t: "situacao" })}>Acompanhar pedido</Btn>
       : <Btn c={small} i="sprout" onClick={() => setOpen({ t: out ? "entrar" : "pedir" })}>Pedir para participar</Btn>;
-  const cancel = () => {
-    close(); setRequest(null);
-    const stop = sendLater(`/api/pilot/comunidades/${place.id}/solicitacao`, "DELETE", {}, { failed: () => setRequest("PENDENTE") });
-    say({ i: "x", t: "Pedido cancelado", l: "Desfazer", f: () => { stop(); setRequest("PENDENTE"); } });
-  };
   const paragraphs = story?.body.split(/\n\s*\n/).map((line) => line.trim()).filter(Boolean) || [], long = paragraphs.length > 1 || (paragraphs[0]?.length || 0) > 220 || Boolean(story?.mission);
   const event = open?.t === "evento" ? eventos.find((item) => item.id === open.id) : undefined;
   return <Page title={place.nome} back={back} action={cta()}>{head}<div className={k("pgc")}>
@@ -72,13 +76,13 @@ export default function Community({ data, out, head, foot, back, canChat = false
         : <p className={k("mute")}>Novos encontros em breve. Volte para acompanhar a programação.</p>}</Block>
       {celulas.length > 0 && <Block t="Células abertas"><button type="button" className={k("row card")} style={{ width: "100%", textAlign: "left" }} onClick={() => setOpen({ t: "celulas" })}><Ic n="circle3" s={24} /><span className={k("g")}><b className={k("b")}>{celulas.length === 1 ? "Uma célula recebe visitantes" : `${celulas.length} células recebem visitantes`}</b><span className={k("mute sm")} style={{ display: "block" }}>Veja o que a liderança liberou e peça para participar</span></span><Ic n="next" s={16} c="mute" /></button></Block>}
       {place.telefone && <Block t="Contato"><div className={k("list")}><Item i="phone" t={phone(place.telefone)} s="Ligar para a comunidade" href={`tel:+55${place.telefone}`} /></div></Block>}</div>
-      <aside><Block t="Como participar"><ol className={k("thread")}>{[["Você pede para entrar", "Com uma mensagem, se quiser"], ["A comunidade analisa", "Uma pessoa responsável responde"], ["Você recebe um aviso", "E já entra no mural, células e agenda"]].map(([title, detail], index) => <li key={title} className={k(waiting && index === 0 && "done", waiting && index === 1 && "now")}><span className={k("dt")}>{waiting && index === 0 && <Ic n="check" s={15} />}</span><b className={k("b")}>{title}</b><p className={k("mute sm")}>{detail}</p></li>)}</ol>
+      <aside><Block t="Como participar"><ol className={k("thread")}>{[["Você pede para entrar", "Com uma mensagem, se quiser"], ["A comunidade analisa", "A liderança recebe o aviso na hora"], ["Você recebe um aviso", "E já entra no mural, células e agenda"]].map(([title, detail], index) => <li key={title} className={k(waiting && index === 0 && "done", waiting && index === 1 && "now")}><span className={k("dt")}>{waiting && index === 0 && <Ic n="check" s={15} />}</span><b className={k("b")}>{title}</b><p className={k("mute sm")}>{detail}</p></li>)}</ol>
         {request === "RECUSADA" && <Note>Seu último pedido não foi aprovado. Você pode enviar outro.</Note>}</Block>
         <details className={k("more2")}><summary><Ic n="lock" s={18} />O que continua privado</summary><p className={k("mute sm")}>Membros e dados pessoais, publicações internas, conteúdo das células, escalas e pedidos de cuidado.</p></details>{foot}</aside></div></div>
     {open?.t === "compartilhar" && <ShareSheet url={`${window.location.origin}${address}`} message={`Conheça a comunidade ${place.nome} no Vínkulo.`} note="Qualquer pessoa com o link vê esta página." canChat={canChat} onClose={close} />}
-    {open?.t === "entrar" && <Sheet t="Entre para pedir" onClose={close} foot={<Btn i="right" onClick={() => login()}>Entrar na minha conta</Btn>}><div className={k("row card")}><PlaceLogo place={place} z={52} /><span className={k("g")}><b className={k("b")}>{place.nome}</b><span className={k("mute sm")} style={{ display: "block" }}>Depois de entrar, você volta para esta página</span></span></div></Sheet>}
-    {open?.t === "pedir" && <AskSheet name={place.nome} id={place.id} onClose={close} onSent={() => { close(); setRequest("PENDENTE"); say({ snd: "trava", i: "clock", t: "Pedido enviado", s: "Você recebe um aviso com a resposta" }); }} />}
-    {open?.t === "situacao" && <Sheet t="Pedido em análise" onClose={close} foot={<Btn c="bad" onClick={cancel}>Cancelar pedido</Btn>}><p>A comunidade <b>{place.nome}</b> recebeu seu pedido. A resposta chega nos seus avisos.</p></Sheet>}
+    {open?.t === "entrar" && <Sheet t="Quem está pedindo?" onClose={close} foot={<><Btn c="s" onClick={() => navigateDocument(`/login?returnTo=${again}`)}>Já tenho conta</Btn><Btn i="plus" onClick={() => navigateDocument(`/criar-conta?returnTo=${again}`)}>Criar conta</Btn></>}><div className={k("row card")}><PlaceLogo place={place} z={52} /><span className={k("g")}><b className={k("b")}>{place.nome}</b><span className={k("mute sm")} style={{ display: "block" }}>A conta é grátis. Depois você volta direto para este pedido.</span></span></div></Sheet>}
+    {open?.t === "pedir" && <AskSheet name={place.nome} id={place.id} onClose={close} onSent={() => { setRequest("PENDENTE"); setOpen({ t: "situacao" }); say({ snd: "trava", i: "check", t: "Pedido enviado", s: "A liderança já foi avisada" }); }} />}
+    {open?.t === "situacao" && <TrackSheet communityId={place.id} name={place.nome} onClose={close} onCancelled={() => { close(); setRequest(null); say({ i: "x", t: "Pedido cancelado" }); }} onAccepted={() => void goIn().catch(sayError)} />}
     {open?.t === "historia" && story && <Sheet full t={story.title || "Nossa história"} onClose={close}><div className={k("stack")} style={{ lineHeight: 1.6, overflowWrap: "anywhere" }}>{paragraphs.map((line, index) => <p key={index}>{line}</p>)}{story.mission && <div className={k("card")}><b className={k("b")}>Nosso propósito</b><p style={{ marginTop: 6 }}>{story.mission}</p></div>}</div></Sheet>}
     {open?.t === "celulas" && <CellsSheet cells={celulas} person={pessoa} onClose={close} />}
     {event && <Sheet t={event.titulo} onClose={close} foot={estado.participa ? <Btn i="cal" run={async () => { await goIn(`/painel?view=eventos&evento=${event.id}`); return false; }}>Ver no calendário</Btn>
@@ -88,14 +92,6 @@ export default function Community({ data, out, head, foot, back, canChat = false
       {event.descricao && <p style={{ marginTop: 12, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{event.descricao}</p>}
       {!out && !estado.participa && !going.includes(event.id) && pessoa && <div style={{ marginTop: 14 }}><Note i="lock">A comunidade recebe seu nome e e-mail, e você aparece como participante de fora.</Note></div>}</Sheet>}
   </Page>;
-}
-
-function AskSheet({ id, name, onSent, onClose }: { id: number; name: string; onSent: () => void; onClose: () => void }) {
-  const [text, setText] = useState("");
-  return <Sheet t={`Participar da ${name}`} onClose={onClose} foot={<Slide onDone={async () => { await ask(`/api/pilot/comunidades/${id}/solicitacao`, { body: { mensagem: text.trim() }, fallback: "Não foi possível enviar o pedido." }); onSent(); }}>Deslize para enviar</Slide>}>
-    <label className={k("field")}><span>Mensagem para a comunidade <span className={k("mute")}>(opcional)</span></span><textarea style={{ minHeight: 104 }} maxLength={500} placeholder="Conte como conheceu a comunidade" value={text} onChange={(event) => setText(event.target.value)} /></label>
-    <div style={{ marginTop: 14 }}><Note i="lock">A comunidade recebe seu nome, e-mail e esta mensagem. O pedido não libera o acesso na hora.</Note></div>
-  </Sheet>;
 }
 
 function CellsSheet({ cells, person, onClose }: { cells: Cell[]; person: CommunityPageData["pessoa"]; onClose: () => void }) {

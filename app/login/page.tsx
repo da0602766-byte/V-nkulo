@@ -38,7 +38,7 @@ export default async function LoginPage({
   const config = await getPilotLoginConfig();
   const sessionMessages: Record<string, string> = {
     cookie_ausente:
-      "O navegador não manteve a sessão. Tente novamente; se continuar, permita cookies para este site.",
+      "Entre para continuar. Se você acabou de entrar e voltou para cá, permita cookies para este site.",
     sessao_invalida: "Sua sessão não é mais válida. Entre novamente.",
     confirmar_email: "Senha criada. Abra o link que enviamos ao seu e-mail para confirmar a conta e depois entre.",
     sessao_expirada: "Sua sessão expirou. Entre novamente.",

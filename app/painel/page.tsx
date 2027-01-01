@@ -57,9 +57,8 @@ export default async function PilotPanelPage({
   if (!session.user.ativo) redirect("/acesso-negado");
   const tenant = await getActiveTenantContext(session.user);
   if (!tenant.context) redirect("/sem-comunidade");
-  const setup = await loadSetup(getD1(), tenant.context, session.user);
+  const query = await searchParams, setup = await loadSetup(getD1(), tenant.context, session.user, query.construir === "1");
   if (setup) return <Setup data={setup} />;
-  const query = await searchParams;
   const requestedView = String(query.view || "inicio");
   const initialView = VALID_VIEWS.has(requestedView) ? requestedView : "inicio";
   const db = getD1();

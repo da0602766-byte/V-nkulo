@@ -2,14 +2,14 @@ import type { AppIconName } from "../../components/AppIcon";
 import { ANDROID_OFFLINE_AVAILABLE } from "../../lib/android-offline-availability";
 import { visit } from "../nav";
 
-export type SectionId = "entradas" | "acessos" | "hierarquia" | "lideranca" | "aparencia" | "destaque" | "publica" | "aovivo" | "relatorios" | "modulos" | "offline" | "assinatura" | "privacidade" | "auditoria" | "continuidade";
+export type SectionId = "entradas" | "acessos" | "hierarquia" | "lideranca" | "aparencia" | "destaque" | "publica" | "aovivo" | "relatorios" | "modulos" | "offline" | "construcao" | "assinatura" | "privacidade" | "auditoria" | "continuidade";
 export type Viewer = { permissions: readonly string[]; isOwner: boolean; isCommunityOwner: boolean; papel: string; communityAccess?: string; hierarchy?: { access: readonly string[] } | null };
 /** Partes da Gestão, na ordem do menu. */
 export const GROUPS: [string, [SectionId, AppIconName, string][]][] = [
   ["Pessoas e acesso", [["entradas", "people", "Solicitações de entrada"], ["acessos", "link", "Convites e cadastro"], ["hierarquia", "degraus", "Hierarquia e permissões"], ["lideranca", "medalha", "Lideranças e funções"]]],
-  ["Aparência e conteúdo", [["aparencia", "cor", "Aparência"], ["destaque", "mega", "Mensagens e imagens"], ["publica", "sala", "Página pública"], ["aovivo", "play", "Cultos ao vivo"]]],
+  ["Aparência e conteúdo", [["aparencia", "cor", "Aparência"], ["destaque", "mega", "Mensagens e imagens"], ["publica", "door", "Página pública"], ["aovivo", "play", "Cultos ao vivo"]]],
   ["Operação", [["relatorios", "chart", "Relatórios"], ["modulos", "grid", "Módulos"], ["offline", "dl", "Modo offline"]]],
-  ["Projeto", [["assinatura", "card", "Assinatura"]]],
+  ["Projeto", [["construcao", "sala", "Construção da comunidade"], ["assinatura", "card", "Assinatura"]]],
   ["Segurança", [["privacidade", "shield", "Privacidade"], ["auditoria", "list", "Histórico de ações"], ["continuidade", "clock", "Continuidade"]]],
 ];
 const IDS = GROUPS.flatMap(([, items]) => items.map(([id]) => id));
@@ -26,7 +26,7 @@ export function sectionsFor({ permissions, isOwner, isCommunityOwner, papel, com
     aparencia: can("community.theme.manage"), destaque: can("community.theme.manage"), publica: can("community.theme.manage"), aovivo: can("community.theme.manage"),
     // Todo membro consulta os próprios números; a tela é de quem conduz.
     relatorios: can("reports.view") && (admin || can("leadership.panel.view") || Boolean(hierarchy?.access.includes("rel"))), modulos: admin || can("parking.configure"), offline: false,
-    assinatura: owner, privacidade: admin, auditoria: admin, continuidade: can("community.lifecycle.request"),
+    construcao: isCommunityOwner, assinatura: owner, privacidade: admin, auditoria: admin, continuidade: can("community.lifecycle.request"),
   };
   const list = IDS.filter((id) => open[id]);
   return ANDROID_OFFLINE_AVAILABLE && list.length ? IDS.filter((id) => open[id] || id === "offline") : list;

@@ -5,6 +5,7 @@ import { isEmailConfigured } from "../../../../lib/email";
 import { emailProblem } from "../../../../lib/email-check";
 import { pendingValue, sendConfirmationLater } from "../../../../lib/email-confirmation";
 import { CONFIRM_PREFIX } from "../../../../lib/email-confirmation-key";
+import { ministryAskKey, ministryAskValue, notifyMinistryAsk, saveSetting } from "../../../../lib/entry";
 import { getD1 } from "../../../../../db";
 import { getMemberRegistrationForm } from "../../../../lib/member-registration";
 import { hashPassword, validatePassword } from "../../../../lib/local-auth";
@@ -146,9 +147,12 @@ export async function POST(request: Request, context: Context) {
       db.prepare(`INSERT INTO auditoria_piloto(comunidade_id,usuario_id,evento,resultado,metadados) SELECT ?,id,'CADASTRO_POR_LINK','SUCESSO',? FROM usuarios WHERE email=? AND cadastro_dados=?`).bind(community.id,JSON.stringify({linkId:registration.id}),email,marker),
     ]);
     if (!result[0].meta.changes) return Response.json({error:'O link não está mais disponível.'},{status:409});
-    if (confirm) {
-      const created = await db.prepare("SELECT id FROM usuarios WHERE email=? AND cadastro_dados=?").bind(email,marker).first<{id:number}>();
-      if (created) await sendConfirmationLater(created.id);
+    const created = await db.prepare("SELECT id FROM usuarios WHERE email=? AND cadastro_dados=?").bind(email,marker).first<{id:number}>();
+    if (created) {
+      // Na comunidade a pessoa entra na hora. O ministério ainda passa pela liderança dele.
+      await saveSetting(db, ministryAskKey(community.id, ministry.id, created.id), ministryAskValue(ministry.id, created.id), created.id).run();
+      await notifyMinistryAsk(db, { communityId: community.id, ministryId: ministry.id, ministry: ministry.name, person: fullName, personId: created.id, createdBy: email }).catch(() => undefined);
+      if (confirm) await sendConfirmationLater(created.id);
     }
     return Response.json({confirmar:confirm,submitted:true,accountCreated:true,membershipCreated:true,redirect:'/login'},{status:201,headers:{'Cache-Control':'no-store'}});
   } catch {

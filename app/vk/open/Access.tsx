@@ -9,7 +9,7 @@ import { HqM, LEVELS } from "../face";
 import { k } from "../k";
 import { maskCpf, PeopleV } from "../Login";
 import { buzz } from "../nav";
-import { Consent, Field, PasswordField, refuse, RULES } from "../signup/parts";
+import { Consent, EmailField, Field, PasswordField, refuse, RULES } from "../signup/parts";
 import { snd } from "../sound";
 import Toasts from "../Toasts";
 import { Ic, Note } from "../ui";
@@ -30,7 +30,7 @@ function Gate({ children, a = false, b = false, leaving = false }: { children: R
 }
 const Title = ({ t, s }: { t: ReactNode; s?: ReactNode }) => <><h1>{t}</h1>{s && <p className={k("mute")} style={{ margin: "6px 0 18px" }}>{s}</p>}</>;
 const Back = () => <div className={k("row")} style={{ marginTop: 4 }}><a className={k("link")} href="/login"><Ic n="back" s={17} />Voltar para entrar</a></div>;
-const GoIn = ({ children = "Entrar" }: { children?: ReactNode }) => <button type="button" className={k("btn w")} style={{ marginTop: 18 }} onClick={() => navigateDocument("/login")}><span className={k("lbl")}>{children}</span></button>;
+const GoIn = ({ children = "Entrar", to = "/login" }: { children?: ReactNode; to?: string }) => <button type="button" className={k("btn w")} style={{ marginTop: 18 }} onClick={() => navigateDocument(to)}><span className={k("lbl")}>{children}</span></button>;
 function Submit({ children, state }: { children: ReactNode; state: string }) {
   return <button type="submit" className={k("btn w", state)} aria-busy={state === "load" || undefined}><span className={k("lbl")}>{children}</span><span className={k("st sp")}><i /></span><span className={k("st ck")}><Ic n="check" s={24} /></span></button>;
 }
@@ -94,12 +94,28 @@ export function NewPassword({ token }: { token: string }) {
     <p className={k("lgm")} role="alert">{gate.message}</p><Submit state={gate.state}>Salvar senha</Submit><Back /></form></Gate>;
 }
 
+/** Conta livre: sem plano e sem convite. Quem pede para entrar não preenche tudo de novo. */
+export function CreateAccount({ returnTo, community }: { returnTo: string; community: string }) {
+  const [consent, setConsent] = useState(false), [sent, setSent] = useState(""), [leaving, setLeaving] = useState(false), login = `/login${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`;
+  const gate = useGate({ nome: "", email: "", cpf: "", senha: "", aceite: "" }, { nome: RULES.nome, email: RULES.email, cpf: RULES.cpf, senha: RULES.senha, aceite: () => consent ? "" : "Aceite os termos para continuar." },
+    ({ nome, email, cpf, senha }) => ask<{ confirmar: boolean; redirect?: string }>("/api/public/conta", { body: { nome: nome.trim(), email: email.trim(), cpf, senha, aceite: true, returnTo }, fallback: "Não foi possível criar a conta agora. Tente novamente." }).then((result) => ({ ...result, email: email.trim() })),
+    (result) => { if (result.confirmar) { setSent(result.email); return; } snd("entrar"); setLeaving(true); window.setTimeout(() => navigateDocument(result.redirect || "/sem-comunidade"), motionAllowed() ? 620 : 0); });
+  if (sent) return <Gate a b><Title t="Falta confirmar o e-mail" s={<>Enviamos um link para <b>{sent}</b>. Abra para liberar a conta{community ? ` e continuar o pedido para ${community}` : ""}.</>} /><Note i="info">Não chegou? Olhe a caixa de spam. Ao tentar entrar, você também pode pedir outro link.</Note>
+    <button type="button" className={k("btn s w")} style={{ marginTop: 18 }} onClick={() => navigateDocument(login)}><span className={k("lbl")}>Já confirmei, entrar</span></button></Gate>;
+  return <Gate a={!RULES.cpf(gate.values.cpf)} b={!RULES.senha(gate.values.senha)} leaving={leaving}><form method="post" noValidate onSubmit={gate.submit}><Title t="Crie sua conta" s={community ? `É grátis. Em seguida você escolhe como quer participar da ${community}.` : "É grátis e serve para qualquer comunidade do Vínkulo."} />
+    <div className={k("stack")} style={{ gap: 12 }}><Field label="Nome completo" autoComplete="name" maxLength={120} placeholder="Nome e sobrenome" {...gate.field("nome")} /><EmailField label="E-mail" put={(value) => gate.put("email", value)} {...gate.field("email")} />
+      <Field label="CPF" inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" {...gate.field("cpf", maskCpf)} /><PasswordField label="Senha" placeholder="Crie uma senha" {...gate.field("senha")} />
+      <Consent id="aceite" on={consent} go={(on) => { setConsent(on); gate.put("aceite", ""); }} error={gate.errors.aceite}>Aceito os Termos de Uso e a Política de Privacidade.</Consent></div>
+    <p className={k("lgm")} role="alert">{gate.message}</p><Submit state={gate.state}>Criar minha conta</Submit>
+    <div className={k("row")} style={{ marginTop: 4 }}><a className={k("link")} href={login}><Ic n="back" s={17} />Já tenho conta</a></div></form></Gate>;
+}
+
 /** O link do e-mail abre aqui; a confirmação só acontece no toque. */
 export function ConfirmEmail({ token }: { token: string }) {
-  const [done, setDone] = useState(false);
-  const gate = useGate({}, {}, () => ask("/api/auth/confirmar-email", { body: { token }, fallback: "Não foi possível confirmar agora. Tente novamente." }), () => setDone(true));
+  const [done, setDone] = useState("");
+  const gate = useGate({}, {}, () => ask<{ redirect?: string }>("/api/auth/confirmar-email", { body: { token }, fallback: "Não foi possível confirmar agora. Tente novamente." }), (result) => setDone(result.redirect || "/login"));
   if (!token) return <Gate><Title t="Este link está incompleto" s="Abra o endereço inteiro que chegou no seu e-mail." /><GoIn>Voltar para a entrada</GoIn></Gate>;
-  if (done) return <Gate a b><Title t="E-mail confirmado" s="Sua conta está liberada. Entre com CPF e senha." /><GoIn /></Gate>;
+  if (done) return <Gate a b><Title t="E-mail confirmado" s="Sua conta está liberada. Entre com CPF e senha." /><GoIn to={done} /></Gate>;
   return <Gate a={gate.state === "load"}><form method="post" noValidate onSubmit={gate.submit}><Title t="Confirme que este e-mail é seu" s="É o último passo para liberar a sua conta." />
     <p className={k("lgm")} role="alert">{gate.message}</p><Submit state={gate.state}>Confirmar meu e-mail</Submit><Back /></form></Gate>;
 }
