@@ -19,45 +19,18 @@ test("selecionar uma música mantém um item de repertório com seus sublinks", 
   assert.match(resources, /mergeScheduleResourceLinks/);
 });
 
-test("link compartilhado exibe os links compactos dentro de cada música", () => {
-  const sharedPage = read("app/escala/[token]/page.tsx");
-  assert.match(sharedPage, /groupScheduleResources/);
-  assert.match(sharedPage, /shared-secretary-sublinks/);
-  assert.match(sharedPage, /target="_blank"/);
+test("as duas portas da escala usam a mesma leitura, com o repertório e os links", () => {
+  for (const page of [read("app/acesso/[token]/page.tsx"), read("app/escala/[token]/page.tsx")]) assert.match(page, /readSchedule\(schedule/);
+  const songs = read("app/vk/access/Songs.tsx"), reading = read("app/vk/access/Read.tsx");
+  assert.match(read("app/lib/schedule-reading.ts"), /groupScheduleResources/);
+  assert.match(songs, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(reading, /<Songs data=\{reading\.repertorio\}/);
+  assert.match(reading, /href="\/" aria-label="Ir para tela inicial"/);
+  assert.match(reading, /Ninguém nesta equipe ainda/);
 });
 
-test("modo leitura pessoal exibe repertório e links e a marca volta à plataforma", () => {
-  const temporaryPage = read("app/acesso/[token]/page.tsx");
-  const sharedPage = read("app/escala/[token]/page.tsx");
-  const accessGate = read("app/components/SharedScheduleAccessGate.tsx");
-  const pendingState = read("app/components/SharedSchedulePendingState.tsx");
-  assert.match(temporaryPage, /groupScheduleResources/);
-  assert.match(temporaryPage, /shared-secretary-repertoire/);
-  assert.match(temporaryPage, /shared-secretary-sublinks/);
-  assert.match(temporaryPage, /shared-secretary-links/);
-  for (const source of [temporaryPage, sharedPage, accessGate, pendingState]) {
-    assert.match(source, /href="\/" aria-label="Entrar na plataforma"/);
-  }
-});
-
-test("modo leitura organiza todas as equipes e oferece retorno público", () => {
-  const temporaryPage = read("app/acesso/[token]/page.tsx");
-  const sharedPage = read("app/escala/[token]/page.tsx");
-  const accessGate = read("app/components/SharedScheduleAccessGate.tsx");
-  const pendingState = read("app/components/SharedSchedulePendingState.tsx");
-  const temporaryFlow = read("app/components/TemporaryAccessFlow.tsx");
-  const styles = read("app/secretary.css");
-  for (const source of [temporaryPage, sharedPage]) {
-    assert.match(source, /groupAssignmentsByTeam/);
-    assert.match(source, /shared-secretary-team-card/);
-    assert.match(source, /Destino\/local/);
-    assert.match(source, /Nenhum integrante escalado nesta equipe/);
-  }
-  for (const source of [temporaryPage, sharedPage, accessGate, pendingState, temporaryFlow]) {
-    assert.match(source, /Ir para tela inicial/);
-  }
-  assert.match(styles, /\.shared-secretary-team-card>header/);
-  assert.match(styles, /\.shared-secretary-home/);
+test("todas as telas do acesso temporário oferecem a volta para a tela inicial", () => {
+  for (const name of ["Personal", "Shared", "Read", "Reading"]) assert.match(read(`app/vk/access/${name}.tsx`), /Ir para tela inicial/);
 });
 
 test("troca de tema é imediata e bloqueia apenas toques simultâneos", () => {

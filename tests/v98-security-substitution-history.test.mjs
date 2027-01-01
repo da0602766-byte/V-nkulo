@@ -6,7 +6,7 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("acesso temporário bloqueia qualquer botão até a revalidação atual do servidor", async () => {
   const [flow, page, route] = await Promise.all([
-    read("app/components/TemporaryAccessFlow.tsx"),
+    read("app/vk/access/Personal.tsx"),
     read("app/acesso/[token]/page.tsx"),
     read("app/api/acesso-temporario/[token]/route.ts"),
   ]);

@@ -34,10 +34,8 @@ test("a liderança vê prontidão da equipe e recebe um único lembrete perto do
 });
 
 test("modo leitura explica o ponto e o horário de encontro de cada equipe", () => {
-  for (const source of [read("app/escala/[token]/page.tsx"), read("app/acesso/[token]/page.tsx")]) {
-    assert.match(source, /function teamMeetingDetail/);
-    assert.match(source, /ponto_encontro/);
-    assert.match(source, /horario_encontro/);
-    assert.match(source, /encontro às/);
-  }
+  const reading = read("app/lib/schedule-reading.ts");
+  assert.match(reading, /ponto_encontro/);
+  assert.match(reading, /horario_encontro/);
+  assert.match(read("app/vk/access/Read.tsx"), /encontro \$\{team\.encontro\}/);
 });

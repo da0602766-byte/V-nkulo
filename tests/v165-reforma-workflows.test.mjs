@@ -22,9 +22,9 @@ test("ministry schedules can be collected for timed publication with live status
 });
 
 test("reading mode offers signup and cell profiles render above the page", async () => {
-  const gate = await read("app/components/SharedScheduleAccessGate.tsx");
+  const gate = await read("app/vk/access/Shared.tsx");
   const styles = await read("app/globals.css");
-  assert.match(gate, /\/login\?modo=cadastro/);
+  assert.match(gate, /\/criar-conta/);
   assert.match(styles, /\.cgestao-create-overlay,\s*\.cgestao-member-overlay\s*\{[^}]*z-index:\s*1200/s);
 });
 

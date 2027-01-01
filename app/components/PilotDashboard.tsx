@@ -22,7 +22,7 @@ import WorkspaceErrorBoundary from "./WorkspaceErrorBoundary";
 import { moduleWait } from "../vk/module-wait";
 import WorkspaceDeck from "./WorkspaceDeck";
 import { useWorkspaceDraftNavigation, WorkspaceDrafts } from "./WorkspaceDrafts";
-import TemporaryAccessWatcher from "./TemporaryAccessWatcher";
+import TemporaryAccessBanner from "../vk/access/Banner";
 import CloseDetailsOnOutside from "./CloseDetailsOnOutside";
 import "../vk/vk.css";
 import Explore from "../vk/open/Explore";
@@ -742,8 +742,8 @@ function PilotDashboardContent({
           </Top>
           <Stage wall={visibleView === "inicio" && Boolean(communityTheme.wallpaperUrl)}>
             {active.temporaryAccess && (
-              <TemporaryAccessWatcher
-                resourceLabel={active.temporaryAccess.resource === "ESTACIONAMENTO" ? "Estacionamento" : "Escala em modo leitura"}
+              <TemporaryAccessBanner
+                label={active.temporaryAccess.resource === "ESTACIONAMENTO" ? "Estacionamento" : "Escala"}
                 endsAt={active.temporaryAccess.endsAt}
               />
             )}

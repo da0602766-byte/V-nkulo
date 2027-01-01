@@ -16,7 +16,7 @@ test("proprietário verificado aparece nas superfícies pessoais e de conteúdo"
 });
 
 test("confirmação avisa responsáveis e compartilhamento permanece compacto e autorizado", async () => {
-  const [api, gate, publicHeader, dashboard, secretaryStyles] = await Promise.all([ source("app/api/pilot/escalas/[id]/route.ts"), source("app/components/SharedScheduleAccessGate.tsx"), source("app/components/PublicHeader.tsx"), source("app/components/PilotDashboard.tsx"), source("app/secretary.css"),
+  const [api, gate, publicHeader, dashboard, secretaryStyles] = await Promise.all([ source("app/api/pilot/escalas/[id]/route.ts"), source("app/vk/access/Shared.tsx"), source("app/components/PublicHeader.tsx"), source("app/components/PilotDashboard.tsx"), source("app/secretary.css"),
   ]);
   assert.match(api, /Participação confirmada na escala/);
   assert.match(api, /ministerio_checklist_itens/);

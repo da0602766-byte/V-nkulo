@@ -336,9 +336,12 @@ test("acesso temporário valida pessoa, comunidade, recurso, horário, cancelame
     database.prepare(
       `INSERT INTO escalas_ministerio
        (comunidade_id, ministerio_id, titulo, inicia_em, termina_em,
-        local, status, observacoes, criado_por, atualizado_por)
-       VALUES (1, ?, 'Plantão temporário', ?, ?, 'Entrada', 'PUBLICADA', '', ?, ?)`,
-    ).run(ministryId, scheduleStarts, scheduleEnds, leaderId, leaderId).lastInsertRowid,
+        local, status, observacoes, criado_por, atualizado_por, repertorio, links_recursos)
+       VALUES (1, ?, 'Plantão temporário', ?, ?, 'Entrada', 'PUBLICADA', '', ?, ?, ?, ?)`,
+    ).run(ministryId, scheduleStarts, scheduleEnds, leaderId, leaderId, JSON.stringify(["Canção de teste"]), JSON.stringify([
+      { id: "1", tipo: "YOUTUBE", titulo: "Canção de teste", url: "https://www.youtube.com/watch?v=teste" },
+      { id: "2", tipo: "PERSONALIZADO", titulo: "Canção de teste", url: "javascript:alert(1)" },
+    ])).lastInsertRowid,
   );
   const designationId = Number(
     database.prepare(
@@ -402,6 +405,22 @@ test("acesso temporário valida pessoa, comunidade, recurso, horário, cancelame
   assert.equal(beforeTime.body.status, "AGUARDANDO_HORARIO");
   assert.equal(beforeTime.body.beneficiaryName, "Pessoa Escalada");
   assert.equal(beforeTime.body.assignmentStatus, "PENDENTE");
+  // Repertório antes da hora: só para a própria pessoa, e sem endereço perigoso.
+  const peek = async (cookie, key = token) => (await jsonRequest(worker, env, `/api/acesso-temporario/${key}`, { cookie })).body.ensaio;
+  assert.equal(beforeTime.body.ensaio, null);
+  assert.equal(await peek(wrongCookie), null);
+  assert.equal(await peek(leaderCookie), null);
+  const rehearsal = await peek(beneficiaryCookie);
+  assert.deepEqual(rehearsal.repertorio.musicas.map((song) => [song.titulo, song.links.map((link) => link.url)]), [["Canção de teste", ["https://www.youtube.com/watch?v=teste"]]]);
+  assert.doesNotMatch(JSON.stringify(rehearsal), /javascript:|@example\.test/);
+  database.prepare("UPDATE escala_designacoes SET ativo = 0 WHERE id = ?").run(designationId);
+  assert.equal(await peek(beneficiaryCookie), null, "quem saiu da escala não vê mais o repertório");
+  database.prepare("UPDATE escala_designacoes SET ativo = 1 WHERE id = ?").run(designationId);
+  database.prepare("UPDATE acessos_temporarios SET status = 'AGUARDANDO_HORARIO', cancelado_em = NULL WHERE designacao_id = ?").run(designationId);
+  const openPage = await worker.fetch(new Request(`http://localhost/acesso/${token}`, { headers: { accept: "text/html" } }), env, context), openHtml = await openPage.text();
+  assert.equal(openPage.status, 200);
+  assert.equal(openPage.headers.get("referrer-policy"), "no-referrer", "o link pessoal não vai junto para o YouTube ou o Spotify");
+  assert.doesNotMatch(openHtml, /Canção de teste|youtube\.com\/watch/, "sem entrar, a página não traz as músicas");
   const activationTooEarly = await jsonRequest(worker, env, `/api/acesso-temporario/${token}`, {
     method: "POST",
     cookie: beneficiaryCookie,
@@ -474,6 +493,7 @@ test("acesso temporário valida pessoa, comunidade, recurso, horário, cancelame
   assert.equal(cancelled.response.status, 200);
   const cancelledStatus = await jsonRequest(worker, env, `/api/acesso-temporario/${token}`);
   assert.equal(cancelledStatus.body.status, "CANCELADO");
+  assert.equal(await peek(beneficiaryCookie), null, "link cancelado não mostra o repertório");
   const cancelledOperation = await jsonRequest(worker, env, "/api/pilot/estacionamento", {
     cookie: activeCookies,
   });
@@ -489,6 +509,9 @@ test("acesso temporário valida pessoa, comunidade, recurso, horário, cancelame
   database.prepare("UPDATE acessos_temporarios SET termina_em = datetime('now','-1 minute') WHERE id = ?").run(activeAccess.id);
   const expired = await jsonRequest(worker, env, `/api/acesso-temporario/${activeAccess.token}`);
   assert.equal(expired.body.status, "EXPIRADO");
+  assert.equal(await peek(beneficiaryCookie, activeAccess.token), null, "link vencido não mostra o repertório");
+  const lateAnswer = await jsonRequest(worker, env, `/api/acesso-temporario/${activeAccess.token}`, { method: "POST", cookie: beneficiaryCookie, body: { action: "RESPONDER_ESCALA", status: "CONFIRMADA" } });
+  assert.equal(lateAnswer.response.status, 409, "link vencido não responde a escala");
 
   const membershipRevokedAccess = await createAccess(worker, env, leaderCookie, scheduleId, {
     designacaoId: designationId,

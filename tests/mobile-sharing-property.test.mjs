@@ -6,15 +6,15 @@ const source = (path) => readFileSync(path, "utf8");
 
 test("link temporário atualiza sozinho quando chega o horário autorizado", () => {
   const page = source("app/escala/[token]/page.tsx");
-  const pending = source("app/components/SharedSchedulePendingState.tsx");
+  const pending = `${source("app/vk/access/Shared.tsx")}${source("app/vk/access/Count.tsx")}`;
   const schedulesApi = source("app/api/pilot/escalas/route.ts");
 
-  assert.match(page, /SharedSchedulePendingState/);
+  assert.match(page, /<Shared /);
   assert.match(page, /revalidate = 0/);
   assert.match(pending, /window\.location\.reload\(\)/);
   assert.match(pending, /serverNow - Date\.now\(\)/);
-  assert.match(pending, /setInterval\(refreshWhenAvailable, 1_000\)/);
-  assert.match(pending, /Verificar acesso agora/);
+  assert.match(pending, /useArrival\(now, early \? opensAt/);
+  assert.match(pending, /Conferir agora/);
   assert.match(schedulesApi, /share_access_window/);
   assert.match(schedulesApi, /share_opens_at/);
   assert.match(schedulesApi, /share_expires_at/);

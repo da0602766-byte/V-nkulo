@@ -3,6 +3,7 @@ import { getD1 } from "../../../../db";
 import { getSessionUser } from "../../../lib/local-auth";
 import { hasScheduleConflict } from "../../../lib/ministry-access";
 import { notifyUser } from "../../../lib/pilot-notifications";
+import { loadRehearsal } from "../../../lib/schedule-reading";
 import {
   assignScheduleSubstitute,
   listScheduleSubstitutionCandidates,
@@ -54,6 +55,15 @@ export async function GET(_request: Request, context: Context) {
           usuarioAtualId: user.id,
         })
       : [];
+  // O repertório sai antes do horário para dar tempo de ensaiar, mas só para a
+  // própria pessoa e enquanto ela continua nesta escala.
+  const rehearsal =
+    userMatches && communityMatches &&
+    ["AGUARDANDO_HORARIO", "ATIVO"].includes(grant.status) &&
+    ["PENDENTE", "CONFIRMADA"].includes(grant.designacao_status) &&
+    Number(grant.designacao_ativa) === 1
+      ? await loadRehearsal(db, grant.escala_id, grant.comunidade_id)
+      : null;
   return Response.json(
     {
       id: grant.id,
@@ -71,6 +81,13 @@ export async function GET(_request: Request, context: Context) {
       beneficiaryName: grant.beneficiario_nome,
       assignmentStatus: grant.designacao_status,
       replacementCandidates,
+      ensaio: rehearsal && {
+        ministerio: grant.ministerio_nome,
+        funcao: grant.funcao,
+        local: rehearsal.local,
+        foto: grant.beneficiario_foto || "",
+        repertorio: rehearsal.repertorio,
+      },
     },
     { headers: { "Cache-Control": "no-store" } },
   );
@@ -144,7 +161,10 @@ export async function POST(request: Request, context: Context) {
     ) {
       return Response.json({ error: "Resposta de escala inválida." }, { status: 400 });
     }
-    if (grant.escala_status !== "PUBLICADA" || !Number(grant.designacao_ativa)) {
+    if (
+      grant.escala_status !== "PUBLICADA" || !Number(grant.designacao_ativa) ||
+      ["EXPIRADO", "CANCELADO", "NEGADO"].includes(grant.status)
+    ) {
       return Response.json(
         { error: "Esta escala não aceita mais confirmações." },
         { status: 409 },

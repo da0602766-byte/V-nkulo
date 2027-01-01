@@ -211,7 +211,7 @@ function withSecurityHeaders(response: Response, pathname: string) {
   if (
     pathname.startsWith("/api/auth/google/") || pathname.startsWith("/api/storage/") ||
     pathname.startsWith("/convite/") ||
-    pathname.startsWith("/escala/") ||
+    pathname.startsWith("/escala/") || pathname.startsWith("/acesso/") ||
     pathname.startsWith("/redefinir-senha") || pathname.startsWith("/confirmar-email") || pathname.startsWith("/pedir/") || pathname.startsWith("/contratacao/") || pathname.startsWith("/cadastro-membro/")
   ) {
     headers.set("Referrer-Policy", "no-referrer");
@@ -221,7 +221,7 @@ function withSecurityHeaders(response: Response, pathname: string) {
     pathname === "/painel" ||
     pathname === "/login" || pathname === "/log1" || pathname === "/vincular-cpf" || pathname.startsWith("/pedir/") || pathname.startsWith("/confirmar-email") || pathname.startsWith("/redefinir-senha") || pathname.startsWith("/proprietario") || pathname.startsWith("/contratacao/") || pathname.startsWith("/cadastro-membro/") ||
     pathname.startsWith("/convite/") ||
-    pathname.startsWith("/escala/")
+    pathname.startsWith("/escala/") || pathname.startsWith("/acesso/")
   ) {
     headers.set("Cache-Control", "no-store");
   }

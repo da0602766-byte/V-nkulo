@@ -5,13 +5,13 @@ import test from "node:test";
 const source = (path) => readFileSync(path, "utf8");
 
 test("acesso temporário identifica a pessoa e exige resposta da escala no backend", () => {
-  const page = source("app/components/TemporaryAccessFlow.tsx");
+  const page = source("app/vk/access/Personal.tsx");
   const api = source("app/api/acesso-temporario/[token]/route.ts");
   const login = source("app/components/AccessPortal.tsx");
 
-  assert.match(page, /ACESSO PESSOAL PARA/);
+  assert.match(page, /Acesso pessoal para/);
   assert.match(page, /beneficiaryName/);
-  assert.match(page, /Entrar como \{beneficiaryName\}/);
+  assert.match(page, /Entrar como \{first\(person\)\}/);
   assert.match(page, /RESPONDER_ESCALA/);
   assert.match(page, /CONFIRMADA/);
   assert.match(page, /INDISPONIVEL/);

@@ -92,7 +92,8 @@ test("ajustes operacionais V4.7.4 conectam estacionamento, escalas, pessoas e ev
   assert.match(scheduleCreateApi, /ministerio_equipes[\s\S]*ativa = 1/);
   assert.match(scheduleApi, /schedule_share_access/);
   assert.match(scheduleApi, /Substituição necessária na escala/);
-  assert.match(sharedSchedule, /Acesso temporário encerrado/);
+  assert.match(sharedSchedule, /open \? await getSecretaryScheduleDetail/);
+  assert.match(await source("../app/vk/access/Shared.tsx"), /O horário deste link terminou/);
   assert.match(peopleApi, /json_each\(c\.membros\)/);
   assert.match(eventsApi, /can_view_registrants/);
   assert.match(notifications, /window\.location\.assign/);

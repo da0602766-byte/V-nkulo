@@ -41,7 +41,7 @@ test("criação, leitura e compartilhamento mantêm a separação por equipe", (
   assert.match(updateRoute, /Escolha a equipe de origem desta pessoa/);
   assert.match(styles, /@media\(min-width:1181px\) and \(max-width:1500px\)/);
   assert.match(styles, /secretary-schedule-card \.secretary-assignment-team>article\{grid-template-columns:38px minmax\(0,1fr\)\}/);
-  assert.match(sharedPage, /groupAssignmentsByTeam/);
+  assert.match(sharedPage, /readSchedule/);
   assert.match(pdfRoute, /formatAssignmentsByTeam/);
 });
 
