@@ -34,13 +34,22 @@ test("planos mostram valor, limites e áreas sem expor condições internas", as
 });
 
 test("abertura é leve no celular e respeita quem prefere sem movimento", async () => {
-  assert.ok((await stat(url("public/site/inicio-celular.webp"))).size < 60_000);
+  let weight = 0;
+  for (const name of ["culto-fundo-celular", "culto-pessoa-celular", "feixe-violeta", "feixe-azul", "nevoa"]) weight += (await stat(url(`public/site/${name}.webp`))).size;
+  assert.ok(weight < 130_000, `abertura do celular pesa ${weight} bytes`);
   const css = await source("app/vk/site/site.css"), landing = await source("app/components/LandingPageExperience.tsx");
   assert.match(css, /prefers-reduced-motion:reduce/);
   // Sem esta marca, quem liga o movimento com o sistema em modo reduzido continua vendo tudo parado.
   assert.match(await source("app/vk/site/parts.tsx"), /data-motion-experience="premium"/);
   assert.match(css, /:not\(\[data-abertura-vista\]\) \.mobile-app-install\{visibility:hidden\}/);
-  assert.match(landing, /srcSet="\/site\/inicio-celular\.webp"/);
+  assert.match(landing, /<Scene \/>/);
+  const scene = await source("app/vk/site/Scene.tsx");
+  assert.match(scene, /IntersectionObserver/);
+  assert.match(scene, /Pausar movimento/);
+  // Observar a caixa de fora (display:contents, sem tamanho) deixava a cena sempre pausada.
+  assert.match(scene, /box\.current\?\.firstElementChild/);
+  // Só transform e opacidade: qualquer outra propriedade redesenha a tela inteira a cada quadro.
+  for (const [, body] of css.matchAll(/@keyframes vk-wb[a-z0-9]+\{((?:[^{}]*\{[^{}]*\})+)\}/g)) for (const [, rule] of body.matchAll(/\{([^{}]*)\}/g)) for (const part of rule.split(";").filter(Boolean)) assert.match(part, /^(transform|opacity):/);
 });
 
 test("história funciona pelo teclado", async () => {

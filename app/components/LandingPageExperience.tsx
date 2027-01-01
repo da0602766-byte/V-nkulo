@@ -2,9 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import type { LandingPlan } from "../lib/platform-plans";
-import Lights from "../vk/central/Lights";
 import { k } from "../vk/k";
 import { Faq, Go, Site, SiteFoot, SiteTop, startHref } from "../vk/site/parts";
+import Scene from "../vk/site/Scene";
 import Story from "../vk/site/Story";
 import { Ic, Icn } from "../vk/ui";
 import type { AppIconName } from "./AppIcon";
@@ -53,7 +53,7 @@ export default function LandingPageExperience({ signedIn, panelHref, canEdit, pl
   return <Site editorKey="landing-page" label="VÍNKULO: gestão para igrejas e comunidades">
     <SiteTop siteName={siteName} logoUrl={logoUrl} signedIn={signedIn} canEdit={canEdit} at="inicio" />
     <section ref={opening} className={k("wbi")}>
-      <picture><source media="(max-width:700px)" srcSet="/site/inicio-celular.webp" /><img src="/capas/19.webp" alt="" fetchPriority="high" decoding="async" /></picture><Lights />
+      <Scene />
       <div className={k("wbw")}><h1>Ninguém passa despercebido na sua igreja</h1>
         <p>Visitantes, células, escalas e pedidos em um só lugar, para a liderança cuidar de cada pessoa pelo nome.</p>
         <div className={k("wba")}><Go href={start}>{invite}</Go><a className={k("btn wbg")} href="#fio-do-dia"><span className={k("lbl")}>Ver como funciona</span></a></div>
