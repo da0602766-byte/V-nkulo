@@ -781,7 +781,7 @@ function PilotDashboardContent({
                 {visibleView === "mensagens" && <Chat key={active.comunidadeId} target={chatTargetUserId} sequence={chatOpenSequence} canPeople={hasArea("pessoas")} onOpened={clearChatTarget} onReading={handleReadingChat} />}
                 {visibleView === "pessoas" && <People key={active.comunidadeId} permissions={active.permissions} access={active.hierarchy?.access} canPlan={can("schedules.manage") && allowedMenu.some((item) => item.id === "ministerios")} canCheck={can("schedules.manage")} />}
                 {visibleView === "redes" && features.networkModuleEnabled && <Networks />}
-                {visibleView === "comunidade" && <Board key={active.comunidadeId} active={active} name={communityName} theme={communityTheme} areas={allowedMenu.map((item) => item.id)} onTheme={setCommunityTheme} onName={setCommunityName} onParking={setParkingEnabled} />}
+                {visibleView === "comunidade" && <Board key={active.comunidadeId} active={active} name={communityName} person={identity.nome} theme={communityTheme} areas={allowedMenu.map((item) => item.id)} onTheme={setCommunityTheme} onName={setCommunityName} onParking={setParkingEnabled} />}
                 {visibleView === "membro" && <Page title={INNER_VIEWS.membro!.t} back={() => leave({ view: INNER_VIEWS.membro!.back })}><Head t={INNER_VIEWS.membro!.t} s={INNER_VIEWS.membro!.s} />
                   <MyArea key={active.comunidadeId} permissions={active.permissions} access={active.hierarchy?.access} />
                   <Bonds key={`membro:${active.comunidadeId}`} communityId={active.comunidadeId} onNotices={openNotices} /></Page>}

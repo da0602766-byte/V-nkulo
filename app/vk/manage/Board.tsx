@@ -37,11 +37,11 @@ type Summary = {
   comunidade: { nome: string; slug: string; cidade: string; ativa: boolean }; membros: number; entradas: number | null; convites: number | null; lideres: number | null; destaque: boolean | null;
   estacionamento: boolean | null; continuidade: boolean | null; convidado: boolean; semResponsavel: number; reservas: number; celulas: number;
 };
-type Props = { active: TenantContext; name: string; theme: CommunityTheme; areas: string[]; onTheme: (theme: CommunityTheme) => void; onName: (name: string) => void; onParking: (on: boolean) => void };
+type Props = { active: TenantContext; name: string; /** Nome de quem está usando. */ person: string; theme: CommunityTheme; areas: string[]; onTheme: (theme: CommunityTheme) => void; onName: (name: string) => void; onParking: (on: boolean) => void };
 const CLEAN = { parte: null, assunto: null, from: null, to: null, area: null, group: null, status: null };
 
 /** Gestão da comunidade: menu à esquerda no computador, telas empilhadas no celular. */
-export default function Board({ active, name, theme, areas, onTheme, onName, onParking }: Props) {
+export default function Board({ active, name, person, theme, areas, onTheme, onName, onParking }: Props) {
   const wide = useWide(), wanted = useParam("secao"), [term, setTerm] = useState(""), [now, setNow] = useState(0), [turn, setTurn] = useState(0);
   const [summary, setSummary] = useState<Summary | null>(null);
   useEffect(() => {
@@ -86,7 +86,7 @@ export default function Board({ active, name, theme, areas, onTheme, onName, onP
     : at === "lideranca" ? <Leaders now={now} canPeople={areas.includes("pessoas") && can("people.view")} canCharts={can("pastoral.panel.view")} onChanged={refresh} />
       : at === "aparencia" ? <Look members={summary?.membros ?? null} onTheme={onTheme} onName={onName} /> : at === "destaque" ? <Messages now={now} theme={theme} onChanged={refresh} /> : at === "publica" ? <Public /> : at === "aovivo" ? <LiveServices />
         : at === "relatorios" ? <Reports preferenceKey={`${active.comunidadeId}:${active.userId}`} canSchedule={active.isCommunityOwner} areas={areas} />
-          : at === "modulos" ? <Modules modules={active.modules as string[]} canPark={can("parking.configure")} onParking={(on) => { onParking(on); refresh(); }} /> : at === "offline" ? <Offline /> : at === "construcao" ? <Build name={active.comunidadeNome} /> : at === "assinatura" ? <Plan />
+          : at === "modulos" ? <Modules modules={active.modules as string[]} canPark={can("parking.configure")} onParking={(on) => { onParking(on); refresh(); }} /> : at === "offline" ? <Offline /> : at === "construcao" ? <Build person={person} /> : at === "assinatura" ? <Plan />
             : at === "privacidade" ? <Privacy /> : at === "auditoria" ? <History now={now} /> : at === "continuidade" ? <Continuity me={active.userId} onChanged={refresh} /> : null;
   if (!wide) return screen ? <SectionBack.Provider value={back}>{screen}</SectionBack.Provider>
     : <Page title="Gestão"><div className={k("pagehead")} style={{ paddingBottom: 10 }}><h1>Gestão da comunidade</h1></div>{overview}<div style={{ marginTop: 24 }}>{menu}</div></Page>;

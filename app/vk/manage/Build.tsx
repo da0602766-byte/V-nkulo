@@ -10,7 +10,7 @@ import { Failed, Loading, Section } from "./parts";
 
 type State = { construcao: { feito: number; total: number } | null };
 /** Porta de volta para a construção, e a apresentação que cada pessoa nova recebe. */
-export default function Build({ name }: { name: string }) {
+export default function Build({ person }: { /** Quem está vendo: a amostra cumprimenta a pessoa, não a igreja. */ person: string }) {
   const [data, setData] = useState<State | null>(null), [error, setError] = useState(""), [turn, setTurn] = useState(0), [tour, setTour] = useState<TourData | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -26,5 +26,5 @@ export default function Build({ name }: { name: string }) {
     <div className={k("card")}><Icn n="star" c="v" /><h3>Boas-vindas de quem chega</h3><p className={k("mute sm")}>Toda pessoa nova vê, pelo link ou pelo pedido.</p>
       <Btn c="s" i="eye" run={async () => { const result = await ask<TourData>("/api/pilot/recepcao?passeio=rever", { fallback: "A apresentação não abriu agora." }); return () => setTour(result); }}>Ver a apresentação</Btn></div></div>
     <div style={{ marginTop: 14, maxWidth: 560 }}><Note>Abrir o passo a passo não muda nada sozinho. Só vale o que você salvar.</Note></div>
-    {tour && <Tour data={tour} name={name} preview onClose={() => setTour(null)} />}</Section>;
+    {tour && <Tour data={tour} name={person} preview onClose={() => setTour(null)} />}</Section>;
 }

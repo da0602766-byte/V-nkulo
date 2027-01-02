@@ -2002,6 +2002,7 @@ html[data-pilot-theme="escuro"] .pilot-dashboard[data-community-palette] {
 .pilot-legal-card h1 { margin:0; font-size:clamp(38px,6vw,58px); letter-spacing:-.055em; }
 .pilot-legal-card h2 { margin:31px 0 8px; font-size:var(--fs-xl); }
 .pilot-legal-card p { color:var(--pilot-muted); line-height:1.7; }
+.pilot-legal-card h2 ~ p + p { margin-top:12px; }
 .pilot-legal-card .legal-updated { color:var(--pilot-purple); font-size:var(--fs-sm); font-weight:750; }
 .legal-back { display:inline-flex; margin-top:28px; color:var(--pilot-blue); font-weight:850; text-decoration:none; }
 .pilot-state-page,.pilot-loading { display:grid; place-content:center; justify-items:center; padding:30px; text-align:center; }
