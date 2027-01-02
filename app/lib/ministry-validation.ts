@@ -468,12 +468,14 @@ export function parseSchedulePayload(
   } as const;
 }
 
+/** Cabem três links por música num repertório longo. */
+export const MAX_SCHEDULE_LINKS = 40;
 export function parseSecretaryLinks(
   value: unknown,
 ): ValidationResult<{ value: SecretaryLink[] }> {
   if (!Array.isArray(value)) return { value: [] as SecretaryLink[] } as const;
-  if (value.length > 20) {
-    return { error: "A escala aceita no máximo 20 links." } as const;
+  if (value.length > MAX_SCHEDULE_LINKS) {
+    return { error: `A escala aceita no máximo ${MAX_SCHEDULE_LINKS} links.` } as const;
   }
   const links: SecretaryLink[] = [];
   for (let index = 0; index < value.length; index += 1) {

@@ -202,7 +202,7 @@ function withSecurityHeaders(response: Response, pathname: string) {
   headers.set("X-Permitted-Cross-Domain-Policies", "none");
   headers.set(
     "Content-Security-Policy",
-    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",
+    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' https://audio-ssl.itunes.apple.com; frame-src 'self' https://www.youtube-nocookie.com",
   );
   headers.set(
     "Strict-Transport-Security",
@@ -253,7 +253,7 @@ function validateApiRequest(request: Request, url: URL) {
   const contentLength = Number(request.headers.get("content-length") || 0);
   const maximumBodyBytes =
     url.pathname === "/api/storage/copies" || url.pathname === "/api/storage/entrega" || /^\/api\/pilot\/ministerios\/\d+\/documentos$/.test(url.pathname) ? 20 * 1024 * 1024 + 65536 :
-    url.pathname === '/api/pilot/visitantes/armazenamento' ? 5 * 1024 * 1024 :
+    url.pathname === '/api/pilot/visitantes/armazenamento' || url.pathname === '/api/pilot/agenda/fora' ? 5 * 1024 * 1024 :
     /^\/api\/proprietario\/modulos\/[a-f0-9-]{36}\/imagens$/.test(url.pathname)
       ? 8 * 1024 * 1024
       : url.pathname === "/api/pilot/uploads"

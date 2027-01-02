@@ -32,7 +32,7 @@ export async function GET(_request: Request, context: Context) {
 export async function PUT(request: Request, context: Context) {
   const entry = await enter(context);
   if ("error" in entry) return entry.error;
-  const { access, id, db, member } = entry, community = access.context.comunidadeId;
+  const { access, id, db, member, manage } = entry, community = access.context.comunidadeId;
   if (!member) return refuse("Só quem participa do ministério anexa documentos.", 403);
   if (Number(request.headers.get("content-length")) > DOC_BYTES) return refuse("Use arquivos de até 20 MB.", 413);
   const blocked = await overLimit(db, "documento", access.user.id);
@@ -47,8 +47,9 @@ export async function PUT(request: Request, context: Context) {
   if (full) return refuse(full, 409);
   const doc = await saveDoc(db, community, id, { ...checked, tamanho: bytes.byteLength, autor: access.user.id, autorNome: access.user.nome, criado: new Date().toISOString() }, bytes);
   await recordTenantAudit(db, access.context, access.user.id, "MINISTERIO_DOCUMENTO_ANEXADO", "SUCESSO", { ministerioId: id, documentoId: doc, tamanho: bytes.byteLength });
-  // Vários arquivos seguidos viram um aviso só.
-  if ((await countSend(db, `documento-aviso:${community}`, id, [{ max: 1, seconds: 900 }])).ok) {
+  // Arquivo de uma música vai com o aviso da própria escala. Nos demais, vários seguidos viram um aviso só.
+  const quiet = manage && request.headers.get("x-vinkulo-quiet") === "1";
+  if (!quiet && (await countSend(db, `documento-aviso:${community}`, id, [{ max: 1, seconds: 900 }])).ok) {
     const [ministry, people] = await Promise.all([db.prepare("SELECT nome FROM ministerios_comunidade WHERE id=? AND comunidade_id=?").bind(id, community).first<{ nome: string }>(),
       db.prepare("SELECT DISTINCT mv.usuario_id AS id FROM ministerio_voluntarios mv JOIN usuario_comunidades uc ON uc.usuario_id=mv.usuario_id AND uc.comunidade_id=mv.comunidade_id AND uc.status='ATIVO' WHERE mv.ministerio_id=? AND mv.comunidade_id=? AND mv.ativo=1 AND mv.usuario_id<>? LIMIT 500").bind(id, community, access.user.id).all<{ id: number }>()]);
     await Promise.allSettled(people.results.map((person) => notifyUser(db, { userId: Number(person.id), title: "Documento novo no ministério", message: `${ministry?.nome || "Seu ministério"} recebeu um documento para você ver.`, entityId: id, area: "ESCALAS", destination: `/painel?view=ministerios&ministry=${id}&tab=documentos`, createdBy: "ministerio-documento" })));

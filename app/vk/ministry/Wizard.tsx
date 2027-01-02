@@ -8,6 +8,7 @@ import { Av, face, first } from "../face";
 import { k } from "../k";
 import { buzz } from "../nav";
 import { say, type Say } from "../say";
+import PlaceField from "../Place";
 import Sheet from "../Sheet";
 import { snd } from "../sound";
 import { hour } from "../Trip";
@@ -15,6 +16,10 @@ import { cap, moment } from "../time";
 import { Btn, Chips, Count, Empty, Ic, Icn, Note, Opt, Seg, Tag, Tog, Wait } from "../ui";
 import { DAYS, hourText, localInput, month, plural, suggestedSteps, type Link, type Ministry, type Schedule, type Volunteer } from "./model";
 import { TeamDuties, type Duty } from "./Schedule";
+import CheckSongs from "./CheckSongs";
+import SongFinder from "./SongFinder";
+import SongLine, { SongPick } from "./SongLine";
+import { MAX_LINKS } from "./songs";
 import type { Store } from "./store";
 
 export type Start = { ministry?: number; from?: Schedule };
@@ -23,7 +28,7 @@ type Task = { id: string; tarefa: string; person: number };
 type Model = { id: number; nome: string; itens: { tarefa: string; voluntarioId: string }[]; versao: number };
 type Draft = {
   ministry: number; event: number; title: string; date: string; from: string; to: string; arrive: string; place: string; repeat: number; times: number;
-  people: Record<number, string>; teams: Duty[]; lead: number; tasks: Task[]; songs: string[]; notes: string;
+  people: Record<number, string>; teams: Duty[]; lead: number; tasks: Task[]; songs: string[]; /** Links das músicas achadas pela busca. */ found: Link[]; notes: string;
   use: { chk: boolean; rep: boolean; fio: boolean; lem: boolean }; later: number; publishAt: string;
 };
 const two = (value: number) => String(value).padStart(2, "0");
@@ -42,7 +47,7 @@ export default function Wizard({ store, plans, start, now, everyMinistry, onClos
     const ministry = plans.find((item) => item.id === id), copied = start.from?.ministerio_id === id ? start.from : undefined, previous = copied || last(id, (item) => (store.checks || []).some((check) => check.escala_id === item.id)), tasks = (store.checks || []).filter((item) => item.escala_id === previous?.id);
     const songs = (copied || last(id, (item) => item.repertorio.length > 0))?.repertorio || [];
     const lead = ministry?.voluntarios.find((item) => item.usuario_id === ministry.responsavel_usuario_id) || ministry?.voluntarios.find((item) => item.papel === "LIDER");
-    return { ministry: id, people: {}, teams: [], lead: lead?.usuario_id || 0, notes: start.from?.observacoes || "", songs,
+    return { ministry: id, people: {}, teams: [], lead: lead?.usuario_id || 0, notes: start.from?.observacoes || "", songs, found: [],
       tasks: tasks.map((item) => ({ id: crypto.randomUUID(), tarefa: item.tarefa, person: previous?.designacoes.find((person) => person.id === item.designacao_id)?.voluntario_id || 0 })),
       use: { chk: tasks.length > 0, rep: songs.length > 0, fio: !ministry || Boolean(ministry.fio_habilitado) || !ministry.fio_etapas.length || Boolean(copied?.fio_etapas.length), lem: true } };
   };
@@ -57,7 +62,7 @@ export default function Wizard({ store, plans, start, now, everyMinistry, onClos
       people: Object.fromEntries(from.designacoes.filter((item) => members.has(item.voluntario_id)).map((item) => [item.voluntario_id, item.funcao])), lead: from.responsavel_usuario_id || base.lead,
       teams: from.equipes.map((item) => ({ equipeId: item.equipe_id, funcao: item.funcao, pontoEncontro: item.ponto_encontro, horarioEncontro: item.horario_encontro })) };
   });
-  const [step, setStep] = useState(draft.ministry ? 2 : 1), [detail, setDetail] = useState(""), [events, setEvents] = useState<Meeting[] | null>(null), [query, setQuery] = useState(""), [filled, setFilled] = useState(!start.from), [skipped, setSkipped] = useState(0);
+  const [step, setStep] = useState(draft.ministry ? 2 : 1), [detail, setDetail] = useState(""), [events, setEvents] = useState<Meeting[] | null>(null), [query, setQuery] = useState(""), [filled, setFilled] = useState(!start.from), [skipped, setSkipped] = useState(0), [okSongs, setOkSongs] = useState<string[]>([]);
   const set = (value: Partial<Draft> | ((current: Draft) => Partial<Draft>)) => setDraft((current) => ({ ...current, ...(typeof value === "function" ? value(current) : value) }));
   const ministry = plans.find((item) => item.id === draft.ministry), look = ministryLook(ministry?.categoria), worship = ministry?.categoria === "LOUVOR";
   const ready = store.checks !== null;
@@ -107,6 +112,14 @@ export default function Wizard({ store, plans, start, now, everyMinistry, onClos
   const picked = people.filter(({ person }) => person.id in draft.people), blocked = picked.filter((item) => item.block);
   const songs = store.library.filter((item) => item.ministerio_id === draft.ministry), steps = start.from?.fio_etapas.length ? start.from.fio_etapas.map((item) => item.titulo) : ministry?.fio_etapas.length ? ministry.fio_etapas : suggestedSteps(ministry?.categoria || "");
   const tasks = draft.tasks.filter((item) => item.tarefa.trim());
+  const places = useMemo(() => store.schedules.map((item) => item.local), [store.schedules]);
+  const dropSong = (name: string) => set((current) => { const list = current.songs.filter((item) => item !== name); return { songs: list, found: current.found.filter((link) => link.titulo !== name), use: { ...current.use, rep: list.length > 0 } }; });
+
+  const toggleSong = (name: string) => { buzz(8); set((current) => { const list = current.songs.includes(name) ? current.songs.filter((item) => item !== name) : [...current.songs, name]; return { songs: list, use: { ...current.use, rep: list.length > 0 } }; }); };
+  // Link que já estava na biblioteca ou na escala copiada foi conferido antes. Os que a busca trouxe agora pedem um olhar.
+  const known = (name: string) => songs.some((song) => song.titulo === name && song.links.length > 0) || (start.from?.links_recursos || []).some((link) => link.titulo === name);
+  const toCheck = worship && draft.use.rep ? draft.songs.filter((name) => !known(name)).map((title) => ({ title, links: draft.found.filter((link) => link.titulo === title) })) : [];
+  const missing = toCheck.filter((item) => !okSongs.includes(item.title)).length;
 
   const roleFor = (person: Volunteer, current: Record<number, string>) => person.funcao || roles.find((name) => !Object.values(current).includes(name)) || roles[0] || "Equipe";
   const put = (list: Volunteer[]) => set((current) => { const next = { ...current.people }; for (const person of list) next[person.id] ??= roleFor(person, next); return { people: next }; });
@@ -137,6 +150,7 @@ export default function Wizard({ store, plans, start, now, everyMinistry, onClos
     if (!windows.length) throw new Error("Confira a data e os horários do encontro.");
     if (Date.parse(windows[0].iniciaEm) < Date.now() && kind !== "RASCUNHO") throw new Error("O encontro precisa ser no futuro.");
     if (blocked.length) throw new Error(`${first(blocked[0].person.nome)}: ${blocked[0].block.toLowerCase()}. Tire da equipe ou mude o horário.`);
+    if (kind !== "RASCUNHO" && missing) { setDetail("conferir"); throw new Error("Confira os links das músicas antes de finalizar."); }
     const lead = draft.lead || picked.find(({ person }) => person.papel === "LIDER")?.person.usuario_id || 0, publishAt = draft.publishAt ? Date.parse(draft.publishAt) : 0;
     if (kind !== "RASCUNHO" && !lead) { setDetail("detalhes"); setStep(4); throw new Error("Escolha quem responde por esta escala."); }
     if (kind === "AGENDADA" && !(publishAt > Date.now())) throw new Error("Escolha um horário futuro para publicar.");
@@ -145,7 +159,7 @@ export default function Wizard({ store, plans, start, now, everyMinistry, onClos
     // Com equipe escolhida, cada pessoa precisa ser dela; quem entrou por fora desfaz o vínculo com a equipe.
     const bound = draft.teams.length > 0 && picked.every(({ person }) => teamOf(person.id));
     if (draft.teams.length && !bound && draft.teams.some((item) => item.funcao || item.pontoEncontro || item.horarioEncontro)) throw new Error("Há alguém fora das equipes escolhidas. Tire essa pessoa ou desmarque a equipe.");
-    const chosen = draft.use.rep ? draft.songs : [], links = mergeScheduleResourceLinks(...[start.from?.links_recursos || [], ...songs.filter((item) => chosen.includes(item.titulo)).map((item) => item.links.map((link) => ({ id: String(link.id), tipo: link.tipo, titulo: item.titulo, url: link.url })))].map((list) => draft.use.rep ? list : [])) as Link[];
+    const chosen = draft.use.rep ? draft.songs : [], links = mergeScheduleResourceLinks(...[start.from?.links_recursos || [], draft.found.filter((link) => chosen.includes(link.titulo)), ...songs.filter((item) => chosen.includes(item.titulo)).map((item) => item.links.map((link) => ({ id: String(link.id), tipo: link.tipo, titulo: item.titulo, url: link.url })))].map((list) => draft.use.rep ? list : [])).slice(0, MAX_LINKS) as Link[];
     const body = {
       modo: "RAPIDA", ministerioId: ministry.id, titulo: draft.title.trim() || "Encontro", local: draft.place.trim(), chegada: draft.arrive, lembrar: draft.use.lem, status: kind, publicarEm: kind === "AGENDADA" ? new Date(publishAt).toISOString() : null,
       observacoes: draft.notes.trim(), responsavelUsuarioId: lead || null, equipes: bound ? draft.teams : [], designacoes: picked.map(({ person }) => ({ voluntarioId: person.id, funcao: draft.people[person.id].trim() || "Equipe", equipeId: bound ? teamOf(person.id) : null })),
@@ -161,6 +175,8 @@ export default function Wizard({ store, plans, start, now, everyMinistry, onClos
       if (done) { setSkipped((value) => value + done); await store.load(); throw new Error(`${done} de ${windows.length} datas salvas. ${(error as Error).message} Tentar de novo salva só as que faltam.`); }
       throw error;
     }
+    // O que foi conferido aqui já fica pronto na biblioteca para a próxima escala.
+    for (const item of toCheck) if (item.links.length && okSongs.includes(item.title) && songs.some((song) => song.titulo === item.title)) await ask("/api/pilot/ministerios/recursos", { method: "POST", body: { acao: "SALVAR_LINKS_REUTILIZAVEIS", ministerioId: ministry.id, item: item.title, links: item.links } }).catch(() => undefined);
     await store.load();
     const total = picked.length, detailText = kind === "RASCUNHO" ? "continue quando quiser" : kind === "AGENDADA" ? "o aviso sai na data marcada" : pending ? "alguns avisos ainda vão sair" : total === 1 ? "1 pessoa avisada" : `${total} pessoas avisadas`;
     return () => onDone({ id: first_, ministry: ministry.id, say: { snd: kind === "RASCUNHO" ? "ok" : "pub", i: look.i, t: kind === "RASCUNHO" ? "Rascunho salvo" : kind === "AGENDADA" ? "Escala agendada" : done > 1 ? `${done} escalas publicadas` : "Escala publicada", s: `${ministry.nome} · ${detailText}` } });
@@ -172,21 +188,26 @@ export default function Wizard({ store, plans, start, now, everyMinistry, onClos
       if (!windows.length) { say({ i: "clock", snd: "cuidado", t: "Confira a data e os horários" }); return; }
       if (Date.parse(windows[0].iniciaEm) < Date.now()) { say({ i: "clock", snd: "cuidado", t: "Esse horário já passou", s: "Escolha uma data futura" }); return; }
     }
+    if (step === 4 && missing) { setDetail("conferir"); return; }
     setStep(step + 1);
   };
   const back = detail ? () => setDetail("") : step > 1 ? () => setStep(step - 1) : undefined;
-  const foot = detail ? <Btn c="s" onClick={() => setDetail("")}>Pronto</Btn> : step < 5 ? <Btn disabled={step === 1 ? !ministry : step === 3 ? !picked.length : false} onClick={next}>Continuar</Btn>
+  const foot = detail === "conferir" ? <Btn disabled={missing > 0} onClick={() => { setDetail(""); setStep(5); }}>{missing ? `Falta conferir ${missing}` : "Continuar"}</Btn> : detail ? <Btn c="s" onClick={() => setDetail("")}>Pronto</Btn> : step < 5 ? <Btn disabled={step === 1 ? !ministry : step === 3 ? !picked.length : false} onClick={next}>Continuar</Btn>
     : <><Btn c="s fix" run={() => save("RASCUNHO")}>Rascunho</Btn><Btn i="send" run={() => save(draft.later ? "AGENDADA" : "PUBLICADA")}>{draft.later ? "Agendar escala" : "Publicar escala"}</Btn></>;
 
-  return <Sheet full t={detail === "detalhes" ? "Detalhes da escala" : detail === "tarefas" ? "Checklist" : detail === "musicas" ? "Repertório" : TITLES[step - 1]} step={step} steps={5} stepKey={detail || step} onBack={back} onClose={onClose} foot={foot}>
+  return <Sheet full t={detail === "detalhes" ? "Detalhes da escala" : detail === "tarefas" ? "Checklist" : detail === "musicas" ? "Repertório" : detail === "conferir" ? "Confira as músicas" : TITLES[step - 1]} step={step} steps={5} stepKey={detail || step} onBack={back} onClose={onClose} foot={foot}>
     {detail === "detalhes" ? <div className={k("stack")}>
       <label className={k("field")}><span>Responsável pela escala</span><select value={draft.lead} onChange={(event) => set({ lead: Number(event.target.value) })}><option value={0}>Escolher pessoa</option>{(ministry?.voluntarios || []).map((person) => <option key={person.id} value={person.usuario_id}>{person.nome}</option>)}</select></label>
       {draft.teams.length > 0 && <TeamDuties teams={teams.filter((team) => draft.teams.some((item) => item.equipeId === team.id))} value={draft.teams} onChange={(value) => set({ teams: value })} />}
       <label className={k("field")}><span>Observações para a equipe</span><textarea rows={4} maxLength={1200} value={draft.notes} onChange={(event) => set({ notes: event.target.value })} placeholder="Opcional" /></label></div>
       : detail === "tarefas" ? <Tasks ministry={ministry} tasks={draft.tasks} people={picked.map((item) => item.person)} onChange={(list) => set({ tasks: list, use: { ...draft.use, chk: list.some((item) => item.tarefa.trim()) } })} />
-        : detail === "musicas" ? <div className={k("stack")}>{songs.length ? songs.map((song) => <Opt key={song.id} on={draft.songs.includes(song.titulo)} go={() => set((current) => { const list = current.songs.includes(song.titulo) ? current.songs.filter((name) => name !== song.titulo) : [...current.songs, song.titulo]; return { songs: list, use: { ...current.use, rep: list.length > 0 } }; })}><Icn n="music" c="v" /><span className={k("g")}><b className={k("b")}>{song.titulo}</b><span className={k("mute sm")} style={{ display: "block" }}>{song.links.length ? plural(song.links.length, "link", "links") : "Sem links"}</span></span></Opt>)
-          : <Empty i="music" t="Biblioteca vazia" s="Adicione músicas na aba Repertório do ministério." />}
-          {draft.songs.filter((name) => !songs.some((song) => song.titulo === name)).map((name) => <Opt key={name} on go={() => set((current) => ({ songs: current.songs.filter((item) => item !== name) }))}><Icn n="music" /><b className={k("b g")}>{name}</b></Opt>)}</div>
+        : detail === "conferir" ? <><p className={k("mute")} style={{ marginBottom: 12 }}>Já buscamos os links para você. Ouça e diga se é a versão certa antes de avisar a equipe. A lupa abre uma pesquisa pronta.</p>
+          <CheckSongs ministryId={draft.ministry} items={toCheck} ok={okSongs} onLinks={(title, links) => set((current) => ({ found: [...current.found.filter((link) => link.titulo !== title), ...links.map((link) => ({ ...link, titulo: title }))] }))} onOk={(title, on) => setOkSongs((was) => on ? [...was.filter((name) => name !== title), title] : was.filter((name) => name !== title))} /></>
+        : detail === "musicas" ? <div className={k("stack")}>{worship && <SongFinder ministryId={draft.ministry} library={songs} chosen={draft.songs} room={MAX_LINKS - draft.found.length} onDrop={dropSong}
+          onPick={(name, links) => set((current) => current.songs.includes(name) ? {} : { songs: [...current.songs, name], found: songs.some((song) => song.titulo === name) ? current.found : [...current.found, ...links.map((link) => ({ ...link, titulo: name }))], use: { ...current.use, rep: true } })} />}
+          {draft.songs.filter((name) => !songs.some((song) => song.titulo === name)).map((name) => worship ? <SongLine key={name} id={`escolhida:${name}`} ministryId={draft.ministry} title={name} sub="Escolhida agora" links={draft.found.filter((link) => link.titulo === name)} end={<SongPick name={name} on go={() => dropSong(name)} />} /> : <Opt key={name} on go={() => dropSong(name)}><Icn n="music" c="v" /><b className={k("b g")}>{name}</b></Opt>)}{worship && songs.length > 0 && <b className={k("b")}>Da biblioteca</b>}{songs.length ? <div>{songs.map((song) => { const on = draft.songs.includes(song.titulo), sub = song.links.length ? plural(song.links.length, "link", "links") : "Sem links"; return worship ? <SongLine key={song.id} id={`escolher:${song.id}`} ministryId={draft.ministry} title={song.titulo} sub={sub} links={song.links} end={<SongPick name={song.titulo} on={on} go={() => toggleSong(song.titulo)} />} />
+            : <Opt key={song.id} on={on} go={() => toggleSong(song.titulo)}><Icn n="music" c="v" /><span className={k("g")}><b className={k("b")}>{song.titulo}</b><span className={k("mute sm")} style={{ display: "block" }}>{sub}</span></span></Opt>; })}</div>
+          : !worship && <Empty i="book" t="Biblioteca vazia" s="Adicione materiais na aba do ministério." />}</div>
           : step === 1 ? <><div className={k("mpk", plans.length === 1 && "um")}>{plans.map((item) => { const tone = ministryLook(item.categoria), on = item.id === draft.ministry; return <button key={item.id} type="button" className={k(on && "on")} aria-pressed={on} style={{ "--mc": tone.c, "--mi": tone.k } as CSSProperties} onClick={() => { if (!on) { const base = blank(item.id); setTeams([]); set(base); } buzz(8); snd("toque"); }}>
             <Ic n={tone.i} s={84} c="bigi" /><span className={k("row between")}><Ic n={tone.i} s={25} /><i className={k("rk")}><Ic n="check" s={15} /></i></span><span><b>{item.nome}</b><small>{plural(item.total_integrantes, "pessoa", "pessoas")}{plans.length > 1 && item.responsavel_nome ? ` · ${first(item.responsavel_nome)}` : ""}</small></span></button>; })}</div>
             {!everyMinistry && <div style={{ marginTop: 14 }}><Note i="lock">Você vê só {plans.length > 1 ? "os ministérios que lidera" : "o ministério que lidera"}. As outras equipes aparecem para quem cuida delas.</Note></div>}</>
@@ -197,7 +218,7 @@ export default function Wizard({ store, plans, start, now, everyMinistry, onClos
               {!events ? <Wait label="Buscando os próximos encontros" rows={2} /> : <div className={k("evp")} role="radiogroup" aria-label="Qual encontro">{events.map((item) => { const at = moment(item.inicia_em); return <Opt key={item.id} on={draft.event === item.id} go={() => set(fromEvent(item))}><span className={k("date")}><span>{month(at)}</span><b className={k("num")}>{two(at.getDate())}</b></span><span className={k("g")}><b className={k("b")}>{item.titulo}</b><span className={k("mute sm")} style={{ display: "block" }}>{cap(at.toLocaleDateString("pt-BR", { weekday: "long" }).split("-")[0])}, {hour(at)}</span></span></Opt>; })}
                 <Opt on={draft.event === -1} go={() => set((current) => ({ event: -1, title: current.event === -1 ? current.title : "" }))}><Icn n="plus" s={20} /><b className={k("b g")}>Outro encontro</b></Opt></div>}
               {draft.event === -1 && <div className={k("stack rise")}><label className={k("field")}><span>Nome do encontro</span><input value={draft.title} maxLength={140} placeholder="Ex.: Ensaio geral" onChange={(event) => set({ title: event.target.value })} /></label>
-                <label className={k("field")}><span>Data</span><input type="date" min={now ? dayKey(new Date(now)) : undefined} value={draft.date} onChange={(event) => set({ date: event.target.value })} /></label><label className={k("field")}><span>Local</span><input value={draft.place} maxLength={120} onChange={(event) => set({ place: event.target.value })} /></label></div>}
+                <label className={k("field")}><span>Data</span><input type="date" min={now ? dayKey(new Date(now)) : undefined} value={draft.date} onChange={(event) => set({ date: event.target.value })} /></label><PlaceField value={draft.place} max={120} recent={places} onChange={(place) => set({ place })} /></div>}
               <div className={k("tri3")}><label className={k("field")}><span>Equipe chega</span><input type="time" value={draft.arrive} onChange={(event) => set({ arrive: event.target.value })} /></label>
                 <label className={k("field")}><span>Começa</span><input type="time" value={draft.from} onChange={(event) => { const value = event.target.value; set((current) => ({ from: value, to: value && current.to <= value ? shift(value, 2) : current.to })); }} /></label><label className={k("field")}><span>Termina</span><input type="time" value={draft.to} onChange={(event) => set({ to: event.target.value })} /></label></div>
               <div><div className={k("lab")} style={{ marginBottom: 8 }}>Repetir</div><Seg label="Repetir" items={REPEAT} at={draft.repeat} go={(value) => { setSkipped(0); set({ repeat: value }); }} /></div>
@@ -212,9 +233,9 @@ export default function Wizard({ store, plans, start, now, everyMinistry, onClos
                   : <Empty i="people" t="Ninguém na equipe ainda" s="Adicione integrantes na aba Integrantes do ministério." />}</>
                 : step === 4 ? <>
                   <div className={k("list")}><Tog t={start.from ? "Checklist da escala copiada" : "Checklist da última escala"} s={tasks.length ? plural(tasks.length, "tarefa reaproveitada", "tarefas reaproveitadas") : "Nenhuma tarefa ainda"} on={draft.use.chk && tasks.length > 0} go={(value) => { if (value && !tasks.length) setDetail("tarefas"); else set({ use: { ...draft.use, chk: value } }); }} />
-                    {(worship || songs.length > 0 || draft.songs.length > 0) && <Tog t={worship ? "Repertório da biblioteca" : "Materiais da biblioteca"} s={draft.songs.length ? worship ? plural(draft.songs.length, "música com links", "músicas com links") : plural(draft.songs.length, "material", "materiais") : worship ? "Escolher as músicas" : "Escolher os materiais"} on={draft.use.rep && draft.songs.length > 0} go={(value) => { if (value && !draft.songs.length) setDetail("musicas"); else set({ use: { ...draft.use, rep: value } }); }} />}
+                    {(worship || songs.length > 0 || draft.songs.length > 0) && <Tog t={worship ? "Repertório" : "Materiais da biblioteca"} s={draft.songs.length ? worship ? `${plural(draft.songs.length, "música", "músicas")}${missing ? `, ${missing} para conferir` : ""}` : plural(draft.songs.length, "material", "materiais") : worship ? "Escolher as músicas" : "Escolher os materiais"} on={draft.use.rep && draft.songs.length > 0} go={(value) => { if (value && !draft.songs.length) setDetail("musicas"); else set({ use: { ...draft.use, rep: value } }); }} />}
                     <Tog t="Fio do Ministério" s={ministry?.fio_etapas.length || start.from?.fio_etapas.length ? "Etapas do modelo da equipe" : `${steps.length} etapas sugeridas`} on={draft.use.fio} go={(value) => set({ use: { ...draft.use, fio: value } })} /><Tog t="Lembrar quem não respondeu" s="Um dia antes" on={draft.use.lem} go={(value) => set({ use: { ...draft.use, lem: value } })} /></div>
-                  <div className={k("row")} style={{ gap: "0 18px", marginTop: 6, flexWrap: "wrap" }}><button type="button" className={k("link")} onClick={() => setDetail("tarefas")}>Editar checklist</button>{(songs.length > 0 || draft.songs.length > 0) && <button type="button" className={k("link")} onClick={() => setDetail("musicas")}>{worship ? "Escolher músicas" : "Escolher materiais"}</button>}<button type="button" className={k("link")} onClick={() => setDetail("detalhes")}>Responsável e observações</button></div>
+                  <div className={k("row")} style={{ gap: "0 18px", marginTop: 6, flexWrap: "wrap" }}><button type="button" className={k("link")} onClick={() => setDetail("tarefas")}>Editar checklist</button>{(worship || songs.length > 0 || draft.songs.length > 0) && <button type="button" className={k("link")} onClick={() => setDetail("musicas")}>{worship ? "Escolher músicas" : "Escolher materiais"}</button>}<button type="button" className={k("link")} onClick={() => setDetail("detalhes")}>Responsável e observações</button></div>
                   <div className={k("lab")} style={{ margin: "18px 0 8px" }}>Quando avisar a equipe</div><Seg label="Quando avisar a equipe" items={["Ao publicar", "Agendar"]} at={draft.later} go={(value) => set({ later: value })} />
                   {draft.later === 1 && <label className={k("field rise")} style={{ marginTop: 12 }}><span>Publicar em</span><input type="datetime-local" value={draft.publishAt} onChange={(event) => set({ publishAt: event.target.value })} /></label>}</>
                   : <>

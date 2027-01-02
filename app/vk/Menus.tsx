@@ -38,8 +38,8 @@ export function FavoritesSheet({ areas, prefs, save, close }: { areas: Area[]; p
 }
 
 /** "Tudo do Vínkulo": todas as áreas, busca e os ajustes deste aparelho. */
-export function MenuSheet({ areas, at, go, notices, onNotices, onShortcuts, onSounds, onAppearance, onHelp, onLeave, canSearchPeople, onPerson, control, close, extra }: {
-  areas: Area[]; at: string; go: (id: string) => void; notices: number; onNotices: () => void; onShortcuts: () => void; onSounds: () => void; onAppearance: () => void; onHelp: () => void; onLeave: () => void;
+export function MenuSheet({ areas, at, go, notices, onNotices, onShortcuts, onSounds, onAppearance, onHelp, onLeave, canSearchPeople, onPerson, control, close, extra, search = "Buscar pessoa, área ou escala", bell = "Avisos" }: {
+  areas: Area[]; at: string; go: (id: string) => void; search?: string; /** Nome do botão do sino, para não repetir o de uma área. */ bell?: string; notices: number; onNotices: () => void; onShortcuts: () => void; onSounds: () => void; onAppearance: () => void; onHelp: () => void; onLeave: () => void;
   canSearchPeople: boolean; onPerson: (id: number) => void; control: MenuControl; close: () => void; extra?: ReactNode;
 }) {
   const [term, setTerm] = useState("");
@@ -63,12 +63,12 @@ export function MenuSheet({ areas, at, go, notices, onNotices, onShortcuts, onSo
   const matches = query && people.term === query ? people.list : [];
   const tile = (area: Area) => <Tile key={area.id} area={area} at={at} open={(id) => { close(); go(id); }} star={control.star} />, { fav, groups } = arrangeMenu(areas, control.prefs, at);
   return <Sheet t="Tudo do Vínkulo" onClose={close}>
-    <label className={k("search")} style={{ marginBottom: 22 }}><Ic n="search" /><input type="search" value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Buscar pessoa, área ou escala" aria-label="Buscar pessoa, área ou escala" autoComplete="off" /></label>
+    <label className={k("search")} style={{ marginBottom: 22 }}><Ic n="search" /><input type="search" value={term} onChange={(event) => setTerm(event.target.value)} placeholder={search} aria-label={search} autoComplete="off" /></label>
     {matches.length > 0 && <div style={{ marginBottom: 20 }}>{matches.map((match) => <button key={match.id} type="button" className={k("item")} onClick={() => { close(); onPerson(match.id); }}>
       <Av p={match.p} /><span className={k("g")}><b className={k("b")}>{match.p.nome}</b><HqL p={match.p} /></span><Ic n="next" s={18} c="mute" /></button>)}</div>}
     {!query && <div className={k("gl2 gla")}>Favoritas<button type="button" className={k("link")} onClick={control.organize}>Organizar</button></div>}
     <div className={k("grid4 rise")}>{(query ? found : fav).map(tile)}
-      {(!query || "avisos notificacoes".includes(query)) && <button type="button" className={k("gb")} onClick={() => { close(); onNotices(); }}><span className={k("icn")}><Ic n="bell" s={25} />{notices > 0 && <span className={k("badge")}>{Math.min(notices, 99)}</span>}</span>Avisos</button>}</div>
+      {(!query || "avisos notificacoes".includes(query)) && <button type="button" className={k("gb")} onClick={() => { close(); onNotices(); }}><span className={k("icn")}><Ic n="bell" s={25} />{notices > 0 && <span className={k("badge")}>{Math.min(notices, 99)}</span>}</span>{bell}</button>}</div>
     {!query && groups.map((group) => <section key={group.g} aria-label={group.g}><GroupHead group={{ ...group, open: group.fixed ? control.prefs.open?.[group.g] ?? true : group.open }} fold={control.fold} />{(group.fixed ? control.prefs.open?.[group.g] ?? true : group.open) && <div className={k("grid4 rise")}>{group.list.map(tile)}</div>}</section>)}
     {query && !found.length && !matches.length && <p className={k("mute")} role="status" style={{ padding: "4px 2px 10px" }}>Nada encontrado com esse nome.</p>}
     {!query && <div className={k("stack")} style={{ marginTop: 26 }}>

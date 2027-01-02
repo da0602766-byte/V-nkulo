@@ -2,6 +2,7 @@ import { getD1 } from "../../../../../../db";
 import { canViewSchedule } from "../../../../../lib/ministry-access";
 import { pdfResponse } from "../../../../../lib/pdf";
 import { getSecretaryScheduleDetail } from "../../../../../lib/secretary-schedule";
+import { fileOf } from "../../../../../lib/ministry-file-link";
 import { requireTenantPermission } from "../../../../../lib/tenant";
 import { recordTenantAudit } from "../../../../../lib/tenant-audit";
 
@@ -65,7 +66,7 @@ export async function GET(request: Request, context: Context) {
       "LINKS E RECURSOS",
       ...(schedule.links_recursos.length
         ? schedule.links_recursos.map(
-            (item, index) => `${index + 1}. ${item.titulo} — ${item.url}`,
+            (item, index) => `${index + 1}. ${item.titulo} — ${fileOf(item.url) ? `${fileOf(item.url)} (arquivo da equipe, abre no Vínkulo)` : item.url}`,
           )
         : ["Nenhum link informado."]),
       "",

@@ -12,12 +12,13 @@ import Detail, { EventMenu, Guests, type Can } from "./Detail";
 import { flick, wasDragging } from "./drag";
 import EditSheet, { type Target } from "./Edit";
 import { addDays, clashes, dateOf, dayName, first, hourMin, hx, isDay, isoAt, keyOf, KIND_IDS, KINDS, lasts, MONTHS, stamp, type Entry, type Kind, type TaskState } from "./model";
+import OutsideSheet from "./Outside";
 import Ring from "./Ring";
 import { useCalendar, type Search } from "./store";
 import { ClashSheet, FilterSheet, Reminders } from "./Tools";
 import { AllList, ClashCard, DayList, Month, Pending, Strip, titleOf, Week, type Acts } from "./Views";
 
-type Open = { t: "item" | "menu" | "guests" | "share"; id: string } | { t: "edit"; target: Target } | { t: "clash"; item: Entry; moved: boolean } | { t: "filter" | "reminders" } | null;
+type Open = { t: "item" | "menu" | "guests" | "share"; id: string } | { t: "edit"; target: Target } | { t: "clash"; item: Entry; moved: boolean } | { t: "filter" | "reminders" | "outside" } | null;
 /** Ao voltar de outra tela, o calendário continua onde estava. */
 const memory = { day: "", view: 0, filters: NO_FILTERS, greeted: false };
 const LINK = /^(evento|escala|pessoal|tarefa)-[1-9]\d{0,11}$/;
@@ -99,8 +100,9 @@ export default function Calendar({ can, slug, canChat }: { can: Can; slug: strin
   useEffect(() => {
     if (!ready) return;
     const create = (event: Event) => { event.preventDefault(); setOpen({ t: "edit", target: { mode: "new", day: memory.day || keyOf(Date.now()) } }); };
-    window.addEventListener("vinkulo:new-event", create);
-    return () => window.removeEventListener("vinkulo:new-event", create);
+    const bring = (event: Event) => { event.preventDefault(); setOpen({ t: "outside" }); };
+    window.addEventListener("vinkulo:new-event", create); window.addEventListener("vinkulo:outside-calendar", bring);
+    return () => { window.removeEventListener("vinkulo:new-event", create); window.removeEventListener("vinkulo:outside-calendar", bring); };
   }, [ready]);
   // Uma vez por visita: o que vem a seguir, com o lembrete a um toque.
   const latest = useRef({ book, store });
@@ -135,8 +137,9 @@ export default function Calendar({ can, slug, canChat }: { can: Can; slug: strin
     {wide && <Btn i="plus" c="sml" onClick={() => acts.fresh(day)}>Novo</Btn>}</div>;
   const kinds = <div className={k("ags")}>{wide ? <Seg label="Visão do calendário" items={["Semana", "Mês", "Lista"]} at={shown - 1} go={(index) => { setSlide(""); setView(index + 1); }} /> : <Seg label="Visão do calendário" items={["Dia", "Semana", "Mês", "Lista"]} at={shown} go={(index) => { setSlide(""); setView(index); }} />}</div>;
   const chips = <div className={k("chips agf")} role="group" aria-label="Filtrar o calendário"><button type="button" className={k("chip", nf > 0 && "on")} aria-label={nf ? `Buscar e filtrar, ${nf} ativos` : "Buscar e filtrar"} onClick={() => setOpen({ t: "filter" })}><Ic n={nf ? "filter" : "search"} s={18} />{nf > 0 && <b className={k("num")}>{nf}</b>}</button>
-    {KIND_IDS.map((id) => <button key={id} type="button" className={k("chip", filters.off.includes(id) && "fora")} aria-pressed={!filters.off.includes(id)} onClick={() => setFilters((was) => ({ ...was, off: was.off.includes(id) ? was.off.filter((item) => item !== id) : [...was.off, id] }))}><i className={k("pt")} style={{ background: KINDS[id].ink }} />{KINDS[id].ts}</button>)}
-    <button type="button" className={k("chip")} onClick={() => setOpen({ t: "reminders" })}><Ic n="bell" s={17} />Lembretes</button></div>;
+    {KIND_IDS.filter((id) => id !== "fo" || store.outside.length > 0).map((id) => <button key={id} type="button" className={k("chip", filters.off.includes(id) && "fora")} aria-pressed={!filters.off.includes(id)} onClick={() => setFilters((was) => ({ ...was, off: was.off.includes(id) ? was.off.filter((item) => item !== id) : [...was.off, id] }))}><i className={k("pt")} style={{ background: KINDS[id].ink }} />{KINDS[id].ts}</button>)}
+    <button type="button" className={k("chip")} onClick={() => setOpen({ t: "reminders" })}><Ic n="bell" s={17} />Lembretes</button>
+    <button type="button" className={k("chip")} onClick={() => setOpen({ t: "outside" })}><Ic n="link" s={17} />{store.outside.length ? "Meus calendários" : "Trazer meu calendário"}</button></div>;
   const trouble = store.error ? <div style={{ marginTop: 10 }}><Note i="alert" c="warn">{store.error} O que você vê é a última leitura. <button type="button" className={k("link")} onClick={() => void store.refresh()}>Atualizar</button></Note></div> : store.limited && shown === 3 ? <p className={k("mute sm")} style={{ marginTop: 10 }}>São muitos resultados. Refine a busca para ver todos.</p> : null;
   const stage = <div key={`${shown}:${shown === 3 ? "" : day}`} className={slide ? k(slide) : undefined} style={{ touchAction: wide || shown === 3 ? undefined : "pan-y" }} onPointerDown={wide || shown === 3 ? undefined : (event) => flick(event, SKIP, step)}>{main}</div>;
   const backlog = shown === 3 ? null : <Pending items={pending} book={book} acts={acts} />;
@@ -160,6 +163,7 @@ export default function Calendar({ can, slug, canChat }: { can: Can; slug: strin
     {open?.t === "clash" && <ClashSheet item={open.item} book={book} onClose={close} onPick={(minute) => place(original(open.item), open.item.d, minute, open.item.e - open.item.s, true)}
       onKeep={() => { if (open.moved) place(original(open.item), open.item.d, open.item.s, open.item.e - open.item.s, true); else close(); }} onOther={() => acts.move(open.item)} />}
     {open?.t === "filter" && <FilterSheet value={filters} people={store.people} leads={store.leads} manage={can.manage} onClose={close} onApply={apply} />}
+    {open?.t === "outside" && <OutsideSheet store={store} now={now} onClose={close} />}
     {open?.t === "reminders" && <Reminders store={store} book={book} onClose={close} />}
   </div>;
 }

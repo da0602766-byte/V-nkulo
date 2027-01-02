@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { TopTone } from "../lib/community-highlight";
+import type { CommunityDay } from "../lib/community-day";
 import type { Dues } from "../lib/dues";
 import { ask } from "./api";
 
@@ -8,8 +9,8 @@ export type Today = {
   aviso: { texto: string; cor: TopTone } | null; mostrar: { versiculo: boolean; evento: boolean };
   evento: { id: number; titulo: string; local: string; inicio: string } | null;
   escala: { id: number; titulo: string; funcao: string; inicio: string; pendente: boolean } | null; plano: Dues | null;
-};
-export const QUIET_DAY: Today = { aviso: null, mostrar: { versiculo: true, evento: true }, evento: null, escala: null, plano: null };
+} & CommunityDay;
+export const QUIET_DAY: Today = { aviso: null, mostrar: { versiculo: true, evento: true }, evento: null, escala: null, plano: null, dia: { itens: [], total: 0, fora: true }, cultos: [], horarios: "", reserva: null, equipes: null };
 // A recepção e o cartão do mural abrem juntos: uma busca serve aos dois.
 let kept: { of: string; at: number; data: Promise<Today> } | null = null;
 export const forgetToday = () => { kept = null; };

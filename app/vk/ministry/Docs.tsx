@@ -8,10 +8,10 @@ import { say, sayError } from "../say";
 import Sheet from "../Sheet";
 import { agoLong } from "../time";
 import { Block, Btn, Empty, Hold, Ic, Icn, Wait } from "../ui";
+import { ACCEPT, sendFile } from "./song-files";
 
 type Doc = { id: string; nome: string; tipo: string; tamanho: number; autorNome: string; criado: string; meu: boolean; canDelete: boolean };
 type State = { canAdd: boolean; documentos: Doc[] };
-const ACCEPT = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp,.mp3,.m4a", MAX = 20 * 1024 * 1024;
 export const weight = (bytes: number) => bytes >= 1048576 ? `${(bytes / 1048576).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 const kind = (doc: Doc): [string, AppIconName] => doc.tipo.startsWith("image/") ? ["Imagem", "img"] : doc.tipo.startsWith("audio/") ? ["Áudio", "music"] : [({ pdf: "PDF", doc: "Word", docx: "Word", xls: "Excel", xlsx: "Excel", csv: "Planilha", ppt: "PowerPoint", pptx: "PowerPoint" } as Record<string, string>)[doc.nome.split(".").pop()!.toLowerCase()] || "Texto", "doc"];
 
@@ -27,10 +27,7 @@ export default function TeamDocs({ ministryId, now }: { ministryId: number; now:
     try {
       for (const [index, file] of files.entries()) {
         setSending(files.length > 1 ? `Enviando ${index + 1} de ${files.length}` : "Enviando");
-        if (!file.size || file.size > MAX) throw new Error(`“${file.name}” passa de 20 MB. Envie um arquivo menor.`);
-        const response = await fetch(path, { method: "PUT", headers: { "Content-Type": "application/octet-stream", "X-Vinkulo-Name": encodeURIComponent(file.name) }, body: file });
-        const data = await response.json().catch(() => null) as { error?: string } | null;
-        if (!response.ok) throw new Error(data?.error || "Não foi possível enviar o documento.");
+        await sendFile(ministryId, file);
         sent++;
       }
       say({ i: "check", snd: "env", t: sent > 1 ? `${sent} documentos enviados` : "Documento enviado", s: "Quem é da equipe já pode ver" });

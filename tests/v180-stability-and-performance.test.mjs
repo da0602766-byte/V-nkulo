@@ -5,12 +5,12 @@ import test from "node:test";
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 test("ações administrativas sincronizam sem esconder toda a tela", async () => {
-  const [owner] = await Promise.all([ read("app/components/OwnerWorkspace.tsx"),
+  const [owner] = await Promise.all([ read("app/vk/owner/data.ts"),
   ]);
 
-  assert.match(owner, /const load = useCallback\(async \(quiet = false\)/);
-  assert.match(owner, /if \(!quiet\) setLoading\(true\)/);
-  assert.ok((owner.match(/await load\(true\)/g) || []).length >= 5);
+  // Recarregar mantém os dados na tela até a resposta nova chegar.
+  assert.match(owner, /const now = state\?\.turn === turn \? state : null/);
+  assert.doesNotMatch(owner, /setState\(null\)/);
 });
 
 test("tipos centrais de tenant e banco permanecem explícitos", async () => {

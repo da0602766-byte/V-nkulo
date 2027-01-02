@@ -4,6 +4,7 @@ import type { AppIconName } from "../components/AppIcon";
 export type Tip = { id: string; t: string; b?: string; i: AppIconName; /** Área que o botão abre. */ area?: string; event?: string; needs?: string; owner?: true };
 const TIPS: readonly Tip[] = [
   { id: "favoritas", t: "Segure uma aba do menu e ela vai para as suas favoritas", i: "star", b: "Organizar menu", event: "vinkulo:organize-menu" },
+  { id: "calendario-fora", t: "O calendário do seu celular também pode aparecer aqui, só para você", i: "cal", area: "eventos", event: "vinkulo:outside-calendar", b: "Trazer calendário" },
   { id: "foto", t: "Toque duas vezes numa foto do mural para ver de pertinho", i: "img" },
   { id: "pedido", t: "Dá para acompanhar cada passo do seu pedido de oração", i: "hands", area: "solicitacoes", b: "Ver pedidos" },
   { id: "agenda", t: "O Calendário também guarda compromissos só seus", i: "cal", area: "eventos", b: "Abrir calendário" },

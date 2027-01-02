@@ -8,12 +8,17 @@ import { k } from "../k";
 import { buzz } from "../nav";
 import Page from "../page";
 import { say, sayError } from "../say";
+import PlaceField from "../Place";
 import Sheet from "../Sheet";
 import { Decline, hour, type Respond } from "../Trip";
 import { cap, moment } from "../time";
 import { Block, Btn, Empty, Hold, Ic, Icn, Item, Note, Opt, Tag } from "../ui";
 import { Answer, Checks, LinkItems, Person, Songs } from "./parts";
 import { AccessSheet, ShareSchedule } from "./Share";
+import CheckSongs from "./CheckSongs";
+import SongFinder from "./SongFinder";
+import SongLine, { SongPick } from "./SongLine";
+import { MAX_LINKS } from "./songs";
 import { arrival, crew, dayText, hourText, localInput, over, plural, STATUS, thread, type Assignment, type Link, type Ministry, type Schedule, type Volunteer } from "./model";
 import type { Store } from "./store";
 
@@ -74,7 +79,7 @@ export default function ScheduleView({ store, schedule, ministry, now, respond, 
         return manage ? <div key={item.id} className={k("item")}><button type="button" className={k("lado")} aria-label={`Opções de ${item.nome}`} onClick={() => setPerson(item)}><Av p={face(item)} /><Name item={item} /></button>{end}</div> : <Person key={item.id} item={item} x={item.funcao} end={end} />;
       })}</div> : <Empty i="people" t="Ninguém escalado" s="Adicione pessoas para publicar esta escala.">{manage && <Btn c="s sml" i="plus" onClick={() => setOpen("add")}>Adicionar pessoa</Btn>}</Empty>}</Block>
       {checks.length > 0 && <Block t="Checklist"><Checks store={store} schedule={schedule} items={checks} /></Block>}
-      {(schedule.repertorio.length > 0 || schedule.links_recursos.length > 0) && <Block t={schedule.ministerio_categoria === "LOUVOR" ? "Repertório" : "Materiais"} link={manage && !done ? <button type="button" className={k("link")} onClick={() => setOpen("songs")}>Ajustar</button> : undefined}><Songs items={schedule.repertorio} links={schedule.links_recursos} onOpen={(t, list) => setLinks({ t, list })} /></Block>}
+      {(schedule.repertorio.length > 0 || schedule.links_recursos.length > 0) && <Block t={schedule.ministerio_categoria === "LOUVOR" ? "Repertório" : "Materiais"} link={manage && !done ? <button type="button" className={k("link")} onClick={() => setOpen("songs")}>Ajustar</button> : undefined}><Songs ministryId={schedule.ministerio_categoria === "LOUVOR" ? schedule.ministerio_id : 0} items={schedule.repertorio} links={schedule.links_recursos} onOpen={(t, list) => setLinks({ t, list })} /></Block>}
       {schedule.observacoes && <Block t="Observações"><p className={k("mute")} style={{ whiteSpace: "pre-wrap", maxWidth: "60ch" }}>{schedule.observacoes}</p></Block>}
     </div><aside><Block t="Fio do Ministério" link={manage ? <button type="button" className={k("link")} onClick={() => setOpen("steps")}>Etapas</button> : undefined}><ol className={k("thread")}>{nodes.map((node, index) => { const inside = <><span className={k("dt")}>{node.done && <Ic n="check" s={15} />}</span><b className={k("b")}>{node.t}</b><p className={k("mute sm")}>{node.s}</p></>;
       return <li key={node.id} className={k(node.done ? "done" : index === at ? "now" : "")}>{node.step && canSteps ? <button type="button" className={k("etp")} aria-pressed={node.done} onClick={() => void mark(node.step!)}>{inside}</button> : inside}</li>; })}</ol></Block>
@@ -157,7 +162,7 @@ function EditSheet({ store, schedule, ministry, onClose }: { store: Store; sched
     <label className={k("field")}><span>Começa</span><input type="datetime-local" value={draft.from} onChange={(event) => set({ from: event.target.value })} /></label>
     <label className={k("field")}><span>Termina</span><input type="datetime-local" value={draft.to} onChange={(event) => set({ to: event.target.value })} /></label>
     <label className={k("field")}><span>Equipe chega</span><input type="time" value={draft.chegada} onChange={(event) => set({ chegada: event.target.value })} /></label>
-    <label className={k("field")}><span>Local</span><input value={draft.local} maxLength={180} onChange={(event) => set({ local: event.target.value })} /></label>
+    <PlaceField value={draft.local} max={180} recent={store.schedules.map((item) => item.local)} onChange={(local) => set({ local })} />
     <label className={k("field")}><span>Responsável pela escala</span><select value={draft.lead} onChange={(event) => set({ lead: event.target.value })}><option value="">Definir depois</option>{(ministry?.voluntarios || []).map((person) => <option key={person.id} value={person.usuario_id}>{person.nome}</option>)}{schedule.responsavel_usuario_id && !ministry?.voluntarios.some((person) => person.usuario_id === schedule.responsavel_usuario_id) && <option value={schedule.responsavel_usuario_id}>{schedule.responsavel_nome}</option>}</select></label>
     {store.teams.length > 0 && <TeamDuties teams={store.teams} value={teams} onChange={setTeams} />}
     <label className={k("field")}><span>Observações</span><textarea value={draft.observacoes} maxLength={1200} rows={4} onChange={(event) => set({ observacoes: event.target.value })} /></label></div></Sheet>;
@@ -172,7 +177,7 @@ export function TeamDuties({ teams, value, onChange }: { teams: Store["teams"]; 
 }
 
 function SongsSheet({ store, schedule, onClose }: { store: Store; schedule: Schedule; onClose: () => void }) {
-  const [names, setNames] = useState(schedule.repertorio), [links, setLinks] = useState<Link[]>(schedule.links_recursos), [typed, setTyped] = useState("");
+  const [names, setNames] = useState(schedule.repertorio), [links, setLinks] = useState<Link[]>(schedule.links_recursos), [typed, setTyped] = useState(""), [checking, setChecking] = useState(false), [ok, setOk] = useState<string[]>([]);
   const library = store.library.filter((item) => item.ministerio_id === schedule.ministerio_id);
   const toggle = (item: (typeof library)[number]) => {
     if (names.includes(item.titulo)) { setNames(names.filter((name) => name !== item.titulo)); setLinks(links.filter((link) => link.titulo !== item.titulo)); return; }
@@ -180,11 +185,16 @@ function SongsSheet({ store, schedule, onClose }: { store: Store; schedule: Sche
     setLinks([...links, ...item.links.filter((link) => !links.some((other) => other.url === link.url)).map((link) => ({ id: String(link.id), tipo: link.tipo, titulo: item.titulo, url: link.url }))]);
   };
   const add = (event: FormEvent) => { event.preventDefault(); const name = typed.trim(); if (name && !names.includes(name)) setNames([...names, name]); setTyped(""); };
+  const drop = (name: string) => { setNames((list) => list.filter((other) => other !== name)); setLinks((list) => list.filter((link) => link.titulo !== name)); };
+  const pick = (name: string, found: Link[]) => { if (names.includes(name)) return; setNames([...names, name]); setLinks([...links, ...found.filter((link) => !links.some((other) => other.url === link.url)).map((link) => ({ ...link, titulo: name }))]); };
   const worship = schedule.ministerio_categoria === "LOUVOR";
-  return <Sheet t={worship ? "Repertório" : "Materiais"} onClose={onClose} foot={<Btn run={async () => { await store.act(`/api/pilot/escalas/${schedule.id}`, { ...base(schedule), repertorio: names, links }, "PATCH", "Não foi possível salvar."); return () => { onClose(); say({ i: "music", t: worship ? "Repertório salvo" : "Materiais salvos" }); }; }}>Salvar</Btn>}>
-    <div className={k("stack")}><form onSubmit={add} className={k("row")} style={{ gap: 8 }}><label className={k("field g")}><span className={k("sr")}>Adicionar</span><input value={typed} maxLength={140} onChange={(event) => setTyped(event.target.value)} placeholder={worship ? "Nome da música" : "Nome do material"} /></label><button className={k("ib fill")} aria-label="Adicionar" disabled={!typed.trim()}><Ic n="plus" /></button></form>
-      {names.length > 0 && <div className={k("list")}>{names.map((name, index) => <div key={name} className={k("item ln2")}><Icn n="music" c="v" /><b className={k("b g")}>{name}</b><button type="button" className={k("ib")} aria-label={`Subir ${name}`} disabled={!index} onClick={() => setNames(names.map((other, at) => at === index - 1 ? name : at === index ? names[index - 1] : other))}><span style={{ transform: "rotate(180deg)" }}><Ic n="down" s={18} /></span></button><button type="button" className={k("ib")} aria-label={`Tirar ${name}`} onClick={() => { setNames(names.filter((other) => other !== name)); setLinks(links.filter((link) => link.titulo !== name)); }}><Ic n="x" s={18} /></button></div>)}</div>}
-      {library.length > 0 && <><b className={k("b")}>Da biblioteca</b>{library.map((item) => <Opt key={item.id} on={names.includes(item.titulo)} go={() => toggle(item)}><Icn n={worship ? "music" : "book"} /><span className={k("g")}><b className={k("b")}>{item.titulo}</b><span className={k("mute sm")} style={{ display: "block" }}>{item.links.length ? plural(item.links.length, "link", "links") : "Sem links"}</span></span></Opt>)}</>}</div></Sheet>;
+  const known = (name: string) => schedule.links_recursos.some((link) => link.titulo === name) || library.some((item) => item.titulo === name && item.links.length > 0);
+  const toCheck = worship ? names.filter((name) => !known(name)).map((title) => ({ title, links: links.filter((link) => link.titulo === title) })) : [], missing = toCheck.filter((item) => !ok.includes(item.title)).length;
+  return <Sheet t={checking ? "Confira as músicas" : worship ? "Repertório" : "Materiais"} stepKey={checking ? "conferir" : "lista"} onBack={checking ? () => setChecking(false) : undefined} onClose={onClose} foot={missing ? <Btn disabled={checking} onClick={() => setChecking(true)}>{checking ? `Falta conferir ${missing}` : `Conferir ${plural(missing, "música", "músicas")}`}</Btn> : <Btn run={async () => { await store.act(`/api/pilot/escalas/${schedule.id}`, { ...base(schedule), repertorio: names, links: links.slice(0, MAX_LINKS) }, "PATCH", "Não foi possível salvar."); return () => { onClose(); say({ i: "music", t: worship ? "Repertório salvo" : "Materiais salvos" }); }; }}>Salvar</Btn>}>
+    {checking ? <CheckSongs ministryId={schedule.ministerio_id} items={toCheck} ok={ok} onLinks={(title, found) => setLinks((was) => [...was.filter((link) => link.titulo !== title), ...found.map((link) => ({ ...link, titulo: title }))])} onOk={(title, on) => setOk((was) => on ? [...was.filter((name) => name !== title), title] : was.filter((name) => name !== title))} />
+    : <div className={k("stack")}>{worship ? <SongFinder ministryId={schedule.ministerio_id} library={library} chosen={names} room={MAX_LINKS - links.length} onPick={pick} onDrop={drop} /> : <form onSubmit={add} className={k("row")} style={{ gap: 8 }}><label className={k("field g")}><span className={k("sr")}>Adicionar</span><input value={typed} maxLength={140} onChange={(event) => setTyped(event.target.value)} placeholder="Nome do material" /></label><button className={k("ib fill")} aria-label="Adicionar" disabled={!typed.trim()}><Ic n="plus" /></button></form>}
+      {worship && names.length > 0 && <b className={k("b")}>{plural(names.length, "música escolhida", "músicas escolhidas")}</b>}{names.length > 0 && <div className={k("list")}>{names.map((name, index) => <div key={name} className={k("item ln2")}><Icn n={worship ? "music" : "book"} c="v" /><b className={k("b g")}>{name}</b><button type="button" className={k("ib")} aria-label={`Subir ${name}`} disabled={!index} onClick={() => setNames(names.map((other, at) => at === index - 1 ? name : at === index ? names[index - 1] : other))}><span style={{ transform: "rotate(180deg)" }}><Ic n="down" s={18} /></span></button><button type="button" className={k("ib")} aria-label={`Tirar ${name}`} onClick={() => drop(name)}><Ic n="x" s={18} /></button></div>)}</div>}
+      {library.length > 0 && <><b className={k("b")}>Da biblioteca</b>{worship ? <div>{library.map((item) => { const on = names.includes(item.titulo); return <SongLine key={item.id} id={`ajustar:${item.id}`} ministryId={schedule.ministerio_id} title={item.titulo} links={item.links} sub={item.links.length ? plural(item.links.length, "link", "links") : "Sem links"} end={<SongPick name={item.titulo} on={on} go={() => toggle(item)} />} />; })}</div> : library.map((item) => <Opt key={item.id} on={names.includes(item.titulo)} go={() => toggle(item)}><Icn n={worship ? "music" : "book"} /><span className={k("g")}><b className={k("b")}>{item.titulo}</b><span className={k("mute sm")} style={{ display: "block" }}>{item.links.length ? plural(item.links.length, "link", "links") : "Sem links"}</span></span></Opt>)}</>}</div>}</Sheet>;
 }
 
 /** Lista curta e ordenada de etapas: usada na escala e no modelo do ministério. */

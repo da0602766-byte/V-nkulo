@@ -165,15 +165,10 @@ test("o rótulo Hoje/Ontem não é calculado durante a renderização", async ()
   assert.match(corpo, /if \(!agora\) return "";/);
 });
 
-test("a área do proprietário mostra o escopo global sem exigir clique", async () => {
-  const owner = await read("app/components/OwnerWorkspace.tsx");
-  assert.match(owner, /Console do proprietário · Escopo global/);
-  const shell = await read("app/components/OwnerConsoleShell.tsx");
-  assert.match(shell, /<strong>Escopo global<\/strong>/);
-  // A versão antiga ficava dentro de um <details> fechado.
-  assert.doesNotMatch(owner, /owner-scope-note/);
+test("a área do proprietário se identifica no topo, sem exigir clique", async () => {
+  const owner = await read("app/vk/owner/Owner.tsx");
+  assert.match(owner, /Proprietário/);
   const styles = await read("app/globals.css");
-  assert.match(styles, /\.owner-scope-banner-v5/);
   // A regra órfã saiu junto, com o verde que estava fora da paleta.
   assert.doesNotMatch(styles, /owner-scope-note/);
 });

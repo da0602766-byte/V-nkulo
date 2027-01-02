@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
-import OwnerWorkspace from "../components/OwnerWorkspace";
+import Owner from "../vk/owner/Owner";
 import { getPilotFeatureState } from "../lib/pilot-data";
 import { getSessionState } from "../lib/local-auth";
-import { getPlatformBranding } from "../lib/platform-branding";
 import { getActiveTenantContext } from "../lib/tenant";
 
 export const dynamic = "force-dynamic";
@@ -13,19 +12,14 @@ export default async function OwnerPage() {
 
   const tenant = await getActiveTenantContext(session.user);
   const currentCommunityId = tenant.context?.comunidadeId || 0;
-  const [features, branding] = await Promise.all([
-    getPilotFeatureState(currentCommunityId),
-    getPlatformBranding(),
-  ]);
+  const features = await getPilotFeatureState(currentCommunityId);
 
   return (
-    <OwnerWorkspace
-      ownerName={session.user.nome}
-      ownerPhoto={session.user.foto_perfil || ""}
-      brandName={branding.siteName}
-      brandLogo={branding.logoUrl}
+    <Owner
+      me={{ id: session.user.id, nome: session.user.nome, foto: session.user.foto_perfil || "" }}
+      email={session.user.email}
       features={features}
-      currentCommunityId={currentCommunityId}
+      community={tenant.context ? { id: currentCommunityId, nome: tenant.context.comunidadeNome } : null}
     />
   );
 }

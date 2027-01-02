@@ -372,7 +372,7 @@ test("padrão global evita divergência, dá acesso total ao proprietário e res
     readFile(new URL("../app/api/pilot/pastoral-dashboard/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/components/PilotDashboard.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/api/proprietario/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/OwnerWorkspace.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/vk/owner/Communities.tsx", import.meta.url), "utf8"),
   ]);
   assert.match(tenant, /'SUPERADMIN' AS papel/);
   assert.match(tenant, /communityAccess: user\.system_owner \? "OWNER"/);
@@ -387,11 +387,9 @@ test("padrão global evita divergência, dá acesso total ao proprietário e res
   assert.match(ownerApi, /ALTERAR_STATUS_COMUNIDADE/);
   assert.match(ownerApi, /COMUNIDADE_RESTAURADA_PELO_PROPRIETARIO/);
   assert.match(ownerApi, /Esta área é exclusiva do proprietário do sistema/);
-  assert.match(ownerPage, /Escopo global/);
-  assert.match(ownerPage, /Abrir com acesso integral/);
-  assert.match(ownerPage, /Restaurar e ativar/);
-  assert.match(ownerPage, /Recolher lista/);
-  assert.match(ownerPage, /Página \{safeDirectoryPage \+ 1\}/);
+  assert.match(ownerPage, /Abrir comunidade/);
+  assert.match(ownerPage, /Reativar comunidade/);
+  assert.match(ownerPage, /Mostrar mais/);
 });
 
 test("conversas ficam no perfil, isolam comunidade e exigem vínculo ativo dos dois lados", async () => {

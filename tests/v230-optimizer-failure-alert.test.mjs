@@ -124,11 +124,10 @@ test("uma falha na manutenção automática fica registrada até a próxima exec
 
 test("painel do otimizador mostra um alerta visível quando a última tentativa falhou", async () => {
   const [component, css] = await Promise.all([
-    readFile(new URL("../app/components/PlatformOptimizerWorkspace.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/vk/owner/Health.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
-  assert.match(component, /function lastRunFailed/);
-  assert.match(component, /platform-optimizer-alert/);
-  assert.match(component, /A manutenção automática falhou em/);
+  assert.match(component, /lastErrorAt && <Note i="alert"/);
+  assert.match(component, /A última limpeza falhou/);
   assert.match(css, /\.platform-optimizer-alert \{/);
 });

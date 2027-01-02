@@ -31,7 +31,7 @@ test("compartilhamento fica curto e histórico cancelável fica na aba do minist
 
 test("cadastro e aprovação preservam seleção de módulos com dependências e bloqueio real", () => {
   const catalog = source("app/lib/community-modules.ts");
-  const owner = source("app/components/OwnerWorkspace.tsx");
+  const owner = source("app/vk/owner/Requests.tsx");
   const ownerApi = source("app/api/proprietario/route.ts");
   const tenant = source("app/lib/tenant.ts");
   const dashboard = source("app/components/PilotDashboard.tsx");
@@ -40,30 +40,26 @@ test("cadastro e aprovação preservam seleção de módulos com dependências e
   assert.match(catalog, /dependencies: \["cells"\]/);
   assert.match(catalog, /toggleCommunityModule/);
   assert.match(catalog, /filterPermissionsForCommunityModules/);
-  assert.match(owner, /form\.getAll\("modules"\)/);
+  assert.match(owner, /toggleCommunityModule\(modules, item\.key/);
+  assert.match(owner, /modules\.length > 0/);
   assert.match(ownerApi, /community_modules:/);
   assert.match(tenant, /filterPermissionsForCommunityModules\(permissions, modules\)/);
   assert.match(dashboard, /VIEW_MODULE/);
 });
 
 test("central do proprietário e categorias possuem layout responsivo padronizado", () => {
-  const owner = source("app/components/OwnerWorkspace.tsx");
+  const owner = source("app/vk/owner/Owner.tsx") + source("app/vk/owner/Settings.tsx") + source("app/vk/owner/Home.tsx");
   const dashboard = source("app/components/PilotDashboard.tsx");
   const panelPage = source("app/painel/page.tsx");
   const css = source("app/globals.css");
 
-  assert.match(owner, /OwnerExecutiveOverview/);
-  assert.match(owner, /OwnerDecisionQueue/);
-  assert.match(owner, /Indicadores da plataforma/);
-  assert.match(owner, /<table className="oc-table">/);
-  assert.match(owner, /tab === "editorial"/);
-  assert.match(owner, /tab === "statistics"/);
+  for (const area of ["Home", "Requests", "Communities", "People", "Plans", "Notices", "Health", "Settings"]) assert.match(owner, new RegExp(`\\./${area}"`));
   assert.match(owner, /EditorialAutomationWorkspace/);
-  assert.match(owner, /StatisticsWorkspace/);
+  assert.match(owner, /<Growth/);
+  assert.match(source("app/vk/owner/owner.css"), /@media\(min-width:960px\)/);
   assert.doesNotMatch(owner, /\/painel\?view=editorial/);
   assert.doesNotMatch(owner, /\/painel\?view=estatisticas/);
   assert.doesNotMatch(dashboard, /PLATFORM_TOOL_VIEWS/);
   assert.doesNotMatch(panelPage, /"editorial"|"estatisticas"|"plataforma"/);
-  assert.match(css, /\.owner-insights-grid/);
   assert.match(css, /@media\(max-width:760px\)/);
 });

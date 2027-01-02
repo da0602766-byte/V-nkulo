@@ -41,6 +41,14 @@ export async function getPlace(communityId: number) {
   return readPlace(row?.valor);
 }
 
+/** Rua, bairro e cidade do CEP cadastrado, sem o CEP. Fora do ar, fica o que já está guardado. */
+export async function communityAddress(communityId: number) {
+  const place = await getPlace(communityId);
+  if (!place) return "";
+  const found = await lookupCep(place.cep), street = found.state === "ok" ? found.address.logradouro : "";
+  return [street, place.bairro, cityOf(place)].filter(Boolean).join(", ").slice(0, 120);
+}
+
 export const savePlace = (communityId: number, place: CommunityPlace | null, userId: number) => place
   ? getD1().prepare(`INSERT INTO configuracoes (chave, valor, atualizado_por, atualizado_em) VALUES (?, ?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizado_por = excluded.atualizado_por, atualizado_em = CURRENT_TIMESTAMP`).bind(placeKey(communityId), JSON.stringify(place), String(userId))

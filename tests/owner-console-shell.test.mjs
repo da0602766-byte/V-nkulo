@@ -1,23 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('desktop collapse is scoped to the sidebar, not the mobile dialog', () => {
-  const css = read('app/owner-console.css');
-  assert.match(css, /\.is-collapsed \.oc-sidebar :is\(/);
-  assert.match(css, /\.is-collapsed \.oc-sidebar \.oc-nav button/);
-  assert.doesNotMatch(css, /\.is-collapsed :is\(/);
+test('the owner page shares the community frame, menus and notifications', () => {
+  const shell = read('app/vk/owner/Owner.tsx');
+  for (const part of [/<Rail/, /<Top/, /<Dock/, /PilotNotificationCenter/]) assert.match(shell, part);
+  assert.match(read('app/proprietario/page.tsx'), /vk\/owner\/Owner/);
 });
 
-test('owner dialogs use native modal focus and searchable real directories', () => {
-  const shell = read('app/components/OwnerConsoleShell.tsx');
-  assert.match(shell, /\.showModal\(\)/);
-  assert.match(shell, /onCancel=\{\(\) => setModal\(null\)\}/);
-  assert.match(shell, /index < 0 \? \(event.key === "ArrowDown" \? 0 : buttons.length - 1\)/);
-  assert.match(shell, /AbortController/);
-  assert.match(shell, /PilotNotificationCenter/);
+test('replaced owner screens are gone together with their sidebar rules', () => {
+  for (const file of ['OwnerWorkspace.tsx', 'OwnerConsoleShell.tsx', 'OwnerOperationsWorkspace.tsx', 'PlatformOptimizerWorkspace.tsx']) assert.equal(existsSync(new URL(`../app/components/${file}`, import.meta.url)), false);
+  assert.doesNotMatch(read('app/owner-console.css'), /\.oc-(?:sidebar|nav|topbar)\b/);
 });
 
 test('owner console stylesheet loads after legacy owner styles', () => {

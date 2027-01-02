@@ -4,6 +4,7 @@ import { parkingClosedMark, parkingOff } from "../../lib/event-parking";
 import { k } from "../k";
 import { buzz } from "../nav";
 import { say } from "../say";
+import PlaceField from "../Place";
 import Sheet from "../Sheet";
 import { snd } from "../sound";
 import { Btn, Ic, Note, Seg, Tog } from "../ui";
@@ -120,7 +121,7 @@ export default function EditSheet({ target, book, store, can, onClose, onSaved, 
     {!moving && <div className={k("stack")} style={{ marginTop: 18, gap: 16 }}>
       {s.k === "ta" ? <>{can.manage && store.people.length > 1 && <label className={k("field")}><span>Quem faz</span><select value={s.w} onChange={(event) => set({ w: Number(event.target.value) })}>{!store.people.some((person) => person.id === s.w) && <option value={s.w}>{old?.who || "Você"}</option>}{store.people.map((person) => <option key={person.id} value={person.id}>{person.nome}</option>)}</select></label>}
         <div><div className={k("lab")} style={{ marginBottom: 8 }}>Prioridade</div><Seg label="Prioridade" items={["Alta", "Média", "Baixa"]} at={s.pr - 1} go={(index) => tap({ pr: index + 1 as 1 })} /></div></>
-        : <label className={k("field")}><span>Onde <span className={k("mute")}>(opcional)</span></span><input maxLength={180} value={s.l} placeholder="Endereço ou sala" onChange={(event) => setDraft((was) => ({ ...was, l: event.target.value }))} /></label>}
+        : <PlaceField label={<>Onde <span className={k("mute")}>(opcional)</span></>} max={180} value={s.l} placeholder="Endereço ou sala" recent={book.all.filter((item) => item.c === "ev" || item.c === "es").map((item) => item.l)} onChange={(l) => setDraft((was) => ({ ...was, l }))} />}
       {!s.none && !s.draft && <div><Leads value={s.lb} left={((s.all ? stamp(s.d, 0) : slot.a0) - book.now) / 60000} go={(lb) => tap({ lb })} /></div>}
       {s.k === "co" && <><div className={k("card")} style={{ padding: "4px 16px" }}><Tog t="Mostrar para a comunidade" s={s.pub ? "Título, horário e local ficam visíveis" : "Só você vê este compromisso"} on={s.pub} go={(pub) => set({ pub })} /><Tog t="Dia inteiro" s="Sem hora para começar" on={s.all} go={(all) => set({ all, far: false })} />{old && <Tog t="Já foi feito" s="Fica riscado no calendário" on={s.done} go={(done) => set({ done })} />}</div>
         {s.pub && <div className={k("note v rise")}><Ic n="eye" s={20} /><span>{shared ? "A liderança confere antes de aparecer para todos. As observações continuam só suas." : "Todos os membros vão ver. As observações continuam só suas."}</span></div>}</>}

@@ -6,12 +6,11 @@ const root = new URL("../", import.meta.url);
 const source = (path) => readFile(new URL(path, root), "utf8");
 
 test("cabeçalhos públicos e comunitários recolhem; console do proprietário mantém barra fixa", async () => {
-  const [behavior, layout, publicHeader, owner, styles] = await Promise.all([source("app/components/SmartScrollHeader.tsx"), source("app/layout.tsx"), source("app/components/PublicHeader.tsx"), source("app/components/OwnerWorkspace.tsx"), source("app/globals.css")]);
+  const [behavior, layout, publicHeader, owner, styles] = await Promise.all([source("app/components/SmartScrollHeader.tsx"), source("app/layout.tsx"), source("app/components/PublicHeader.tsx"), source("app/vk/owner/Owner.tsx"), source("app/globals.css")]);
   assert.match(layout, /<SmartScrollHeader \/>/);
   assert.match(publicHeader, /data-smart-scroll-header/);
   assert.doesNotMatch(owner, /data-smart-scroll-header/);
-  const consoleStyles = await source("app/owner-console.css");
-  assert.match(consoleStyles, /\.oc-topbar \{ position: fixed/);
+  assert.match(owner, /<Top/);
   assert.match(behavior, /delta > 8 && currentY > 110/);
   assert.match(behavior, /delta < -8/);
   assert.match(styles, /\[data-smart-scroll-header\]\[data-scroll-hidden="true"\]/);

@@ -135,7 +135,7 @@ test('folha: abre com o foco nela, fecha com Esc e devolve o foco a quem abriu',
 });
 
 const replyAll=async(lab,from,{items=[],status=200}={})=>{for(const request of lab.requests.slice(from)){
-  const data=status>=400?{error:'Calendário indisponível'}:/tarefas/.test(request.url)?{itens:[],responsaveis:[],usuarioId:1,lidera:false,limitado:false}:/lembretes/.test(request.url)?{itens:{},lista:[],man:true,conf:true,mud:true}:/eventos/.test(request.url)?{eventos:[]}:{itens:items,limitado:false};
+  const data=status>=400?{error:'Calendário indisponível'}:/\/fora/.test(request.url)?{calendarios:[],itens:[]}:/tarefas/.test(request.url)?{itens:[],responsaveis:[],usuarioId:1,lidera:false,limitado:false}:/lembretes/.test(request.url)?{itens:{},lista:[],man:true,conf:true,mud:true}:/eventos/.test(request.url)?{eventos:[]}:{itens:items,limitado:false};
   await request.reply(data,status);}await settle();};
 const entry=(id,titulo)=>({id:`agenda-${id}`,camada:'PESSOAL',origemId:id,titulo,descricao:'',local:'',iniciaEm:'2026-12-30T15:00:00.000Z',terminaEm:'2026-12-30T16:00:00.000Z',status:'PLANEJADO',visibilidade:'PRIVADO',versao:1});
 

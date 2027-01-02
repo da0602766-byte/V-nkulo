@@ -93,17 +93,7 @@
   .pilot-dashboard[data-motion-experience="premium"] :is(.pilot-mobile-menu-grid,.pilot-mobile-action-grid)>button:active { transform:scale(.96); }
 }
 
-/* The separate visitor and owner workspaces use the same interaction language. */
-.owner-console[data-motion-experience="premium"] .oc-nav button {
-  border-radius:12px; transition:background-color .22s,color .22s,transform .24s var(--vm-ease);
-}
-.owner-console[data-motion-experience="premium"] .oc-nav button[aria-current="page"] {
-  box-shadow:inset 3px 0 var(--vm-accent),0 4px 14px color-mix(in srgb,var(--vm-accent) 11%,transparent);
-  animation:vm-nav-select .32s var(--vm-ease) backwards;
-}
-@media (hover:hover) and (pointer:fine) {
-  .owner-console[data-motion-experience="premium"] .oc-nav button:hover { transform:translateX(2px); }
-}
+/* The separate visitor workspace uses the same interaction language. */
 
 /* Priority gets a restrained glow and two finite pulses, never a permanent flash. */
 [data-motion-experience="premium"] :is(.central-stat-cards > .needs-attention,.central-action-row[data-priority="replacement"],.central-hero-notice) {
@@ -162,11 +152,11 @@
     display:inline-block; transition:scale .25s var(--vm-snap);
   }
   .pilot-dashboard[data-motion-experience="premium"] .pilot-sidebar-toggle:active>span { scale:.78; }
-  [data-motion-experience="premium"] :is(.pilot-command-search-trigger,.pilot-notification-trigger,.pilot-message-shortcut,.pilot-user-trigger,.pilot-sidebar-toggle,.oc-search-trigger,.oc-icon-button,.oc-collapse,.vp-menu-toggle) {
+  [data-motion-experience="premium"] :is(.pilot-command-search-trigger,.pilot-notification-trigger,.pilot-message-shortcut,.pilot-user-trigger,.pilot-sidebar-toggle,.vp-menu-toggle) {
     transition:scale .2s var(--vm-snap), translate .22s var(--vm-ease), box-shadow .22s,border-color .22s,background-color .22s;
   }
-  [data-motion-experience="premium"] :is(.pilot-command-search-trigger,.pilot-notification-trigger,.pilot-message-shortcut,.pilot-user-trigger,.pilot-sidebar-toggle,.oc-search-trigger,.oc-icon-button,.oc-collapse,.vp-menu-toggle):not(:disabled):active { scale:.94; }
-  [data-motion-experience="premium"] :is(.pilot-notification-trigger>b,.oc-nav button>b,.oc-notification-dot) {
+  [data-motion-experience="premium"] :is(.pilot-command-search-trigger,.pilot-notification-trigger,.pilot-message-shortcut,.pilot-user-trigger,.pilot-sidebar-toggle,.vp-menu-toggle):not(:disabled):active { scale:.94; }
+  [data-motion-experience="premium"] :is(.pilot-notification-trigger>b) {
     animation:vm-badge-arrive .42s var(--vm-snap) both;
     box-shadow:0 2px 8px color-mix(in srgb,var(--vm-accent) 30%,transparent);
   }
@@ -198,7 +188,7 @@
     box-shadow:0 5px 20px color-mix(in srgb,var(--vm-accent) 13%,transparent);
   }
   @media (hover:hover) and (pointer:fine) {
-    [data-motion-experience="premium"] :is(.pilot-command-search-trigger,.pilot-notification-trigger,.pilot-message-shortcut,.pilot-user-trigger,.oc-search-trigger,.oc-icon-button,.oc-collapse,.vp-menu-toggle):not(:disabled):hover {
+    [data-motion-experience="premium"] :is(.pilot-command-search-trigger,.pilot-notification-trigger,.pilot-message-shortcut,.pilot-user-trigger,.vp-menu-toggle):not(:disabled):hover {
       translate:0 -2px;
       box-shadow:0 4px 16px color-mix(in srgb,var(--vm-accent) 24%,transparent);
     }

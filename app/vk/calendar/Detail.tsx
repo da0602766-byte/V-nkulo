@@ -44,7 +44,7 @@ export default function Detail({ item, book, store, can, acts }: { item: Entry; 
   }
   async function reply(yes: boolean) { snd(yes ? "ok" : "desf"); buzz(8); try { await store.answer(item, yes); } catch (cause) { sayError(cause); } }
 
-  const canRemind = item.a0 > 0 && !past && !item.done && !item.off && (item.c === "ev" ? publicEvent : item.c === "es" ? item.mine : true);
+  const canRemind = item.c !== "fo" && item.a0 > 0 && !past && !item.done && !item.off && (item.c === "ev" ? publicEvent : item.c === "es" ? item.mine : true);
   const poll = event?.enquete, going = Number(event?.confirmacoes || 0), full = Boolean(event?.capacidade && going >= event.capacidade && item.goes !== "s"), park = can.park && publicEvent && !past && hasParking(event);
   const fixable = item.edit ? item : clash.find((other) => other.edit);
   const foot = item.wait && can.manage ? <><Btn c="bad" onClick={() => acts.refuse(item)}>Recusar</Btn><Btn i="check" run={() => acts.approve(item)}>Aprovar</Btn></>
@@ -62,10 +62,10 @@ export default function Detail({ item, book, store, can, acts }: { item: Entry; 
       {item.c === "ev" && event && event.categoria !== "OUTRO" && <Tag>{CATEGORIES[event.categoria] || event.categoria}</Tag>}
       {item.off && <Tag c="bad">Cancelado</Tag>}{item.c === "ev" && item.raw.status === "RASCUNHO" && <Tag c="warn">Rascunho, só a gestão vê</Tag>}
       {item.c === "es" && item.st && <Tag>{item.st}</Tag>}
-      {item.c === "co" ? item.pub ? <Tag c={item.wait ? "warn" : ""}>{item.wait ? "Aguardando aprovação" : "Comunidade vê"}</Tag> : <Tag><Ic n="lock" s={13} />Só você</Tag> : task && item.pub && <Tag>Liderança acompanha</Tag>}
+      {item.c === "fo" && <><Tag>{item.raw.calendario}</Tag><Tag><Ic n="lock" s={13} />Só você</Tag></>}{item.c === "co" ? item.pub ? <Tag c={item.wait ? "warn" : ""}>{item.wait ? "Aguardando aprovação" : "Comunidade vê"}</Tag> : <Tag><Ic n="lock" s={13} />Só você</Tag> : task && item.pub && <Tag>Liderança acompanha</Tag>}
       {item.c === "co" && item.done && <Tag c="ok">Feito</Tag>}</div>
     <dl className={k("kv")} style={{ marginTop: 6 }}><div><dt>Quando</dt><dd>{item.d ? <>{dayName(item.d)}<br />{span(item.d, item.s, item.e, item.day)}</> : "Sem data"}</dd></div>
-      {item.l && <div><dt>Onde</dt><dd>{item.l}</dd></div>}{(event?.responsavel || (item.who && item.c !== "ev" && item.c !== "es")) && <div><dt>Responsável</dt><dd>{event?.responsavel || item.who}</dd></div>}
+      {item.l && <div><dt>Onde</dt><dd>{item.l}</dd></div>}{(event?.responsavel || (item.who && item.c !== "ev" && item.c !== "es" && item.c !== "fo")) && <div><dt>Responsável</dt><dd>{event?.responsavel || item.who}</dd></div>}
       {item.c === "es" && item.note && <div><dt>Sua função</dt><dd>{item.note}</dd></div>}
       {item.due && <div><dt>Prazo</dt><dd>{dayName(item.due)}</dd></div>}
       {event?.reservas_abrem_em && park && !parkingOpen(event, book.now) && <div><dt>Reserva de vagas</dt><dd>Abre {moment(event.reservas_abrem_em).toLowerCase()}</dd></div>}

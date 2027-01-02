@@ -65,19 +65,19 @@ async function optimizerApi(worker, env, context, cookie, body) {
 
 test("otimizador possui painel compacto, execução periódica e limites explícitos", async () => {
   const [component, route, optimizer, worker, owner, css] = await Promise.all([
-    readFile(new URL("../app/components/PlatformOptimizerWorkspace.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/vk/owner/Health.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/api/proprietario/otimizacao/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/lib/platform-optimizer.ts", import.meta.url), "utf8"),
     readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/lib/owner-console.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/vk/owner/model.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
-  assert.match(owner, /id: "optimization", label: "Otimização"/);
-  assert.match(component, /Otimizador da plataforma/);
-  assert.match(component, /não remove usuários, comunidades, ministérios, publicações, imagens, arquivos/);
-  assert.match(component, /Todos os dias/);
+  assert.match(owner, /optimization: \["saude", "limpeza"\]/);
+  assert.match(component, /Limpeza automática/);
+  assert.match(component, /Dados das igrejas não entram/);
+  assert.match(component, /Todo dia/);
   assert.match(component, /Toda semana/);
-  assert.match(component, /A cada 30 dias/);
+  assert.match(component, /Todo mês/);
   assert.match(route, /!user\.ativo \|\| !user\.system_owner/);
   assert.match(worker, /ctx\.waitUntil/);
   assert.match(worker, /runPlatformOptimizationIfDue/);

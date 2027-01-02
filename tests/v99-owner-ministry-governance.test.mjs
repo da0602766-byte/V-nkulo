@@ -39,7 +39,7 @@ test("a lista de pessoas para escolher só vai para quem gerencia ministérios",
 test("proprietário oferece desativação e exclusão definitiva protegida no backend", async () => {
   const [api, workspace] = await Promise.all([
     read("app/api/proprietario/route.ts"),
-    read("app/components/OwnerWorkspace.tsx"),
+    read("app/vk/owner/People.tsx"),
   ]);
   assert.match(api, /action === "ALTERAR_STATUS_USUARIO"/);
   assert.match(api, /DELETE FROM sessoes WHERE usuario_id = \?/);
@@ -50,40 +50,38 @@ test("proprietário oferece desativação e exclusão definitiva protegida no ba
   assert.match(api, /isSystemOwnerAccount/);
   assert.match(deletion, /CONTA_EXCLUIDA_DEFINITIVAMENTE/);
   assert.doesNotMatch(api, /CONTA_DE_TESTE_EXCLUIDA_DEFINITIVAMENTE[\s\S]{0,500}target\.email/);
-  assert.match(workspace, /Desativar conta/);
-  assert.match(workspace, /Excluir definitivamente/);
-  assert.match(workspace, /Digite EXCLUIR para confirmar/);
-  assert.match(workspace, /Com comunidades/);
-  assert.match(workspace, /item\.telefone \|\| item\.email/);
+  assert.match(workspace, /Desativar acesso/);
+  assert.match(workspace, /Excluir de vez/);
+  assert.match(workspace, /typed\.trim\(\) !== "EXCLUIR"/);
+  assert.match(workspace, /Sem comunidade/);
+  assert.match(workspace, /picked\.telefone/);
 });
 
 test("auditoria aplica retenção de 14 dias e limita a interface a 20 ações", async () => {
   const [audit, api, workspace] = await Promise.all([
     read("app/lib/tenant-audit.ts"),
     read("app/api/proprietario/route.ts"),
-    read("app/components/OwnerWorkspace.tsx"),
+    read("app/vk/owner/Health.tsx"),
   ]);
   assert.match(audit, /AUDIT_RETENTION_DAYS = 14/);
   assert.match(audit, /OWNER_AUDIT_VISIBLE_LIMIT = 20/);
   assert.match(audit, /DELETE FROM auditoria_piloto/);
   assert.match(api, /await purgeExpiredAudit\(db\)/);
   assert.match(api, /LIMIT \$\{OWNER_AUDIT_VISIBLE_LIMIT\}/);
-  assert.match(workspace, /Retenção automática: registros com mais de/);
+  assert.match(workspace, /auditRetention\.days/);
 });
 
 test("solicitação compacta permite recusar sem descrição e avisa o solicitante", async () => {
   const [api, workspace, css] = await Promise.all([
     read("app/api/proprietario/route.ts"),
-    read("app/components/OwnerWorkspace.tsx"),
+    read("app/vk/owner/Requests.tsx"),
     read("app/globals.css"),
   ]);
   assert.match(api, /action !== "RECUSAR" && !modules\.length/);
   assert.match(api, /Solicitação de comunidade recusada/);
   assert.match(api, /usuarioId: current\.solicitante_id/);
-  assert.match(workspace, /owner-request-card-v98/);
-  assert.match(workspace, /Mensagem ao solicitante \/ motivo da decisão/);
+  assert.match(workspace, /recebe esta mensagem no sino/);
   assert.match(workspace, /Recusar e avisar/);
-  assert.match(workspace, /owner-community-profile/);
   assert.match(css, /\.owner-request-card-v98 > summary/);
   assert.match(css, /\.owner-area \{ overflow-x:clip; \}/);
   assert.match(css, /\.owner-people-layout \{ display:grid/);

@@ -162,7 +162,7 @@ export default function Central({ communityId, communityName, communitySlug, per
 
   return <>
     {tab === "mural" && <Live now={now} />}
-    {tab === "mural" && !readOnly && <Peek communityId={communityId} userId={userId} colors={colors} permissions={permissions} areas={areas} sections={sections} payer={isOwner} />}
+    {tab === "mural" && !readOnly && <Peek communityId={communityId} userId={userId} colors={colors} permissions={permissions} areas={areas} sections={sections} payer={isOwner} posts={posts} onPhoto={(id) => { setFilter("TODOS"); setTerm(null); setViewing(id); }} />}
     <div className={k("cover")} style={{ background: colors[0] }}>{theme.bannerUrl ? <SafeImage className={k("cimg")} src={theme.bannerUrl} alt="" fetchPriority="high" /> : <Art c={colors} k={theme.cover} />}</div>
     <div className={k("prof")}>
       <div className={k("row between")} style={{ alignItems: "flex-end" }}><div className={k("logo")}><div style={{ background: colors[0] }}>{theme.logoUrl ? <SafeImage src={theme.logoUrl} alt="" /> : ini(name)}</div></div>

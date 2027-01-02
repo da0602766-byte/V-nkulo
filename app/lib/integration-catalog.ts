@@ -3,6 +3,7 @@ import { readIntegration } from "./supabase-integration";
 import { getAutoSyncStatus } from "./supabase-auto-sync";
 import { getScheduleStatus } from "./supabase-schedule";
 import { readFirebaseConfig } from "./firebase-integration";
+import { youTubeKeyStatus } from "./youtube-key";
 
 export type ConnectorStatus = "connected" | "not_connected" | "paused" | "attention" | "unavailable";
 export type ConnectorSummary = {
@@ -60,6 +61,13 @@ const adapters: ConnectorAdapter[] = [
       return { status: !config ? "not_connected" : recent(config.checkedAt, 24 * 60 * 60_000) ? "connected" : "attention",
         message: !config ? "Cadastre a chave de Contas de serviço pelo botão Configurar Firebase." : recent(config.checkedAt, 24 * 60 * 60_000) ? "Acesso ao FCM verificado. Confirme a entrega usando o teste no aparelho." : "Credencial cadastrada. Verifique o acesso para atualizar o diagnóstico.",
         checkedAt: config?.checkedAt || null, lastSyncAt: null, lastHeartbeatAt: null };
+    } },
+  { id: "youtube", name: "YouTube · músicas", description: "Acha o vídeo certo quando alguém monta o repertório. Sem a chave, a busca de músicas continua funcionando com links de pesquisa.", available: true,
+    capabilities: ["Colar a chave", "Conferir com o Google", "Desconectar"],
+    async read() {
+      const key = await youTubeKeyStatus();
+      return { status: key.configured ? "connected" : "not_connected", message: key.configured ? "Chave conferida com o Google. São até 100 vídeos novos por dia, sem custo." : "Opcional e sem custo. Crie a chave no Google Cloud e cole aqui.",
+        checkedAt: key.checkedAt, lastSyncAt: null, lastHeartbeatAt: null };
     } },
   supabase,
   planned("whatsapp", "WhatsApp Business", "Mensagens e eventos da conta comercial.", "Conector ainda não implementado. Exige configuração da conta comercial e autorização na API oficial; compartilhar pelo WhatsApp não é uma conexão de API."),

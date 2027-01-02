@@ -30,7 +30,7 @@ export function Line({ item, book, acts }: { item: Entry; book: Book; acts: Acts
   return <Swipe c={`li${book.fresh === item.id ? " nova" : ""}`} r={task && mine ? { t: item.done ? "Reabrir" : "Concluir", i: "check", bg: "var(--ok)", go: () => acts.done(item) } : undefined} l={mine ? { t: "Remarcar", i: "swap", bg: "var(--solid)", ink: "var(--solid-ink)", go: () => acts.move(item) } : undefined}>
     <button type="button" className={k("cli", book.past(item) && "pas", (item.done || item.off) && "fei")} onClick={() => acts.open(item.id)}>
       <span className={k("num")}>{item.day ? <><b>Dia</b><span>inteiro</span></> : <><b>{hx(item.s)}</b><span>{hx(item.e)}</span></>}</span><i style={{ background: KINDS[item.c].ink }} />
-      <span className={k("g")}><b className={k("b cut")}>{item.t}</b><span className={k("mute sm cut")}>{KINDS[item.c].t}{item.l && ` · ${item.l}`}{item.w && item.w !== book.me && item.c !== "ev" && item.who ? ` · ${first(item.who)}` : ""}</span></span>
+      <span className={k("g")}><b className={k("b cut")}>{item.t}</b><span className={k("mute sm cut")}>{item.c === "fo" ? item.raw.calendario : KINDS[item.c].t}{item.l && ` · ${item.l}`}{item.w && item.w !== book.me && item.c !== "ev" && item.who ? ` · ${first(item.who)}` : ""}</span></span>
       {item.lb > 0 && <Ic n="bell" s={15} c="mute" />}<Mark item={item} book={book} /></button>
   </Swipe>;
 }

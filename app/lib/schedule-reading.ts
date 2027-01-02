@@ -1,4 +1,5 @@
 import type { getD1 } from "../../db";
+import { fileOf } from "./ministry-file-link";
 import { groupScheduleResources, type ScheduleResourceLink } from "./schedule-resources";
 import type { SecretaryScheduleDetail } from "./secretary-schedule";
 
@@ -40,7 +41,8 @@ export function readSchedule(schedule: SecretaryScheduleDetail, me = 0): Reading
   const loose = people(null);
   return {
     titulo: schedule.titulo, ministerio: schedule.ministerio_nome, comunidade: schedule.comunidade_nome, inicio: schedule.inicia_em, fim: schedule.termina_em, local, responsavel: text(schedule.responsavel_nome),
-    repertorio: readRepertoire(schedule.repertorio, schedule.links_recursos),
+    // Arquivo do ministério só abre com a conta: nem o nome dele vai para quem entra por link.
+    repertorio: readRepertoire(schedule.repertorio, list(schedule.links_recursos).filter((item) => !fileOf(text((item as ScheduleResourceLink | null)?.url)))),
     // A equipe que ainda não recebeu ninguém também aparece: assim fica claro onde falta gente.
     equipes: [
       ...schedule.equipes.map((team) => ({ id: team.equipe_id, nome: team.equipe_nome, cor: /^#[0-9a-f]{6}$/i.test(team.equipe_cor) ? team.equipe_cor : "", destino: text(team.funcao) || local,

@@ -51,7 +51,7 @@ test("proprietário controla identidade global, comunidades e organização dos 
   const [branding, brandingPanel, ownerPanel, ownerApi, uploads] = await Promise.all([
     source("../app/lib/platform-branding.ts"),
     source("../app/components/PlatformBrandingWorkspace.tsx"),
-    source("../app/components/OwnerWorkspace.tsx"),
+    source("../app/vk/owner/Owner.tsx"),
     source("../app/api/proprietario/route.ts"),
     source("../app/api/pilot/uploads/route.ts"),
   ]);
@@ -60,8 +60,7 @@ test("proprietário controla identidade global, comunidades e organização dos 
   assert.match(branding, /logoUrl:\s*string/);
   assert.match(brandingPanel, /Logo oficial do Vínkulo/);
   assert.match(uploads, /platform-logo/);
-  assert.match(ownerPanel, /metricOrder/);
-  assert.match(ownerPanel, /draggable/);
+  assert.match(ownerPanel, /\.\/Settings"/);
   assert.match(ownerApi, /ALTERAR_STATUS_COMUNIDADE/);
   assert.match(ownerApi, /normalizeMetricOrder/);
 });
@@ -75,7 +74,7 @@ test("acesso atual mantém tema e conecta o Drive pela área da conta", async ()
 });
 
 test("ajustes operacionais V4.7.4 conectam estacionamento, escalas, pessoas e eventos", async () => {
-  const [parkingApi, scheduleCreateApi, scheduleApi, sharedSchedule, peopleApi, eventsApi, notifications, ownerUi] = await Promise.all([
+  const [parkingApi, scheduleCreateApi, scheduleApi, sharedSchedule, peopleApi, eventsApi, notifications] = await Promise.all([
     source("../app/api/pilot/estacionamento/mapa/route.ts"),
     source("../app/api/pilot/escalas/route.ts"),
     source("../app/api/pilot/escalas/[id]/route.ts"),
@@ -83,7 +82,6 @@ test("ajustes operacionais V4.7.4 conectam estacionamento, escalas, pessoas e ev
     source("../app/api/pilot/pessoas/route.ts"),
     source("../app/api/pilot/eventos/route.ts"),
     source("../app/components/PilotNotificationCenter.tsx"),
-    source("../app/components/OwnerWorkspace.tsx"),
   ]);
 
   assert.match(parkingApi, /ATUALIZAR_SETOR/);
@@ -97,5 +95,4 @@ test("ajustes operacionais V4.7.4 conectam estacionamento, escalas, pessoas e ev
   assert.match(peopleApi, /json_each\(c\.membros\)/);
   assert.match(eventsApi, /can_view_registrants/);
   assert.match(notifications, /window\.location\.assign/);
-  assert.match(ownerUi, /owner-metric-touch-actions/);
 });

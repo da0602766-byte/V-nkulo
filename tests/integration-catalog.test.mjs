@@ -22,6 +22,7 @@ async function fixture() {
     "./supabase-auto-sync": { getAutoSyncStatus: async () => sync },
     "./supabase-schedule": { getScheduleStatus: async () => schedule },
     "./firebase-integration": { readFirebaseConfig: async () => null },
+    "./youtube-key": { youTubeKeyStatus: async () => ({ configured: false, checkedAt: null }) },
   });
   const route = await load("app/api/proprietario/integracoes/route.ts", {
     "../../../lib/local-auth": { getSessionUser: async () => user }, "../../../lib/integration-catalog": catalog,
@@ -78,5 +79,5 @@ test("catálogo: não expõe segredos, não simula conectores e isola falha de u
   }
   f.fail(); catalog = await f.catalog.getIntegrationCatalog();
   assert.equal(catalog.connectors.find(c => c.id === "supabase").status, "attention");
-  assert.equal(catalog.connectors.length, 5); assert.doesNotMatch(JSON.stringify(catalog), /segredo/);
+  assert.equal(catalog.connectors.length, 6); assert.doesNotMatch(JSON.stringify(catalog), /segredo/);
 });

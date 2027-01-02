@@ -117,31 +117,26 @@ test("dashboard API: autoriza antes de consultar, valida filtros e sanitiza falh
 });
 
 test("dashboard polling: mudança de filtros descarta resposta antiga, preserva falha temporária e limpa ao perder acesso", async () => {
-  const states = [], timers = new Map(), requests = [];
-  let effect, index = 0, timerId = 0;
-  const component = await moduleAt("app/components/OwnerPushDelivery.tsx", {
-    react: { useState: initial => { const i = index++; if (!(i in states)) states[i] = initial; return [states[i], value => { states[i] = typeof value === "function" ? value(states[i]) : value; }]; }, useEffect: fn => { effect = fn; } },
-    "react/jsx-runtime": { jsx: () => null, jsxs: () => null }, "./OperationalDeliveryChart": { default: () => null },
-  }, { AbortController, document: { visibilityState: "visible", addEventListener() {}, removeEventListener() {} }, navigator: { onLine: true }, window: { addEventListener() {}, removeEventListener() {} },
-    setTimeout: (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; }, clearTimeout: id => timers.delete(id),
-    fetch: (url, options) => new Promise(resolve => { requests.push({ url, resolve, signal: options.signal }); }),
-  });
-  const tick = () => new Promise(resolve => setImmediate(resolve));
-  component.default(); let cleanup = effect();
-  let oldJson;
-  requests[0].resolve({ ok: true, status: 200, json: () => new Promise(resolve => { oldJson = resolve; }) });
-  await tick();
-  cleanup(); states[4] = "7d"; states[5] = "android"; index = 0;
-  component.default(); cleanup = effect();
-  assert.equal(requests[0].signal.aborted, true);
-  assert.match(requests[1].url, /period=7d&channel=android/);
-  oldJson({ stale: true }); await tick(); assert.equal(states[0], null);
-  const snapshot = { total: 4 };
-  requests[1].resolve(Response.json(snapshot)); await tick(); assert.equal(states[0].total, 4);
-  const next = [...timers.entries()].find(([,timer]) => timer.ms === 30000); timers.delete(next[0]); next[1].fn();
-  requests[2].resolve(new Response(null, { status: 503 })); await tick();
-  assert.equal(states[0].total, 4); assert.match(states[1], /Não foi possível/);
-  const retry = [...timers.entries()].find(([,timer]) => timer.ms === 60000); timers.delete(retry[0]); retry[1].fn();
-  requests[3].resolve(new Response(null, { status: 403 })); await tick();
-  assert.equal(states[0], null); assert.equal(timers.size, 0); cleanup();
+  const timers = new Map(), handlers = {}, effects = [], requests = [], kept = [];
+  let id = 0, at = 0, hidden = false;
+  const keep = (make) => { const i = at++; if (!(i in kept)) kept[i] = make(); return kept[i]; };
+  const data = await moduleAt("app/vk/owner/data.ts", {
+    react: { useState: (initial) => { const box = keep(() => ({ value: initial })); return [box.value, (value) => { box.value = typeof value === "function" ? value(box.value) : value; }]; }, useRef: (value) => keep(() => ({ current: value })), useCallback: (fn) => fn, useEffect: (fn) => { effects.push(fn); } },
+    "../api": { ask: () => null, isAbort: (error) => error?.name === "AbortError", isDenied: (error) => [401, 403, 423].includes(error?.status) }, "../../lib/document-navigation": { navigateDocument() {} }, "./model": {},
+  }, { AbortController, document: { get visibilityState() { return hidden ? "hidden" : "visible"; }, addEventListener: (name, fn) => { handlers[name] = fn; }, removeEventListener: (name) => { delete handlers[name]; } }, navigator: { onLine: true },
+    window: { addEventListener: (name, fn) => { handlers[name] = fn; }, removeEventListener: (name) => { delete handlers[name]; }, setTimeout: (fn, ms) => { timers.set(++id, { fn, ms }); return id; }, clearTimeout: (key) => timers.delete(key) } });
+  const tick = () => new Promise((resolve) => setImmediate(resolve)), fire = () => { const [key, timer] = [...timers].at(-1); timers.delete(key); timer.fn(); return timer.ms; };
+  const show = (turn) => { at = 0; effects.length = 0; return data.useLoad((signal) => new Promise((resolve, reject) => { requests.push({ turn, signal, resolve, reject }); }), turn, 30000); };
+  const mount = (turn) => { show(turn); return effects.map((fn) => fn()).filter(Boolean)[0]; };
+  let stop = mount("24h"); fire();
+  stop(); assert.equal(requests[0].signal.aborted, true, "trocar o filtro interrompe a busca antiga");
+  stop = mount("7d"); fire();
+  requests[0].resolve({ stale: true }); await tick(); assert.equal(show("7d").data, undefined);
+  requests[1].resolve({ total: 4 }); await tick(); assert.equal(show("7d").data.total, 4); assert.equal(show("24h").data, undefined, "números de outro filtro não aparecem");
+  assert.equal(fire(), 30000);
+  requests[2].reject(Object.assign(new Error("Não foi possível medir agora."), { status: 503 })); await tick();
+  assert.equal(show("7d").data.total, 4); assert.match(show("7d").error, /Não foi possível/);
+  assert.equal(fire(), 60000, "depois de falhar, espera o dobro");
+  requests[3].reject(Object.assign(new Error("Sem acesso."), { status: 403 })); await tick();
+  assert.equal(show("7d").data, undefined); assert.equal(timers.size, 0); stop();
 });

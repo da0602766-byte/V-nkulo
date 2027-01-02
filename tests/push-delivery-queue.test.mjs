@@ -247,35 +247,26 @@ test("diagnóstico push: endpoint somente leitura exige sessão ativa de proprie
 });
 
 test("diagnóstico push: polling suspende oculto/offline, aborta consulta e ignora resposta atrasada", async () => {
-  const handlers = {}, states = [], timers = new Map();
-  let effect, cleanup, request, nextTimer = 0, calls = 0;
-  const doc = { visibilityState: "hidden", addEventListener: (name, fn) => { handlers[name] = fn; }, removeEventListener() {} };
+  const timers = new Map(), handlers = {}, effects = [], requests = [], kept = [];
   const nav = { onLine: true };
-  const component = await moduleAt("app/components/OwnerPushDelivery.tsx", {
-    "./OperationalDeliveryChart": { default: () => null },
-    react: { useState: value => [value, value => states.push(value)], useEffect: fn => { effect = fn; } },
-    "react/jsx-runtime": { jsx: () => null, jsxs: () => null },
-  }, { AbortController, document: doc, navigator: nav,
-    window: { addEventListener: (name, fn) => { handlers[name] = fn; }, removeEventListener() {} },
-    setTimeout: fn => { timers.set(++nextTimer, fn); return nextTimer; }, clearTimeout: id => timers.delete(id),
-    fetch: (_url, options) => { calls++; return new Promise(resolve => { request = { resolve, signal: options.signal }; }); },
-  });
-  component.default(); cleanup = effect();
-  assert.equal(calls, 0);
-  doc.visibilityState = "visible"; handlers.visibilitychange();
-  assert.equal(calls, 1);
-  doc.visibilityState = "hidden"; handlers.visibilitychange();
-  assert.equal(request.signal.aborted, true);
-  request.resolve(Response.json({ stale: true }));
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(states.some(s => s?.stale), false);
-  doc.visibilityState = "visible"; nav.onLine = false; handlers.offline();
-  assert.equal(calls, 1);
-  nav.onLine = true; handlers.online();
-  assert.equal(calls, 2);
-  cleanup();
-  assert.equal(request.signal.aborted, true);
-  request.resolve(Response.json({ stale: true }));
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(timers.size, 0);
+  let id = 0, at = 0, hidden = true;
+  const keep = (make) => { const i = at++; if (!(i in kept)) kept[i] = make(); return kept[i]; };
+  const data = await moduleAt("app/vk/owner/data.ts", {
+    react: { useState: (initial) => { const box = keep(() => ({ value: initial })); return [box.value, (value) => { box.value = typeof value === "function" ? value(box.value) : value; }]; }, useRef: (value) => keep(() => ({ current: value })), useCallback: (fn) => fn, useEffect: (fn) => { effects.push(fn); } },
+    "../api": { ask: () => null, isAbort: (error) => error?.name === "AbortError", isDenied: (error) => [401, 403, 423].includes(error?.status) }, "../../lib/document-navigation": { navigateDocument() {} }, "./model": {},
+  }, { AbortController, document: { get visibilityState() { return hidden ? "hidden" : "visible"; }, addEventListener: (name, fn) => { handlers[name] = fn; }, removeEventListener: (name) => { delete handlers[name]; } }, navigator: nav,
+    window: { addEventListener: (name, fn) => { handlers[name] = fn; }, removeEventListener: (name) => { delete handlers[name]; }, setTimeout: (fn, ms) => { timers.set(++id, { fn, ms }); return id; }, clearTimeout: (key) => timers.delete(key) } });
+  const tick = () => new Promise((resolve) => setImmediate(resolve)), fire = () => { const [key, timer] = [...timers].at(-1); timers.delete(key); timer.fn(); return timer.ms; };
+  const show = (turn) => { at = 0; effects.length = 0; return data.useLoad((signal) => new Promise((resolve, reject) => { requests.push({ turn, signal, resolve, reject }); }), turn, 30000); };
+  const mount = (turn) => { show(turn); return effects.map((fn) => fn()).filter(Boolean)[0]; };
+  const stop = mount("24h"); fire();
+  assert.equal(requests.length, 0, "aba escondida não consulta");
+  hidden = false; handlers.visibilitychange(); fire(); assert.equal(requests.length, 1);
+  hidden = true; handlers.visibilitychange(); assert.equal(requests[0].signal.aborted, true);
+  requests[0].resolve({ stale: true }); await tick(); assert.equal(show("24h").data, undefined); assert.equal(timers.size, 0);
+  hidden = false; nav.onLine = false; handlers.offline(); assert.equal(timers.size, 0); assert.equal(requests.length, 1);
+  nav.onLine = true; handlers.online(); fire(); assert.equal(requests.length, 2);
+  stop(); assert.equal(requests[1].signal.aborted, true);
+  requests[1].resolve({ stale: true }); await tick();
+  assert.equal(show("24h").data, undefined); assert.equal(timers.size, 0); assert.equal(Object.keys(handlers).length, 0);
 });

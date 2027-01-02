@@ -7,7 +7,10 @@ export async function GET() {
   const access=await requireGlobalOwner(); if('error' in access) return access.error;
   const subscriptions=await getD1().prepare(`SELECT s.*,c.nome AS comunidade_nome,p.nome AS plano_nome FROM assinaturas_comunidade s JOIN comunidades c ON c.id=s.comunidade_id JOIN planos_plataforma p ON p.id=s.plano_id ORDER BY c.nome`).all();
   const unassigned=await getD1().prepare(`SELECT c.id,c.nome FROM comunidades c LEFT JOIN assinaturas_comunidade s ON s.comunidade_id=c.id WHERE s.comunidade_id IS NULL AND c.status='ATIVA' ORDER BY c.nome`).all();
-  return Response.json({plans:await listCommercialPlans(),subscriptions:subscriptions.results,unassigned:unassigned.results});
+  // Trocas de plano pedidas pelas comunidades e ainda sem resposta.
+  const changes=await getD1().prepare(`SELECT c.id AS comunidade_id,c.nome AS comunidade_nome,json_extract(f.valor,'$.planoId') AS plano_id,json_extract(f.valor,'$.nome') AS plano_nome,json_extract(f.valor,'$.em') AS em,u.nome AS por
+    FROM configuracoes f JOIN comunidades c ON f.chave='plan_change:'||c.id LEFT JOIN usuarios u ON u.id=json_extract(f.valor,'$.por') WHERE json_valid(f.valor) ORDER BY em LIMIT 200`).all();
+  return Response.json({plans:await listCommercialPlans(),subscriptions:subscriptions.results,unassigned:unassigned.results,changes:changes.results},{headers:{'Cache-Control':'no-store'}});
 }
 export async function PUT(request:Request) {
   const access=await requireGlobalOwner(); if('error' in access) return access.error;

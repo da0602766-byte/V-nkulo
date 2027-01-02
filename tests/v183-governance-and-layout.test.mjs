@@ -14,9 +14,8 @@ test("publicação escolhe canal e ministérios e passa por aprovação", () => 
 });
 
 test("denúncia fica nos três pontos e abre a publicação no contexto correto", () => {
-  const owner = read("app/components/OwnerWorkspace.tsx");
-  assert.match(owner, /onOpenPost/);
-  assert.match(owner, /#publicacao-/);
+  assert.match(read("app/vk/owner/Requests.tsx"), /openCommunity\(Number\(row\.comunidade_id\), post\)/);
+  assert.match(read("app/vk/owner/data.ts"), /#publicacao-/);
 });
 
 test("agenda pública exige aprovação", () => {

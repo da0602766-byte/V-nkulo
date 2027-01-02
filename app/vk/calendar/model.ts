@@ -3,10 +3,11 @@ import { parkingOff } from "../../lib/event-parking";
 import type { AppIconName } from "../../components/AppIcon";
 
 /* Cada dia é um anel de 24 horas: meio-dia em cima, meia-noite embaixo. O mês são os mesmos anéis em miniatura. */
-export type Kind = "ev" | "es" | "co" | "ta";
+export type Kind = "ev" | "es" | "co" | "ta" | "fo";
 export const KINDS: Record<Kind, { t: string; ts: string; i: AppIconName; ink: string }> = {
   ev: { t: "Evento", ts: "Eventos", i: "people", ink: "var(--k1)" }, es: { t: "Escala", ts: "Escalas", i: "flag", ink: "var(--k2)" },
   co: { t: "Compromisso", ts: "Compromissos", i: "clock", ink: "var(--k3)" }, ta: { t: "Tarefa", ts: "Tarefas", i: "check", ink: "var(--k4)" },
+  fo: { t: "De fora", ts: "De fora", i: "link", ink: "var(--k5)" },
 };
 export const KIND_IDS = Object.keys(KINDS) as Kind[];
 export const STATES = { PLANEJADO: "Planejada", EM_ANDAMENTO: "Em andamento", BLOQUEADO: "Bloqueada", CONCLUIDO: "Concluída" } as const;
@@ -21,10 +22,10 @@ export const month3 = (day: string) => MONTHS[Number(day.slice(5, 7)) - 1].slice
 
 /** O que o servidor devolve em cada camada. */
 export type Raw = {
-  id: string; camada: "EVENTO" | "ESCALA" | "PESSOAL" | "TAREFA"; origemId: number; titulo: string; descricao: string; categoria?: string;
+  id: string; camada: "EVENTO" | "ESCALA" | "PESSOAL" | "TAREFA" | "FORA"; origemId: number; titulo: string; descricao: string; categoria?: string;
   iniciaEm: string | null; terminaEm: string | null; prazoEm?: string | null; local: string; diaInteiro: boolean; status: string;
   prioridade?: "P1" | "P2" | "P3"; responsavelId?: number; responsavel?: string; visibilidade?: string; meu?: boolean; aprovacaoStatus?: string;
-  versao?: number; podeEditar?: boolean; podeExcluir?: boolean; motivoBloqueio?: string; ministerioId?: number; ministerio?: string; situacao?: string; gerencia?: boolean;
+  versao?: number; podeEditar?: boolean; podeExcluir?: boolean; motivoBloqueio?: string; ministerioId?: number; ministerio?: string; situacao?: string; gerencia?: boolean; /** Nome do calendário de fora. */ calendario?: string;
 };
 export type Poll = { pergunta: string; opcoes: { id: number; label: string; votos: number }[]; minha_opcao: number | null; total_votos: number };
 export type Guest = { usuario_id: number; nome: string; status: string; atualizado_em: string; is_member?: number };
@@ -68,7 +69,7 @@ export function span(day: string, start: number, end: number, whole = false) {
 export const norm = calendarNormalize;
 export const first = (name: string) => name.trim().split(/\s+/)[0] || "";
 
-const KIND_OF = { EVENTO: "ev", ESCALA: "es", PESSOAL: "co", TAREFA: "ta" } as const;
+const KIND_OF = { EVENTO: "ev", ESCALA: "es", PESSOAL: "co", TAREFA: "ta", FORA: "fo" } as const;
 const ANSWERED: Record<string, string> = { RASCUNHO: "Rascunho", AGENDADA: "Agendada", AGUARDANDO_CHECKLIST: "", PUBLICADA: "", CONCLUIDA: "" };
 export function toEntry(raw: Raw, ev: EventRow | undefined, reminder: number): Entry {
   const c = KIND_OF[raw.camada], a0 = raw.iniciaEm ? Date.parse(raw.iniciaEm) : 0, a1 = a0 ? Math.max(a0 + 60000, raw.terminaEm ? Date.parse(raw.terminaEm) : a0 + 3600000) : 0;

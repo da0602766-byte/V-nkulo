@@ -2,6 +2,7 @@ import { accountDeletionRecipients } from "./account-deletion-recipients";
 import type { getD1 } from "../../db";
 import { CONFIRM_PREFIX } from "./email-confirmation-key";
 import { isSystemOwnerAccount } from "./local-auth";
+import { OUTSIDE_PREFIX } from "./outside-calendar-key";
 import { scheduleWebPushDelivery } from "./push-delivery-queue";
 
 type Database = ReturnType<typeof getD1>;
@@ -54,6 +55,7 @@ export async function deleteUserAccount(db: Database, actorId: number, userId: n
     // A recipient of an old notification must never become a broadcast recipient.
     statements.unshift(db.prepare("DELETE FROM notificacoes_sistema WHERE usuario_id = ?").bind(userId));
     statements.push(db.prepare("DELETE FROM configuracoes WHERE chave = ?").bind(CONFIRM_PREFIX + userId));
+    statements.push(db.prepare("DELETE FROM configuracoes WHERE chave >= ? AND chave < ?").bind(`${OUTSIDE_PREFIX}${userId}:`, `${OUTSIDE_PREFIX}${userId};`));
     statements.push(db.prepare("DELETE FROM configuracoes WHERE (chave LIKE 'entry\\_wish:%' ESCAPE '\\' OR chave LIKE 'ministry\\_ask:%' ESCAPE '\\') AND chave LIKE '%:' || ?").bind(userId));
     statements.push(db.prepare("DELETE FROM usuarios WHERE id = ?").bind(userId));
     for (const recipient of recipients) {

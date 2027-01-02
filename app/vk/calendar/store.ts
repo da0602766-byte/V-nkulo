@@ -4,7 +4,9 @@ import { ask, isAbort, isDenied } from "../api";
 import { sendLater } from "../later";
 import { addDays, monthGrid, stamp, toEntry, type Entry, type EventRow, type Person, type Raw } from "./model";
 
-const AGENDA = "/api/pilot/agenda", TASKS = "/api/pilot/agenda/tarefas", EVENTS = "/api/pilot/eventos", REMINDERS = "/api/pilot/agenda/lembretes";
+const AGENDA = "/api/pilot/agenda", TASKS = "/api/pilot/agenda/tarefas", EVENTS = "/api/pilot/eventos", REMINDERS = "/api/pilot/agenda/lembretes", OUTSIDE = "/api/pilot/agenda/fora";
+export type Outside = { id: string; nome: string; tipo: "GOOGLE" | "OUTLOOK" | "APPLE" | "ARQUIVO"; em: string; erro: string; total: number; velho: boolean };
+type OutsideReply = { calendarios: Outside[]; itens: Raw[] };
 export type Reminder = { id: string; minutos: number; titulo: string; inicio: string };
 export type Option = "man" | "conf" | "mud";
 type Reminders = { itens: Record<string, number>; lista: Reminder[] } & Record<Option, boolean>;
@@ -12,9 +14,9 @@ export type Search = { q: string; side: "" | "antes" | "depois" };
 type Pack = { items: Raw[]; events: EventRow[] };
 type Team = { people: Person[]; me: number; leads: boolean };
 type TaskReply = { itens: Raw[]; responsaveis: Person[]; usuarioId: number; lidera: boolean; limitado: boolean };
-type State = { key: string; from: string; to: string; pack: Pack; team: Team; reminders: Reminders; limited: boolean };
+type State = { key: string; from: string; to: string; pack: Pack; team: Team; reminders: Reminders; limited: boolean; outside: Outside[] };
 const NO_REMINDERS: Reminders = { itens: {}, lista: [], man: true, conf: true, mud: true };
-const EMPTY: State = { key: "", from: "", to: "", pack: { items: [], events: [] }, team: { people: [], me: 0, leads: false }, reminders: NO_REMINDERS, limited: false };
+const EMPTY: State = { key: "", from: "", to: "", pack: { items: [], events: [] }, team: { people: [], me: 0, leads: false }, reminders: NO_REMINDERS, limited: false, outside: [] };
 
 /** O mês aberto e as três semanas seguintes, dentro do limite de 62 dias do servidor. */
 function windowOf(day: string) {
@@ -54,19 +56,22 @@ export function useCalendar(day: string, search: Search | null, fast: boolean) {
     const signal = controller.signal, query = `de=${encodeURIComponent(new Date(stamp(from, 0)).toISOString())}&ate=${encodeURIComponent(new Date(stamp(addDays(to, 1), 0) - 1).toISOString())}`;
     const text = search ? `tudo=1&lado=${search.side}&busca=${encodeURIComponent(search.q)}` : "", fallback = "Não foi possível atualizar o calendário.";
     try {
-      const [agenda, tasks, events, reminders, wideAgenda, wideTasks, one] = await Promise.all([
+      const [agenda, tasks, events, reminders, outside, wideAgenda, wideTasks, wideOutside, one] = await Promise.all([
         ask<{ itens: Raw[] }>(`${AGENDA}?${query}`, { signal, fallback }), ask<TaskReply>(`${TASKS}?${query}`, { signal, fallback }),
         ask<{ eventos: EventRow[] }>(`${EVENTS}?${query}`, { signal, fallback }), ask<Reminders>(REMINDERS, { signal, fallback }),
+        // O calendário de fora é um extra: se ele falhar, o resto abre igual.
+        ask<OutsideReply>(`${OUTSIDE}?${query}`, { signal }).catch((cause) => { if (isAbort(cause)) throw cause; return null; }),
         text ? ask<{ itens: Raw[]; limitado: boolean }>(`${AGENDA}?${text}`, { signal, fallback }) : null, text ? ask<TaskReply>(`${TASKS}?${text}`, { signal, fallback }) : null,
+        search?.q ? ask<OutsideReply>(`${OUTSIDE}?${text}`, { signal }).catch((cause) => { if (isAbort(cause)) throw cause; return null; }) : null,
         wanted.current ? readOne(wanted.current, signal) : null,
       ]);
       if (signal.aborted || mine !== turn.current) return false;
       for (const item of [...agenda.itens, ...tasks.itens, ...(wideAgenda?.itens || []), ...(wideTasks?.itens || [])]) versions.current.set(item.id, Math.max(item.versao || 1, versions.current.get(item.id) || 0));
-      const next: State = { key, from, to, pack: { items: [...agenda.itens, ...tasks.itens], events: events.eventos || [] }, team: { people: tasks.responsaveis, me: tasks.usuarioId, leads: tasks.lidera }, reminders, limited: tasks.limitado };
+      const next: State = { key, from, to, pack: { items: [...agenda.itens, ...tasks.itens, ...(outside?.itens || [])], events: events.eventos || [] }, team: { people: tasks.responsaveis, me: tasks.usuarioId, leads: tasks.lidera }, reminders, limited: tasks.limitado, outside: outside?.calendarios || cache.current.get(key)?.outside || [] };
       cache.current.set(key, next);
       if (cache.current.size > 6) cache.current.delete(cache.current.keys().next().value!);
       setState((was) => JSON.stringify(was) === JSON.stringify(next) ? was : next);
-      setFound(wideAgenda && wideTasks ? { key: searchKey, pack: { items: [...wideAgenda.itens, ...wideTasks.itens], events: [] }, limited: wideAgenda.limitado || wideTasks.limitado } : null);
+      setFound(wideAgenda && wideTasks ? { key: searchKey, pack: { items: [...wideAgenda.itens, ...wideTasks.itens, ...(wideOutside?.itens || [])], events: [] }, limited: wideAgenda.limitado || wideTasks.limitado } : null);
       setExtra(one); setError(""); setNow(Date.now());
       return true;
     } catch (cause) {
@@ -92,6 +97,14 @@ export function useCalendar(day: string, search: Search | null, fast: boolean) {
     document.addEventListener("visibilitychange", wake); window.addEventListener("online", wake);
     return () => { window.clearInterval(timer); window.clearInterval(clock); document.removeEventListener("visibilitychange", wake); window.removeEventListener("online", wake); };
   }, [fast, refresh]);
+
+  // Calendário por link é lido de novo de tempos em tempos, sem a pessoa pedir.
+  const old = state.outside.filter((item) => item.velho).map((item) => item.id).join(","), pulled = useRef("");
+  useEffect(() => {
+    if (!old || pulled.current === old) return;
+    pulled.current = old;
+    void Promise.allSettled(old.split(",").map((id) => ask(OUTSIDE, { method: "PATCH", body: { id } }))).then(() => { pulled.current = ""; return refresh(); });
+  }, [old, refresh]);
 
   const paint = useCallback((pack: Pack) => {
     const events = new Map(pack.events.map((event) => [event.id, overEvents[event.id] ? { ...event, ...overEvents[event.id] } : event]));
@@ -201,7 +214,7 @@ export function useCalendar(day: string, search: Search | null, fast: boolean) {
 
   return {
     items, all, results, now, error, ready: Boolean(state.key), covers: (value: string) => Boolean(state.key) && value >= state.from && value <= state.to, limited: search ? Boolean(found?.limited) : state.limited,
-    people: state.team.people, me: state.team.me, leads: state.team.leads, reminders: state.reminders,
+    people: state.team.people, me: state.team.me, leads: state.team.leads, reminders: state.reminders, outside: state.outside,
     refresh, save, remove, refuse, approve, remind, prefer, create, drop, createEvent, change, answer, vote, fetchOne,
   };
 }
