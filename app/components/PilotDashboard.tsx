@@ -1,5 +1,6 @@
 "use client";
 import { navigateDocument } from '../lib/document-navigation';
+import { noticeFromRoute } from '../lib/notice-step';
 import { preloadWorkspace } from '../lib/workspace-preload';
 import { OPEN_AREA_EVENT, cancelAction, startAction, type OpenAreaDetail } from "../lib/open-area";
 import SafeImage from "./SafeImage";
@@ -532,7 +533,7 @@ function PilotDashboardContent({
       const { searchParams, hash } = new URL(window.location.href), candidate = searchParams.get("view");
       // Endereços de antes da Gestão nova: avisos, atalhos salvos e links enviados.
       if (candidate && isOldManagement(candidate)) { visit(fromOldAddress(candidate, searchParams.get("assunto"), hash), "none", true); return; }
-      if (candidate === "avisos") { visit({ view: "inicio" }, "none", true); window.setTimeout(() => window.dispatchEvent(new CustomEvent("vinkulo:open-notifications")), 300); return; }
+      if (candidate === "avisos") { const id = noticeFromRoute(searchParams); visit({ view: "inicio", aviso: null, passo: null }, "none", true); window.setTimeout(() => window.dispatchEvent(new CustomEvent("vinkulo:open-notifications", { detail: { id } })), 300); return; }
       if (candidate === "comunidade" && !managing && !searchParams.get("secao")) { visit({ view: "inicio" }, "none", true); return; }
       // Mantém a rota solicitada no estado mesmo quando ela não é permitida,
       // para renderizar explicitamente o bloqueio em vez de deixar uma aba
@@ -738,7 +739,7 @@ function PilotDashboardContent({
             {active.isOwner && active.communityAccess === "OWNER" && (
               <span id="global-editor-toolbar-slot" className="global-editor-toolbar-slot" aria-label="Aparência" />
             )}
-            <PilotNotificationCenter look="vk" onUnreadChange={setUnreadNotifications} />
+            <PilotNotificationCenter look="vk" communityId={active.comunidadeId} userId={active.userId} onUnreadChange={setUnreadNotifications} />
           </Top>
           <Stage wall={visibleView === "inicio" && Boolean(communityTheme.wallpaperUrl)}>
             {active.temporaryAccess && (

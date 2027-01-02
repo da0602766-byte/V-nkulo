@@ -10,7 +10,7 @@ import {
 } from "../../lib/google-integration";
 import { overLimit } from "../../lib/send-limits";
 
-const FEEDBACK_TYPES = new Set(["PROBLEMA", "SUGESTAO", "MELHORIA", "DENUNCIA"]);
+const FEEDBACK_TYPES = new Set(["PROBLEMA", "SUGESTAO", "MELHORIA", "DENUNCIA", "RESPOSTA"]);
 const FEEDBACK_CATEGORIES = new Set([
   "ERRO_FUNCIONAL",
   "PROBLEMA_VISUAL",

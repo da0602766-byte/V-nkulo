@@ -54,7 +54,7 @@ async function fixture(t) {
     "../../../lib/device-notification-content": await moduleAt("app/lib/device-notification-content.ts"),
     "../../../../db": { getD1: () => d1 }, "../../../lib/chat-push": authorize,
     "../../../lib/local-auth": { getSessionUser: async () => currentUser ? { id: currentUser, ativo: true } : null, getCurrentSessionTokenHash: async () => `session-${sessionUser}` },
-    "../../../lib/web-push": { safeDestination: value => value.startsWith("/painel?") ? value : "/painel" },
+    "../../../lib/notice-step": await moduleAt("app/lib/notice-step.ts"),
   });
   const post = (message = "Conteúdo privado de teste", targetUserId = recipient) => chat.POST(new Request("https://test.invalid/api/pilot/chat", { method: "POST", body: JSON.stringify({ targetUserId, message }) }));
   const rows = () => database.prepare("SELECT * FROM notificacoes_push_fila").all();

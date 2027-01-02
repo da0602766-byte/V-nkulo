@@ -29,7 +29,7 @@ test('avisos operacionais exigem sessão Proprietário na lista, contagem, leitu
   const route = await moduleAt('app/api/pilot/notificacoes/route.ts', {
     '../../../../db': { getD1: () => d1 }, '../../../lib/local-auth': { getSessionUser: async () => user },
     '../../../lib/notification-category': await moduleAt('app/lib/notification-category.ts'),
-    '../../../lib/owner-notifications': privacy, '../../../lib/care-note-reminders': { deliverCareNoteReminders: async () => {} },
+    '../../../lib/owner-notifications': privacy, '../../../lib/notice-step': await moduleAt('app/lib/notice-step.ts'), '../../../lib/care-note-reminders': { deliverCareNoteReminders: async () => {} },
   });
   const request = (method = 'GET', body) => new Request('https://test.invalid/api/pilot/notificacoes?limite=1', { method, ...(body ? { body: JSON.stringify(body) } : {}) });
   let result = await (await route.GET(request())).json();
@@ -57,7 +57,7 @@ test('avisos operacionais exigem sessão Proprietário na lista, contagem, leitu
   const push = await moduleAt('app/api/push-subscriptions/notification/route.ts', {
     '../../../../db': { getD1: () => d1 }, '../../../lib/local-auth': { getSessionUser: async () => user, getCurrentSessionTokenHash: async () => 'owner-notice-session' },
     '../../../lib/owner-notifications': privacy, '../../../lib/chat-push': { getAuthorizedChatPush: async () => null },
-    '../../../lib/web-push': { safeDestination: value => value },
+    '../../../lib/notice-step': await moduleAt('app/lib/notice-step.ts'),
     '../../../lib/device-notification-content': await moduleAt('app/lib/device-notification-content.ts'),
   });
   const pushRequest = () => new Request(`https://test.invalid/api/push-subscriptions/notification?id=${technical}&binding=${binding}`);

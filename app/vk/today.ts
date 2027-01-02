@@ -26,6 +26,7 @@ function load(of: string) {
 export function useToday(communityId: number, userId: number) {
   const [today, setToday] = useState<Today | null>(null);
   useEffect(() => {
+    if (!communityId) return;
     let alive = true;
     const slow = window.setTimeout(() => setToday((current) => current || QUIET_DAY), 2500);
     load(`${userId}:${communityId}`).then((data) => { if (alive) setToday(data); }).catch(() => { if (alive) setToday(QUIET_DAY); });

@@ -489,7 +489,7 @@ export async function DELETE(request: Request) {
             message: `${target.nome} foi removido de “${item.titulo}” pelo VÍNKULO após o encerramento do vínculo com a comunidade.`,
             entityId: Number(item.id),
             area: "ESCALAS",
-            destination: "/painel?view=escalas",
+            destination: "/painel?view=ministerios&tab=escalas",
             createdBy: "VÍNKULO",
           }),
         ),

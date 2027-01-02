@@ -4,6 +4,7 @@ import {
 } from "./androidNativeBridge";
 import { isWebPushSupported } from "./web-push-client";
 import { deviceNotificationContent } from "./device-notification-content";
+import { noticeRoute } from "./notice-step";
 
 const DEVICE_NOTIFICATION_STORAGE_KEY = "vinkulo-device-notifications-v1";
 
@@ -38,7 +39,7 @@ export async function showUnreadDeviceNotifications(items: DeviceNotificationRec
   for (const item of pending) {
     const destination = isSafeInternalDestination(item.destination)
       ? item.destination
-      : "/painel";
+      : noticeRoute(item.id);
     const tag = `vinkulo-notification-${item.id}`;
     const content = deviceNotificationContent(item.title, item.message);
     const shownNatively = nativeBridge && showDeviceNotification({

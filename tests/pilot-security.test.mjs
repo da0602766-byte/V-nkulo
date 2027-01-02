@@ -406,7 +406,7 @@ test("conversas ficam no perfil, isolam comunidade e exigem vínculo ativo dos d
   assert.match(chatApi, /"chat-new"/);
   assert.match(presenceApi, /json_extract\(u\.cadastro_dados/);
   assert.match(presenceApi, /canMessage/);
-  assert.match(notificationApi, /normalizeDestination/);
+  assert.match(notificationApi, /destination: usefulDestination\(item\.destino_rota\)/);
   assert.match(notificationApi, /n\.area <> 'CHAT'/);
   assert.match(notificationUi, /window\.location\.assign\(item\.destination\)/);
   assert.doesNotMatch(dashboard, /label: "Mensagens"/);

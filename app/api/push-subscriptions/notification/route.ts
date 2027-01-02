@@ -1,6 +1,6 @@
 import { getD1 } from "../../../../db";
 import { getCurrentSessionTokenHash, getSessionUser } from "../../../lib/local-auth";
-import { safeDestination } from "../../../lib/web-push";
+import { noticeRoute, usefulDestination } from "../../../lib/notice-step";
 import { getAuthorizedChatPush } from "../../../lib/chat-push";
 import { deviceNotificationContent } from "../../../lib/device-notification-content";
 import { notificationVisibilitySql } from "../../../lib/owner-notifications";
@@ -39,7 +39,8 @@ export async function GET(request: Request) {
     : deviceNotificationContent(notification.titulo, notification.mensagem);
   return Response.json({
     ...content,
-    url: safeDestination(notification.destino_rota),
+    // Sem outro lugar para ir, o toque abre a própria mensagem.
+    url: (usefulDestination(notification.destino_rota) || noticeRoute(id)).slice(0, 300),
     tag: `vinkulo-notification-${id}`,
   }, { headers: { "Cache-Control": "no-store" } });
 }

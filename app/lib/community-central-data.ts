@@ -1,3 +1,4 @@
+import { noticeRoute, usefulDestination } from "./notice-step";
 import type { getD1 } from "../../db";
 import type { TenantContext } from "./tenant";
 import { notificationVisibilitySql } from "./owner-notifications";
@@ -78,7 +79,7 @@ export async function loadCommunityCentral(db: ReturnType<typeof getD1>, context
       db.prepare(`SELECT COUNT(*) AS total FROM notificacoes_sistema n WHERE n.usuario_id=? AND n.comunidade_id=? AND n.area <> 'CHAT' AND ${notificationVisibilitySql(context.isOwner)} AND NOT EXISTS (SELECT 1 FROM notificacoes_lidas l WHERE l.notificacao_id=n.id AND l.usuario_id=?)`).bind(uid, cid, uid).first<{ total: number }>(),
     ]);
     data.unread = Number(count?.total || 0); data.limits.notices = rows.results.length > 30;
-    data.notices = rows.results.slice(0, 30).map(r => ({ id: Number(r.id), title: String(r.title), message: String(r.message), area: String(r.area), ministry: String(r.ministry || ""), createdAt: String(r.createdAt), read: Boolean(r.is_read), destination: safeCentralDestination(r.destination) }));
+    data.notices = rows.results.slice(0, 30).map(r => ({ id: Number(r.id), title: String(r.title), message: String(r.message), area: String(r.area), ministry: String(r.ministry || ""), createdAt: String(r.createdAt), read: Boolean(r.is_read), destination: usefulDestination(String(r.destination || "")) ? safeCentralDestination(r.destination) : noticeRoute(Number(r.id)) }));
   }));
 
   if (!noticesOnly && can("events.view", "events")) tasks.push(attempt("events", "Não foi possível consultar a agenda da comunidade.", async () => {

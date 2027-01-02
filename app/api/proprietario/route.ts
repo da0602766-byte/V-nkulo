@@ -1,3 +1,4 @@
+import { OWNER_ANSWER } from "../../lib/notice-step";
 import { EXTERNAL_EMAIL } from '../../lib/external-account';
 import { deleteUserAccount } from "../../lib/delete-user-account";
 import { getD1 } from "../../../db";
@@ -260,7 +261,7 @@ export async function PATCH(request: Request) {
       ]);
       await createSystemNotification(db, {
         tipo: "NOVO",
-        titulo: "Resposta do Proprietário",
+        titulo: OWNER_ANSWER,
         mensagem: resposta,
         area: "MENU",
         entidadeId: feedbackId,

@@ -7,6 +7,7 @@ import "./notification-center.css";
 import AvisosSheet, { BellButton } from "../vk/Avisos";
 import { SoundSheet } from "../vk/Menus";
 import { k } from "../vk/k";
+import type { OfficialNotice } from "../lib/notice-step";
 import { say } from "../vk/say";
 import { Btn, Tog } from "../vk/ui";
 import {
@@ -33,6 +34,7 @@ type Notification = {
   ministry: string;
   category: NotificationCategory;
   area?: string;
+  official?: OfficialNotice | null;
 };
 
 type NotificationConfig = { escalas: boolean; eventos: boolean; pedidos: boolean; mensagens: boolean; sistema: boolean };
@@ -43,9 +45,13 @@ const DEFAULT_CONFIG: NotificationConfig = { escalas: true, eventos: true, pedid
 export default function PilotNotificationCenter({
   onUnreadChange,
   look = "classic",
+  communityId = 0,
+  userId = 0,
 }: {
   onUnreadChange?: (summary: NotificationUnreadSummary) => void;
   look?: "classic" | "vk";
+  communityId?: number;
+  userId?: number;
 }) {
   const [items, setItems] = useState<Notification[]>([]);
   const [scope, setScope] = useState<"tudo" | "precisa">("tudo");
@@ -53,6 +59,7 @@ export default function PilotNotificationCenter({
   // servidor e cliente na hidratação.
   const [agora, setAgora] = useState(0);
   const [open, setOpen] = useState(false);
+  const [first, setFirst] = useState(0);
   const [soundsOpen, setSoundsOpen] = useState(false);
   const centerRef = useRef<HTMLDivElement>(null);
   const [panelTheme, setPanelTheme] = useState<CSSProperties>({});
@@ -235,7 +242,8 @@ export default function PilotNotificationCenter({
       if (document.visibilityState === "visible") void load();
     };
     const refreshAfterAppAction = () => void load(true);
-    const openFromNavigation = () => {
+    const openFromNavigation = (event: Event) => {
+      setFirst(Number((event as CustomEvent<{ id?: number } | null>).detail?.id) || 0);
       setOpen(true);
       void load();
     };
@@ -264,7 +272,7 @@ export default function PilotNotificationCenter({
     };
   }, [load]);
 
-  async function markRead(id?: number) {
+  const markRead = useCallback(async (id?: number) => {
     const response = await fetch("/api/pilot/notificacoes", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -280,7 +288,8 @@ export default function PilotNotificationCenter({
         !id || item.id === id ? { ...item, read: true } : item,
       ),
     );
-  }
+  }, []);
+  const seen = useCallback((item: { id: number }) => void markRead(item.id), [markRead]);
 
   async function openNotification(item: Notification) {
     if (!item.read) await markRead(item.id);
@@ -403,10 +412,10 @@ export default function PilotNotificationCenter({
       <p className={k("mute sm")} style={{ marginTop: 14 }}><a className={k("link")} href="/creditos" target="_blank" rel="noreferrer">Créditos e licenças</a></p>
     </>;
     return <>
-      <BellButton unread={unread} onClick={() => setOpen(true)} />
-      {open && <AvisosSheet items={items} loading={loading} message={message} now={agora} onClose={() => setOpen(false)}
+      <BellButton unread={unread} onClick={() => { setFirst(0); setOpen(true); }} />
+      {open && <AvisosSheet key={first} items={items} communityId={communityId} userId={userId} first={first} onSeen={seen} loading={loading} message={message} now={agora} onClose={() => setOpen(false)}
         onOpen={(item) => void openNotification(item as Notification)} onReadAll={() => void markRead()} onClear={() => void clearRead()} settings={settings}
-        onDone={(item) => void (async () => { if (!item.read) await markRead(item.id); else await clearRead(item.id); say({ t: item.read ? "Aviso retirado da lista" : "Marcado como feito" }); })()} />}
+        onDone={(item) => void (async () => { if (!item.read) await markRead(item.id); const gone = item.read || item.official?.pending; if (gone) await clearRead(item.id); say({ t: item.official?.pending ? "Resolvido" : gone ? "Aviso retirado da lista" : "Marcado como feito" }); })()} />}
       {soundsOpen && <SoundSheet close={() => setSoundsOpen(false)}>{settings}</SoundSheet>}
     </>;
   }

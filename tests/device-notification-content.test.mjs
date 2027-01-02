@@ -28,7 +28,7 @@ for(const native of [true,false])test(`avisos específicos no ${native?'Android'
   const sent=[],saved=new Map();
   const registration={showNotification:async(title,options)=>sent.push({title,...options})};
   const globals={window:{VinkuloFcmActive:false,Notification:{},localStorage:{getItem:key=>saved.get(key)||null,setItem:(key,value)=>saved.set(key,value)}},document:{visibilityState:'visible'},navigator:{serviceWorker:{ready:Promise.resolve(registration)}},Notification:{permission:'granted'}};
-  const sync=await moduleAt('app/lib/device-notification-sync.ts',{
+  const sync=await moduleAt('app/lib/device-notification-sync.ts',{'./notice-step':await moduleAt('app/lib/notice-step.ts'),
     './device-notification-content':content,
     './androidNativeBridge':{isNativeNotificationBridgeAvailable:()=>native,showDeviceNotification:notice=>{sent.push(notice);return true;}},
     './web-push-client':{isWebPushSupported:()=>false},

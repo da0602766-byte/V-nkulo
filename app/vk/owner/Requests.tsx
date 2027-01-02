@@ -24,7 +24,7 @@ const LOOK: Record<Kind, { t: string; one: string; i: AppIconName }> = {
 };
 const KINDS = Object.keys(LOOK) as Kind[], CONTRACTS = "/api/proprietario/solicitacoes";
 const STATE: Record<string, [string, string]> = { PENDENTE: ["Novo", "v"], EM_ANALISE: ["Em análise", "warn"], APROVADA: ["Aprovada", "ok"], RECUSADA: ["Recusada", ""], RESPONDIDO: ["Respondida", "ok"], ARQUIVADO: ["Arquivada", ""] };
-const TYPES: Record<string, string> = { PROBLEMA: "Problema", SUGESTAO: "Sugestão", MELHORIA: "Melhoria", DENUNCIA: "Denúncia" };
+const TYPES: Record<string, string> = { PROBLEMA: "Problema", SUGESTAO: "Sugestão", MELHORIA: "Melhoria", DENUNCIA: "Denúncia", RESPOSTA: "Resposta a um recado" };
 /** Junta tudo que espera resposta, com o mais antigo primeiro. */
 function gather(requests: Row[], contracts: Contract[], changes: PlanChange[], feedback: Row[]): Entry[] {
   const list: Entry[] = [

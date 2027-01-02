@@ -3,6 +3,7 @@ import { deliverCareNoteReminders } from "../../../lib/care-note-reminders";
 import { getD1 } from "../../../../db";
 import { getSessionUser } from "../../../lib/local-auth";
 import { notificationVisibilitySql } from "../../../lib/owner-notifications";
+import { officialNotice, usefulDestination } from "../../../lib/notice-step";
 
 type NotificationRow = {
   id: number;
@@ -16,6 +17,8 @@ type NotificationRow = {
   ministerio: string;
   remetente_nome: string | null;
   criado_em: string;
+  criado_por: string | null;
+  comunidade_id: number | null;
   lida: number;
 };
 
@@ -61,7 +64,7 @@ export async function GET(request: Request) {
       ? Math.min(requestedSize, NOTIFICATION_MAX_PAGE_SIZE)
       : NOTIFICATION_PAGE_SIZE;
   const configKey = `notification_preferences:${user.id}`;
-  const [result, owner, stored] = await Promise.all([
+  const [result, owned, stored] = await Promise.all([
     db
       .prepare(
         `WITH page AS MATERIALIZED (
@@ -78,7 +81,7 @@ export async function GET(request: Request) {
         SELECT n.id, n.tipo, n.titulo, n.mensagem, n.area, n.entidade_id,
           n.destino_rota, n.hierarquia, n.ministerio,
           remetente.nome AS remetente_nome,
-          n.criado_em, CASE WHEN nl.id IS NULL THEN 0 ELSE 1 END AS lida
+          n.criado_em, n.criado_por, n.comunidade_id, CASE WHEN nl.id IS NULL THEN 0 ELSE 1 END AS lida
         FROM page JOIN notificacoes_sistema n ON n.id = page.id
         LEFT JOIN usuarios remetente ON remetente.id = n.remetente_usuario_id
         LEFT JOIN notificacoes_lidas nl
@@ -95,7 +98,7 @@ export async function GET(request: Request) {
         user.id,
       )
       .all<NotificationRow>(),
-    db.prepare("SELECT id FROM comunidades WHERE proprietario_usuario_id = ? AND status = 'ATIVA' LIMIT 1").bind(user.id).first<{ id: number }>(),
+    ownedCommunities(db, user.id),
     db.prepare("SELECT valor FROM configuracoes WHERE chave = ? LIMIT 1").bind(configKey).first<{ valor: string }>(),
   ]);
 
@@ -127,13 +130,14 @@ export async function GET(request: Request) {
     .bind(user.id, user.id)
     .all<{ category: NotificationCategory; total: number }>();
   const notifications = result.results.map((item) => ({
+    official: officialNotice(item, owned),
     id: Number(item.id),
     type: item.tipo,
     title: item.titulo,
     message: item.mensagem,
     area: item.area,
     entityId: item.entidade_id ? Number(item.entidade_id) : null,
-    destination: normalizeDestination(item.destino_rota),
+    destination: usefulDestination(item.destino_rota),
     senderName: item.remetente_nome || "",
     hierarchy: item.hierarquia || "",
     ministry: item.ministerio || "",
@@ -145,7 +149,7 @@ export async function GET(request: Request) {
     notifications,
     nextCursor,
     unread: unreadCounts.results.reduce((total, item) => total + (config[item.category] ? Number(item.total) : 0), 0),
-    canConfigure: Boolean(owner),
+    canConfigure: owned.length > 0,
     config,
   });
 }
@@ -161,14 +165,9 @@ function parseNotificationConfig(value?: string) {
   }
 }
 
-function normalizeDestination(value: string) {
-  const destination = String(value || "");
-  return destination.startsWith("/painel?") ||
-    destination.startsWith("/painel/visitantes?") ||
-    destination.startsWith("/comunidades") ||
-    destination.startsWith("/proprietario")
-    ? destination
-    : "";
+async function ownedCommunities(db: ReturnType<typeof getD1>, userId: number) {
+  const rows = await db.prepare("SELECT id FROM comunidades WHERE proprietario_usuario_id = ? AND status = 'ATIVA' ORDER BY id LIMIT 50").bind(userId).all<{ id: number }>();
+  return rows.results.map((row) => Number(row.id));
 }
 
 export async function PATCH(request: Request) {
@@ -246,12 +245,20 @@ export async function DELETE(request: Request) {
   }
   const db = getD1();
   if (payload.lidas === true) {
+    // Recado do Vínkulo que ainda pede algo não some na limpeza: só quando a pessoa resolve.
+    const [read, owned] = await Promise.all([
+      db.prepare(`SELECT n.id, n.tipo, n.area, n.titulo, n.mensagem, n.destino_rota, n.criado_por, n.comunidade_id FROM notificacoes_sistema n
+        JOIN notificacoes_lidas nl ON nl.notificacao_id = n.id AND nl.usuario_id = ?
+        WHERE n.usuario_id = ? AND n.area = 'MENU' AND n.criado_por LIKE 'VÍNKULO %' ORDER BY n.id DESC LIMIT 200`).bind(user.id, user.id).all<NotificationRow>(),
+      ownedCommunities(db, user.id),
+    ]);
+    const keep = read.results.filter((item) => officialNotice(item, owned)?.pending).map((item) => Number(item.id));
     await db.prepare(`DELETE FROM notificacoes_sistema
       WHERE usuario_id = ? AND area <> 'CHAT' AND ${notificationVisibilitySql(Boolean(user.system_owner), "notificacoes_sistema")}
       AND EXISTS (
         SELECT 1 FROM notificacoes_lidas nl
         WHERE nl.notificacao_id = notificacoes_sistema.id AND nl.usuario_id = ?
-      )`).bind(user.id, user.id).run();
+      ) AND id NOT IN (SELECT value FROM json_each(?))`).bind(user.id, user.id, JSON.stringify(keep)).run();
     return Response.json({ ok: true });
   }
   const id = Number(payload.id);

@@ -1,12 +1,13 @@
 import type { getD1 } from "../../db";
 import { EXTERNAL_EMAIL } from "./external-account";
+import { stepRoute, type NoticeStep } from "./notice-step";
 import { scheduleWebPushDelivery } from "./push-delivery-queue";
 
 /** Avisos que o proprietário manda. O histórico fica em `configuracoes`; a entrega é a mesma dos outros avisos. */
 type D1 = ReturnType<typeof getD1>;
 export const NOTICE_AUDIENCES = ["RESPONSAVEIS", "ADMINISTRADORES", "TODOS"] as const;
 export type NoticeAudience = (typeof NOTICE_AUDIENCES)[number];
-export type Notice = { id: string; titulo: string; texto: string; publico: NoticeAudience; comunidadeId: number; comunidade: string; importante: boolean; em: string; total: number; abertos?: number };
+export type Notice = { id: string; titulo: string; texto: string; publico: NoticeAudience; comunidadeId: number; comunidade: string; importante: boolean; /** Os antigos não têm. */ passo?: NoticeStep; em: string; total: number; abertos?: number };
 const PREFIX = "aviso_geral:", KEEP = 40;
 const author = (id: string) => `VÍNKULO ${id}`;
 
@@ -23,8 +24,8 @@ export async function countAudience(db: D1, publico: NoticeAudience, communityId
 }
 export async function sendNotice(db: D1, userId: number, input: Omit<Notice, "id" | "em" | "total" | "abertos">) {
   const id = crypto.randomUUID(), to = audience(input.publico, input.comunidadeId), em = new Date().toISOString();
-  const sent = await db.prepare(`INSERT INTO notificacoes_sistema (tipo,titulo,mensagem,area,usuario_id,destino_rota,hierarquia,ministerio,criado_por) SELECT ?,?,?,'MENU',u.id,'/painel?view=inicio','','',? ${to.sql}`)
-    .bind(input.importante ? "IMPORTANTE" : "INFO", input.titulo, input.texto, author(id), ...to.args).run();
+  const sent = await db.prepare(`INSERT INTO notificacoes_sistema (tipo,titulo,mensagem,area,usuario_id,comunidade_id,destino_rota,hierarquia,ministerio,criado_por) SELECT ?,?,?,'MENU',u.id,?,?,'','',? ${to.sql}`)
+    .bind(input.importante ? "IMPORTANTE" : "INFO", input.titulo, input.texto, input.comunidadeId || null, stepRoute(input.passo || "LER"), author(id), ...to.args).run();
   const notice: Notice = { ...input, id, em, total: Number(sent.meta.changes || 0) };
   await db.batch([
     db.prepare("INSERT INTO configuracoes(chave,valor,atualizado_por,atualizado_em) VALUES(?,?,?,CURRENT_TIMESTAMP)").bind(PREFIX + id, JSON.stringify(notice), String(userId)),
